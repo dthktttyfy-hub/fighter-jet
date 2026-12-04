@@ -1,0 +1,181 @@
+# Game Design — FIGHTER JET
+
+## 1. Fantasy and pitch
+
+You are a single fighter jet holding a corridor of sky. Enemies arrive in readable
+patterns, you thread between them, and the screen fills with your own tracer fire.
+No story, no meta-progression: the appeal is a clean, fair, escalating challenge that
+lasts exactly as long as you can stay alive.
+
+**Comparable:** Galaga (wave structure), 1942 (ground-level simplicity), Sky Force
+(modern 3D look on a 2D plane).
+
+## 2. View and space
+
+- Fixed top-down camera looking straight down. No camera rotation, no scrolling camera travel.
+- The plane of play is flat: enemies, bullets and the player all move on the same XY plane.
+  Depth exists only for art (clouds below, exhaust glow above), never for gameplay.
+- Playfield is **portrait**: 11.25 × 20 world units (720 × 1280 reference resolution).
+  Portrait keeps the classic shmup silhouette and leaves the door open to a phone build later.
+- The background scrolls downward continuously to imply forward flight. Two cloud layers
+  at different speeds and scales give parallax without any 3D camera motion.
+
+**Why portrait on desktop:** every arcade shooter reads better tall than wide; a narrow
+window also sits unobtrusively next to an editor on a laptop screen.
+
+## 3. Core loop
+
+```
+spawn wave ──▶ dodge + fire ──▶ clear enemies ──▶ score ──▶ next wave
+                    │
+                    └──▶ lose a life ──▶ (lives > 0 ? resume : run summary ──▶ retry)
+```
+
+A full run is 5 waves plus a cruiser boss, then the sector loop repeats faster.
+Target run length: **3–5 minutes**. Retry must be instant — dying is the most common
+event in the game and it must never cost the player more than one keypress.
+
+## 4. Player
+
+| Property | Value | Notes |
+|---|---|---|
+| Hitbox | sphere, radius **0.22** | deliberately ~1/3 of the visual wingspan; near-misses should feel generous |
+| Wingspan | 1.6 units | readable at a glance against a 11.25-wide field |
+| Move speed | 9 units/s | crosses the field width in ~1.2s |
+| Bounds | x ∈ [−4.6, 4.6], y ∈ [−9.2, 5.5] | clamped, no wrapping |
+| Fire rate | 8 shots/s while held | two muzzles at x = ±0.35 |
+| Bullet speed | 24 units/s | fast enough to feel hitscan-ish, slow enough to read |
+| Damage | 1 per bullet | enemies are balanced in whole HP |
+| Lives | 3 | |
+| Invulnerability | 1.2s after a hit | flicker at 10Hz; ramming an enemy still damages it |
+
+Movement is instantaneous in all four directions with a short accel ramp (~0.06s) so the
+jet feels weighty without feeling sluggish. Rotation is cosmetic: the jet banks toward
+horizontal motion and pitches slightly forward while firing.
+
+**No strafing, no dash, no bombs.** The whole skill ceiling is positioning and target
+priority. If a second ability is ever added, it should replace fire, not stack on it.
+
+## 5. Enemies
+
+Five types. Each must be identifiable in silhouette within one frame, and each must
+demand a different response.
+
+| Enemy | Look | HP | Speed | Behaviour | Points | Answer to it |
+|---|---|---|---|---|---|---|
+| **Drone** | pale grey delta wing | 1 | 7 down | flies straight down, no shots | 10 | ignore or clear |
+| **Weaver** | teal, swept-back wings | 2 | 5 down | descends while sine-sweeping ±3 units horizontally, period 1.8s | 25 | lead your shots |
+| **Diver** | red, narrow fuselage | 1 | 14 dive | enters, hovers 1.5s with a telegraph flash, then dives at the player's position | 35 | move after it locks |
+| **Gunship** | orange, twin engine pods | 6 | 2.5 down | slow descent, fires an aimed shot every 1.6s; bullet speed 6 | 100 | kill early, or stay moving |
+| **Cruiser** | violet, wide hull | 40 | 1.5 down | sector boss: three-phase pattern, see below | 1000 | survive the pattern, punish the gaps |
+
+### Cruiser pattern (one boss, three phases, ~25s)
+
+1. **Spread** — fires 7-shot fan (60° arc) every 1.4s while drifting horizontally.
+2. **Lanes** — stops firing, telegraphs three vertical lanes for 1s, then fills them with bullets.
+3. **Enrage** — below 15 HP: fan fire rate doubles and it descends faster.
+
+All enemy bullets are slow (6–8 units/s), large-ish (radius 0.12), and bright — the
+player must be able to trace a path through the pattern at a glance.
+
+## 6. Waves and difficulty
+
+Waves are **data, not code**: each wave is a resource listing spawn events
+(enemy type, count, entry x-position, delay). The director reads the table and spawns.
+
+Sector structure:
+
+| Wave | Composition | Purpose |
+|---|---|---|
+| 1 | 8 Drones | teach movement and firing |
+| 2 | 6 Drones + 4 Weavers | teach leading a moving target |
+| 3 | 4 Weavers + 4 Divers | teach respect for the telegraph |
+| 4 | 2 Gunships + 6 Drones | teach target priority under fire |
+| 5 | Cruiser + 4 Drones (escorts) | test everything at once |
+
+After wave 5, the sector loops: wave table repeats with **+8% enemy speed** and **+5%
+faster enemy fire**, capping at +40%. The wave counter keeps climbing (wave 6 = wave 1 of
+sector 2) so the HUD reads as continuous escalation.
+
+Rule of thumb for every wave after the first: never introduce a new enemy type in the
+same wave as a new wave mechanic. One new idea at a time.
+
+## 7. Scoring
+
+- Base points per kill, per the table above.
+- **Chain multiplier:** consecutive kills without being hit raise a multiplier at
+  10 kills (×2) and 25 kills (×3). Any hit resets it to ×1.
+- Chain is displayed as a small number next to the score, and it is the main reason to
+  play aggressively rather than camp the bottom corner.
+- Best score is kept for the session only. No persistent save in v1.
+
+## 8. Game feel checklist
+
+These are not polish extras — they are the difference between "prototype" and "game",
+and they are cheap. Each item is a few lines of code and belongs in the milestone noted.
+
+- [ ] Muzzle flash quad on each shot, 40ms (M2)
+- [ ] Enemy flashes white for 50ms when hit (M2)
+- [ ] Hitstop: 40ms global freeze on enemy death, 90ms on player death (M3)
+- [ ] Screen shake with trauma decay: +0.25 on player hit, +0.1 on enemy death, +0.6 on death (M3)
+- [ ] Explosion: 6–10 low-poly fragments + expanding emissive quad, 0.5s (M4)
+- [ ] Engine trail: 2 quads with additive material, oscillating scale (M4)
+- [ ] Cloud parallax: 2 layers, 1.0 and 2.5 units/s (M1)
+- [ ] Audio: thruster loop, shot, enemy hit, explosion, player death — 5 sounds total (M5)
+- [ ] Damage numbers off, always. The screen is already busy.
+
+## 9. Art direction
+
+- **Low-poly, flat-shaded, hard silhouettes.** 1–3k tris per ship. Detail comes from the
+  silhouette and one accent material, not from texture.
+- **No texture maps in v1.** Flat base colours plus emissive accents. This keeps the
+  Blender→Godot pipeline to a single GLB per asset, and it is what makes the game look
+  coherent rather than like an asset flip.
+- **Palette:** player = warm white/amber (the only warm object on screen at all times);
+  enemies = cool teal, violet, red; background = deep navy cloud deck; player bullets =
+  warm yellow; enemy bullets = hot magenta. Colour alone tells you what will hurt you.
+- **Lighting:** one directional light from upper-left, ~20° off vertical, soft ambient.
+  No shadow maps in v1 — a cheap fake contact shadow under the player only.
+- **Camera:** orthographic, `size = 20`, `keep_aspect = height`.
+
+## 10. Asset manifest
+
+| Asset | Source | Tris (budget) | Notes |
+|---|---|---|---|
+| `fighter_jet.glb` | Blender | 3000 | nose toward −Y, origin at centre |
+| `drone.glb` | Blender | 800 | |
+| `weaver.glb` | Blender | 1000 | |
+| `diver.glb` | Blender | 1200 | |
+| `gunship.glb` | Blender | 1500 | |
+| `cruiser.glb` | Blender | 6000 | boss |
+| `bullet_player.glb` | Blender or mesh primitive | 40 | capsule, emissive |
+| `bullet_enemy.glb` | Blender or mesh primitive | 40 | sphere, emissive |
+| `explosion_fragment.glb` | Blender | 60 | reused ×10 per explosion |
+| `cloud_layer.png` | Blender render or procedural | — | tileable, 1024², two layers |
+
+Everything above is authored or scripted through Blender MCP, so the whole set can be
+regenerated from a script rather than hand-modelled once.
+
+## 11. Non-goals (v1)
+
+Explicitly out of scope. Each one is a real game's worth of work.
+
+- Upgrades, weapon levels, power-ups, shields
+- Persistent progression, unlocks, save files
+- Multiple levels with different biomes
+- Any camera movement beyond a fixed top-down view
+- Multiplayer, leaderboards, online anything
+- Touch controls (keyboard + gamepad only)
+- Story, cutscenes, voice
+- A level editor or data-driven mod support
+
+## 12. Definition of done
+
+The game is done when a stranger can sit down, understand it in ten seconds without
+being told the controls, and want a second run after dying. Concretely:
+
+1. All five enemy types and the cruiser appear in a normal run.
+2. A run lasts 3–5 minutes for an average player.
+3. Restart takes one keypress and under 2 seconds.
+4. Holds 60 fps at 720 × 1280 on the integrated GPU.
+5. No dead ends: no wave can stall with no enemies alive, no enemy can escape and soft-lock.

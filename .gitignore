@@ -1,0 +1,17 @@
+# Godot 4 project
+.godot/
+/android/
+*.translation
+
+# Godot export presets are per-machine and hold local paths
+export_presets.cfg
+export.cfg
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+
+# Secrets
+.env
