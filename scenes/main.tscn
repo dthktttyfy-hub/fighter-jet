@@ -1,0 +1,89 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/cloud_layer.gd" id="2_cloud"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
+
+[sub_resource type="Environment" id="Environment_sky"]
+background_mode = 1
+background_color = Color(0.035, 0.06, 0.13, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.75, 0.83, 1, 1)
+ambient_light_energy = 0.35
+
+[sub_resource type="FastNoiseLite" id="Noise_far"]
+seed = 7
+frequency = 0.006
+fractal_octaves = 4
+
+[sub_resource type="Gradient" id="Gradient_far"]
+offsets = PackedFloat32Array(0.45, 0.85)
+colors = PackedColorArray(0.16, 0.24, 0.4, 0, 0.16, 0.24, 0.4, 0.75)
+
+[sub_resource type="NoiseTexture2D" id="Texture_far"]
+seamless = true
+seamless_blend_skirt = 0.3
+color_ramp = SubResource("Gradient_far")
+noise = SubResource("Noise_far")
+
+[sub_resource type="StandardMaterial3D" id="Material_far"]
+transparency = 1
+shading_mode = 0
+albedo_texture = SubResource("Texture_far")
+
+[sub_resource type="FastNoiseLite" id="Noise_near"]
+seed = 21
+frequency = 0.008
+fractal_octaves = 5
+
+[sub_resource type="Gradient" id="Gradient_near"]
+offsets = PackedFloat32Array(0.55, 0.9)
+colors = PackedColorArray(0.34, 0.45, 0.63, 0, 0.34, 0.45, 0.63, 0.6)
+
+[sub_resource type="NoiseTexture2D" id="Texture_near"]
+seamless = true
+seamless_blend_skirt = 0.3
+color_ramp = SubResource("Gradient_near")
+noise = SubResource("Noise_near")
+
+[sub_resource type="StandardMaterial3D" id="Material_near"]
+transparency = 1
+shading_mode = 0
+albedo_texture = SubResource("Texture_near")
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 25)
+projection = 1
+current = true
+size = 20.0
+far = 60.0
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_sky")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.96858317, 0.060163535, -0.24130276, 0, 0.9702957, 0.2419219, 0.2486899, -0.23432148, 0.9398121, 0, 0, 0)
+light_energy = 0.75
+
+[node name="CloudFar" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -20)
+material_override = SubResource("Material_far")
+cast_shadow = 0
+script = ExtResource("2_cloud")
+tile_size = 18.0
+
+[node name="CloudNear" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -10)
+material_override = SubResource("Material_near")
+cast_shadow = 0
+script = ExtResource("2_cloud")
+scroll_speed = 2.5
+tile_size = 22.0
+
+[node name="Playfield" type="Node3D" parent="."]
+
+[node name="Player" parent="Playfield" instance=ExtResource("3_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -6, 0)

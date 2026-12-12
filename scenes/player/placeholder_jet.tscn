@@ -1,0 +1,101 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Material_hull"]
+albedo_color = Color(0.93, 0.89, 0.8, 1)
+roughness = 0.7
+
+[sub_resource type="StandardMaterial3D" id="Material_accent"]
+albedo_color = Color(0.95, 0.55, 0.12, 1)
+roughness = 0.7
+
+[sub_resource type="StandardMaterial3D" id="Material_glass"]
+albedo_color = Color(0.08, 0.11, 0.18, 1)
+roughness = 0.25
+
+[sub_resource type="StandardMaterial3D" id="Material_exhaust"]
+albedo_color = Color(1, 0.6, 0.15, 1)
+emission_enabled = true
+emission = Color(1, 0.55, 0.12, 1)
+emission_energy_multiplier = 2.0
+
+[sub_resource type="CylinderMesh" id="Mesh_nose"]
+material = SubResource("Material_hull")
+top_radius = 0.0
+bottom_radius = 0.15
+height = 0.6
+radial_segments = 8
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Mesh_body"]
+material = SubResource("Material_hull")
+top_radius = 0.15
+bottom_radius = 0.13
+height = 0.8
+radial_segments = 8
+rings = 1
+
+[sub_resource type="PrismMesh" id="Mesh_wings"]
+material = SubResource("Material_hull")
+size = Vector3(1.6, 0.8, 0.06)
+
+[sub_resource type="PrismMesh" id="Mesh_tail"]
+material = SubResource("Material_accent")
+size = Vector3(0.75, 0.35, 0.05)
+
+[sub_resource type="BoxMesh" id="Mesh_fin"]
+material = SubResource("Material_accent")
+size = Vector3(0.04, 0.28, 0.26)
+
+[sub_resource type="SphereMesh" id="Mesh_canopy"]
+material = SubResource("Material_glass")
+radius = 0.09
+height = 0.18
+radial_segments = 8
+rings = 4
+
+[sub_resource type="CylinderMesh" id="Mesh_exhaust"]
+material = SubResource("Material_exhaust")
+top_radius = 0.07
+bottom_radius = 0.03
+height = 0.2
+radial_segments = 8
+rings = 1
+
+[node name="PlaceholderJet" type="Node3D"]
+editor_description = "Simple shapes standing in for the Blender model. Authored like an imported model: nose +Z, top +Y."
+
+[node name="Nose" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.5)
+mesh = SubResource("Mesh_nose")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.2)
+mesh = SubResource("Mesh_body")
+
+[node name="Wings" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.05)
+mesh = SubResource("Mesh_wings")
+
+[node name="Tail" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.02, -0.55)
+mesh = SubResource("Mesh_tail")
+
+[node name="FinLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.9, 0.436, 0, -0.436, 0.9, 0, 0, 0, 1, 0.2, 0.14, -0.55)
+mesh = SubResource("Mesh_fin")
+
+[node name="FinRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.9, -0.436, 0, 0.436, 0.9, 0, 0, 0, 1, -0.2, 0.14, -0.55)
+mesh = SubResource("Mesh_fin")
+
+[node name="Canopy" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0.1, 0.2)
+mesh = SubResource("Mesh_canopy")
+
+[node name="ExhaustLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0.08, 0, -0.68)
+mesh = SubResource("Mesh_exhaust")
+
+[node name="ExhaustRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -0.08, 0, -0.68)
+mesh = SubResource("Mesh_exhaust")
