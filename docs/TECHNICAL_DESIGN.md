@@ -7,7 +7,7 @@
 | Engine | **Godot 4.7.2** | Text-based scenes and GDScript (diffable, scriptable, agent-friendly), 173 MB, exports Windows and macOS from one project, no license or account |
 | Renderer | **Mobile** (`rendering/renderer/rendering_method = "mobile"`) | Vulkan 1.3 confirmed working on this laptop's Intel HD 520; visually identical to Forward+ for this art, with a much cheaper frame |
 | View | **3D scene, orthographic top-down camera** | Blender assets are used directly with no bake step; lighting and emissive materials do the "nicer graphics" work for free; banking and explosions are real 3D |
-| Resolution | 720 × 1280 portrait, stretch **viewport + keep aspect** | Fixed render target means world bounds never change with window size — gameplay stays fair at any window shape |
+| Resolution | 720 × 1280 portrait, stretch **viewport + keep aspect** | Fixed render target means world bounds never change with window size — gameplay stays fair at any window shape. The window opens at 450 × 800 because 1280 pixels is taller than the laptop display |
 | Physics | `Area3D` only | This game needs overlap detection, not simulation. No RigidBody, no CharacterBody |
 
 ### Why 3D-with-ortho-camera instead of 2D sprites
@@ -60,7 +60,7 @@ Naming: Godot convention — **files and folders `snake_case`**, **nodes `Pascal
 Main (Node3D)
 ├── Camera3D                    projection=Orthogonal, size=20, keep_aspect=Height, position (0,0,25)
 ├── WorldEnvironment            Mobile-friendly: flat navy sky, ambient 0.35, no SSAO/glow in v1
-├── Sun (DirectionalLight3D)    rotated (-50°, -30°, 0), shadows off
+├── Sun (DirectionalLight3D)    rotated (-14°, -14.4°, 0): upper left, 20° off vertical; shadows off
 ├── CloudFar (MeshInstance3D)   z=-20, scrolls 1.0 u/s
 ├── CloudNear (MeshInstance3D)  z=-10, scrolls 2.5 u/s
 ├── Playfield (Node3D)          gameplay parent, z=0
@@ -74,11 +74,15 @@ Main (Node3D)
 The camera never moves. `CameraShake` is a script on `Camera3D` that offsets a child
 `Node3D` pivot, so the orthographic projection and world bounds are unaffected.
 
-Playfield world bounds, matching the design doc:
+World dimensions live in `scripts/playfield.gd`, so the camera, clouds and player agree:
 
 ```gdscript
-const BOUNDS := Rect2(-4.6, -9.2, 9.2, 14.7)   # x, y, width, height
+const VIEW_SIZE := Vector2(11.25, 20.0)
+const PLAYER_BOUNDS := Rect2(-4.6, -9.2, 9.2, 14.7)   # x, y, width, height
 ```
+
+**Axes.** Gameplay is on the plane z = 0. **+X is right, +Y is up the screen, +Z points at
+the camera.** Godot's 2D examples have Y pointing down, so check any copied snippet.
 
 ## 4. Player
 
@@ -86,23 +90,38 @@ const BOUNDS := Rect2(-4.6, -9.2, 9.2, 14.7)   # x, y, width, height
 than the visual jet. This is the single most important feel decision in a shmup: the
 player must be able to graze a bullet and live.
 
+Movement is direct, not simulated, and lives in [`scripts/player.gd`](../scripts/player.gd):
+read the input, ramp the velocity, move, clamp to the bounds, bank.
+
 ```gdscript
-# scripts/player.gd — movement is direct, not simulated
-func _physics_process(delta: float) -> void:
-    var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-    velocity = velocity.move_toward(dir * SPEED, ACCEL * delta)
-    global_position += velocity * delta
-    global_position.x = clampf(global_position.x, BOUNDS.position.x, BOUNDS.end.x)
-    global_position.y = clampf(global_position.y, BOUNDS.position.y, BOUNDS.end.y)
-    _apply_cosmetic_tilt(dir, delta)
-    if Input.is_action_pressed("fire") and _fire_cooldown <= 0.0:
-        _fire(); _fire_cooldown = 1.0 / FIRE_RATE
-    _fire_cooldown -= delta
+# +Y is up, so "down" is the negative direction.
+var direction := Input.get_vector("move_left", "move_right", "move_down", "move_up")
+```
+
+Firing joins this function in M2:
+
+```gdscript
+if Input.is_action_pressed("fire") and _fire_cooldown <= 0.0:
+    _fire(); _fire_cooldown = 1.0 / FIRE_RATE
+_fire_cooldown -= delta
+```
+
+The player scene keeps movement, banking and art apart:
+
+```
+Player (Area3D)            moves; scripts/player.gd
+├── CollisionShape3D       0.22 sphere, never banks
+└── BankPivot (Node3D)     rolls around Y
+    └── ModelMount         fixed rotation for imported models, see §8
+        └── PlaceholderJet replace this to change the art
 ```
 
 - Debris/`area_entered` on the player only reacts to layers `enemy_bullet` and `enemy`.
 - Invulnerability is a bool plus a `Timer`; the flicker is `visible = fmod(t*20,2) < 1`.
-- Banking: `rotation.z = lerp(rotation.z, -dir.x * 0.45, 8*delta)`; pitch dips 0.1 rad while firing.
+- Banking rolls `BankPivot` around **Y**, the axis the nose points along. Positive drops the
+  right wing. (Rotating around Z would spin the jet flat on the screen.) It follows actual
+  sideways speed, up to 0.45 rad, so the jet levels out against an edge.
+- From M2, the pitch dips 0.1 rad while firing.
 
 ## 5. Collision layers
 
@@ -144,12 +163,12 @@ path instead of scattered `queue_free()` calls.
 Defined in `project.godot`, never read raw keys in gameplay code (so gamepad and remap
 support come free):
 
-| Action | Bindings |
-|---|---|
-| `move_left/right/up/down` | `A`/`D`/`W`/`S`, arrow keys, left stick, D-pad |
-| `fire` | `Space`, left mouse button, `RT`, `A` |
-| `restart` | `R`, `Start` |
-| `pause` | `Escape`, `Start` (hold) |
+| Action | Bindings | Added in |
+|---|---|---|
+| `move_left/right/up/down` | `A`/`D`/`W`/`S`, arrow keys, left stick, D-pad | M1 |
+| `fire` | `Space`, left mouse button, `RT`, `A` | M2 |
+| `restart` | `R`, `Start` | M3 |
+| `pause` | `Escape`, `Start` (hold) | M5 |
 
 `Input.get_vector()` handles deadzones and normalisation for both stick and keys — no
 per-device branching anywhere.
@@ -164,7 +183,7 @@ assets are **scripted and regenerable**, not one-off manual work.
 | Convention | Value | Why |
 |---|---|---|
 | Scale | 1 Blender unit = 1 m, `scale = (1,1,1)` applied | Godot imports 1:1 |
-| Orientation | **nose toward −Y in Blender** | `export_yup` maps Blender −Y to Godot −Z, which is "forward" for `Node3D` |
+| Orientation | **nose toward −Y in Blender** | `export_yup` maps Blender −Y to Godot **+Z**, and Blender +Z (top) to Godot +Y. `ModelMount` expects exactly this, see below |
 | Origin | centre of mass, `location = (0,0,0)` | rotation and collision are authored relative to centre |
 | Shading | flat / auto-smooth at 30° | matches the faceted art direction |
 | Materials | one per object, flat base colour + optional emission | no textures in v1 |
@@ -186,6 +205,19 @@ Two traps that will otherwise eat an afternoon: the addon refuses
 code inside a `temp_override` where `bpy.context.active_object` does not exist — the glTF
 exporter itself calls that, hence the explicit override above.
 
+### Mounting a model in the game
+
+An imported ship arrives with its nose toward +Z and its top toward +Y. On screen the nose
+must point to +Y and the top to +Z, at the camera. A fixed `ModelMount` node does this, so
+models need no per-ship correction:
+
+```
+ModelMount.transform = Transform3D(-1, 0, 0,  0, 0, 1,  0, 1, 0,  0, 0, 0)
+```
+
+To swap the player art, replace the scene under `Player/BankPivot/ModelMount`. Nothing else
+changes. `--selftest` checks the mount, the 1.6-unit wingspan and the centring.
+
 ### Import in Godot
 
 Drop `.glb` into `assets/models/`. Godot writes an `.import` alongside it. Keep defaults;
@@ -203,21 +235,27 @@ are unaffected. Both are the cheapest way to prove a change works in a headless 
 ```bash
 G="C:/Users/pullm/Apps/Godot/Godot_v4.7.2-stable_win64_console.exe"
 
+# everything GitHub runs: import, then self-test, failing on any printed error
+bash tools/check.sh
+
 # parse + import check, no window
 "$G" --headless --path . --import
 
-# scripted smoke test: spawns every enemy type, fires, asserts scoring and cleanup
-"$G" --path . -- --selftest
+# drives the real scene with simulated input and checks the result
+"$G" --headless --path . -- --selftest
 
-# renders one frame to a PNG and exits — the visual regression check
-"$G" --path . -- --shot
+# saves one frame as a PNG and exits; needs a window, so not --headless
+"$G" --path . -- --shot=C:/Users/me/Desktop/shot.png
 ```
+
+Each milestone extends `scripts/self_test.gd` with the behaviour it adds. From M2 that means
+spawning enemies, firing, scoring and cleanup.
 
 `--selftest` must print a single `SELFTEST ... -> PASS` line and exit 0. Anything else is
 a failure. This is the gate for every milestone in the roadmap, and it is why the
 project keeps a debug harness from M1 rather than adding tests later.
 
-Also supported: `-- --wave=N` to jump straight to a wave, and `-- --seed=N` for a
+Planned for M3: `-- --wave=N` to jump straight to a wave, and `-- --seed=N` for a
 reproducible spawn pattern while tuning.
 
 ## 10. Performance budget (Intel HD 520, 720 × 1280)
