@@ -216,7 +216,9 @@ ModelMount.transform = Transform3D(-1, 0, 0,  0, 0, 1,  0, 1, 0,  0, 0, 0)
 ```
 
 To swap the player art, replace the scene under `Player/BankPivot/ModelMount`. Nothing else
-changes. `--selftest` checks the mount, the 1.6-unit wingspan and the centring.
+changes. Use the `.glb` itself, or a scene that keeps the imported orientation; a scene that
+brings its own turn would be rotated twice. `--selftest` checks the mount, the 1.6-unit
+wingspan, the centring and that the model lies flat.
 
 ### Import in Godot
 

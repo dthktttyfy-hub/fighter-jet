@@ -92,14 +92,15 @@ func _check_player_setup() -> void:
 	_expect_near(mount.global_basis * Vector3.BACK, Vector3.UP, "model nose points up screen")
 	_expect_near(mount.global_basis * Vector3.UP, Vector3.BACK, "model top faces the camera")
 
-	var left := INF
-	var right := -INF
+	var bounds := AABB()
 	for part: MeshInstance3D in mount.find_children("*", "MeshInstance3D", true, false):
-		var box := part.global_transform * part.get_aabb()
-		left = minf(left, box.position.x)
-		right = maxf(right, box.end.x)
-	_expect(absf(right - left - 1.6) < 0.01, "wingspan is 1.6 (got %.3f)" % (right - left))
-	_expect(absf(right + left) < 0.01, "model is centred on the jet")
+		var box := _player.global_transform.affine_inverse() * part.global_transform \
+				* part.get_aabb()
+		bounds = box if bounds.size == Vector3.ZERO else bounds.merge(box)
+	_expect(absf(bounds.size.x - 1.6) < 0.01, "wingspan is 1.6 (got %.3f)" % bounds.size.x)
+	_expect(absf(bounds.get_center().x) < 0.01, "model is centred on the jet")
+	# A model that brings its own rotation would be turned twice and show its tail.
+	_expect(bounds.size.z < bounds.size.y, "model lies flat, seen from above")
 
 
 func _check_controls() -> void:
