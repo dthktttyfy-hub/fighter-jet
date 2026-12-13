@@ -3,8 +3,9 @@
 /android/
 *.translation
 
-# Godot export presets are per-machine and hold local paths
-export_presets.cfg
+# Builds. export_presets.cfg is tracked: it has no secrets or local paths, and Godot
+# keeps export passwords in .godot/export_credentials.cfg, which is ignored above.
+/build/
 export.cfg
 
 # Editor / OS noise

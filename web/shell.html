@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<!--
+			Fighter Jet web page. Based on Godot 4.7.2's default shell (godot.html in the web
+			export template); compare with it when you upgrade Godot. Our changes:
+			1. The canvas keeps the game's 9:16 shape and sits inside the phone's safe area
+			   (away from the notch and the home bar). The page around it is the sky colour.
+			2. The page cannot scroll, zoom or select text, so dragging only flies the jet.
+			3. The engine is loaded from index.wasm.gz, which tools/build_web.sh writes, to
+			   stay under Cloudflare Pages' 25 MiB file limit. See docs/WEB.md.
+		-->
+		<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+		<meta name="theme-color" content="#131f36">
+		<meta name="format-detection" content="telephone=no">
+		<title>$GODOT_PROJECT_NAME</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+html, body {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	overscroll-behavior: none;
+}
+
+body {
+	color: white;
+	/* The game's sky colour, so the space around the game blends in. */
+	background-color: #131f36;
+	touch-action: none;
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
+	-webkit-text-size-adjust: none;
+	text-size-adjust: none;
+}
+
+#canvas {
+	display: block;
+	position: absolute;
+	touch-action: none;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+/* Never shown. Its padding tells the page how big the phone's unsafe edges are. */
+#safe-area-probe {
+	position: fixed;
+	inset: 0;
+	visibility: hidden;
+	pointer-events: none;
+	padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: $GODOT_SPLASH_COLOR;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+		</style>
+		<script>
+// Loads the engine from a gzip file. Must run before the engine script below.
+// Godot asks for index.wasm (about 40 MB). The build script ships index.wasm.gz (about 10 MB)
+// instead, and the browser unpacks it while it downloads. A plain export from the editor has
+// no .gz file, so this falls back to the normal file.
+(function () {
+	const realFetch = window.fetch.bind(window);
+
+	function isMissing(response) {
+		// Some hosts answer an unknown path with the home page instead of a 404.
+		const type = response.headers.get('Content-Type') || '';
+		return !response.ok || type.startsWith('text/html');
+	}
+
+	window.fetch = function (input, init) {
+		const url = typeof input === 'string' ? input : (input && input.url) || '';
+		if (!url.split('?')[0].endsWith('.wasm')) {
+			return realFetch(input, init);
+		}
+		return realFetch(`${url}.gz`, init).then(function (packed) {
+			if (isMissing(packed)) {
+				return realFetch(input, init);
+			}
+			const headers = { 'Content-Type': 'application/wasm' };
+			if (/gzip/i.test(packed.headers.get('Content-Encoding') || '')) {
+				// The server sent it compressed for transfer, so the browser has already unpacked it.
+				return new Response(packed.body, { headers });
+			}
+			if (typeof DecompressionStream === 'undefined') {
+				throw new Error('This browser is too old to run the game.\nPlease update it (iOS 16.4 or later, or a current Chrome, Firefox or Edge).');
+			}
+			return new Response(packed.body.pipeThrough(new DecompressionStream('gzip')), { headers });
+		});
+	};
+}());
+		</script>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+		<div id="safe-area-probe"></div>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="$GODOT_SPLASH_CLASSES" src="$GODOT_SPLASH" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<script>
+// Keeps the canvas game-shaped, inside the safe area, and the page still. The export uses canvas resize
+// policy "None", so Godot follows whatever size this sets.
+(function () {
+	const canvas = document.getElementById('canvas');
+	const probe = document.getElementById('safe-area-probe');
+	// display/window/size/viewport_width and viewport_height in project.godot.
+	// tools/build_web.sh stops the build if they no longer match.
+	const GAME_SIZE = [720, 1280];
+
+	// For testing on a computer: ?safe-area=top,right,bottom,left (CSS pixels) pretends
+	// the screen has a notch and a home bar of that size.
+	function testInsets() {
+		const value = new URLSearchParams(window.location.search).get('safe-area');
+		const parts = (value || '').split(',').map(Number);
+		return parts.length === 4 && parts.every((n) => n >= 0) ? parts : null;
+	}
+
+	function insets() {
+		const forced = testInsets();
+		if (forced) {
+			return { top: forced[0], right: forced[1], bottom: forced[2], left: forced[3] };
+		}
+		const style = getComputedStyle(probe);
+		return {
+			top: parseFloat(style.paddingTop) || 0,
+			right: parseFloat(style.paddingRight) || 0,
+			bottom: parseFloat(style.paddingBottom) || 0,
+			left: parseFloat(style.paddingLeft) || 0,
+		};
+	}
+
+	// The largest rectangle of the game's shape that fits inside the safe area, centred.
+	// Godot would otherwise fill the leftover space with black bars.
+	function fitCanvas() {
+		const edge = insets();
+		const roomX = Math.max(1, window.innerWidth - edge.left - edge.right);
+		const roomY = Math.max(1, window.innerHeight - edge.top - edge.bottom);
+		const scale = window.devicePixelRatio || 1;
+		// Work in whole steps of the game's shape (9 x 16 screen pixels for 720 x 1280),
+		// so the canvas has exactly that shape and Godot adds no thin black lines.
+		const step = gcd(GAME_SIZE[0], GAME_SIZE[1]);
+		const unit = [GAME_SIZE[0] / step, GAME_SIZE[1] / step];
+		const steps = Math.max(1, Math.floor(Math.min((roomX * scale) / unit[0], (roomY * scale) / unit[1])));
+		const width = steps * unit[0];
+		const height = steps * unit[1];
+		canvas.width = width;
+		canvas.height = height;
+		canvas.style.width = `${width / scale}px`;
+		canvas.style.height = `${height / scale}px`;
+		canvas.style.left = `${edge.left + (roomX - width / scale) / 2}px`;
+		canvas.style.top = `${edge.top + (roomY - height / scale) / 2}px`;
+	}
+
+	function gcd(a, b) {
+		return b ? gcd(b, a % b) : a;
+	}
+
+	window.fighterJetFitCanvas = fitCanvas;
+	fitCanvas();
+	window.addEventListener('resize', fitCanvas);
+	window.addEventListener('orientationchange', function () {
+		// iOS reports the new size a moment after the turn.
+		fitCanvas();
+		setTimeout(fitCanvas, 300);
+	});
+	if (window.visualViewport) {
+		window.visualViewport.addEventListener('resize', fitCanvas);
+	}
+
+	// Safari ignores user-scalable=no for pinch zoom, and a drag that starts outside the
+	// canvas would scroll or bounce the page.
+	const stop = function (event) {
+		event.preventDefault();
+	};
+	document.addEventListener('gesturestart', stop, { passive: false });
+	document.addEventListener('touchmove', stop, { passive: false });
+	document.addEventListener('dblclick', stop, { passive: false });
+}());
+		</script>
+
+		<script src="$GODOT_URL"></script>
+		<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	// Debug exports only: ?selftest runs scripts/self_test.gd inside the browser, which
+	// prints a "SELFTEST ... -> PASS" line to the console. Release exports ignore it.
+	const args = new URLSearchParams(window.location.search).has('selftest') ? ['--', '--selftest'] : [];
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+		displayFailureNotice(missingMsg + missing.join('\n'));
+	} else {
+		setStatusMode('progress');
+		engine.startGame({
+			'args': args,
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>
