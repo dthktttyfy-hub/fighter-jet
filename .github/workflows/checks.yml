@@ -91,6 +91,10 @@ jobs:
           bash tools/build_web.sh
           bash tools/build_web.sh --debug
 
+      # The build refuses to replace a folder it did not make; rebuilding its own still works.
+      - name: Output folder safety
+        run: bash tools/test_build_web_output.sh --full
+
       - name: Install test browsers
         run: |
           npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" "playwright@${PLAYWRIGHT_VERSION}"

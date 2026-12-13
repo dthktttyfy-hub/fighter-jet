@@ -34,6 +34,12 @@ byte-for-byte the same files. On a fresh checkout (as in GitHub's checks) the ga
 `build/web/` is the whole site: upload that folder as it is. Builds must go in `build/` or
 outside the project, because `build/.gdignore` stops Godot from importing them.
 
+Each build replaces everything in its folder, so `--out DIR` only accepts a folder that does
+not exist yet, is empty, or holds an earlier build from this script (its `build.json` says so).
+Any other folder is refused before anything in it is touched, as are links and `build/` itself.
+`bash tools/test_build_web_output.sh` checks this with harmless files in a temporary folder;
+add `--full` to also build into a new folder and rebuild over it.
+
 ## Test it
 
 The test loads the built site in a real browser engine, waits for the game, and fails on any

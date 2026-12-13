@@ -2,7 +2,8 @@
 # Builds the browser version into a folder you can upload to any static web host.
 #   bash tools/build_web.sh                  release build in build/web
 #   bash tools/build_web.sh --debug          debug build in build/web-debug (can run ?selftest)
-#   bash tools/build_web.sh --out DIR        choose the folder
+#   bash tools/build_web.sh --out DIR        choose the folder: one that does not exist yet, is
+#                                            empty, or is an earlier build from this script
 # Needs Godot 4.7.2 and its web export templates; see docs/WEB.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,7 +17,7 @@ out=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--debug) mode=debug ;;
-		--out) out="$2"; shift ;;
+		--out) [ $# -ge 2 ] && [ -n "$2" ] || { echo "--out needs a folder"; exit 2; }; out="$2"; shift ;;
 		*) echo "Unknown option: $1"; exit 2 ;;
 	esac
 	shift
@@ -49,10 +50,36 @@ grep -q "const GAME_SIZE = \[$width, $height\];" web/shell.html || {
 	exit 1
 }
 
-case "$(mkdir -p "$out" && cd "$out" && pwd)/" in
-	"$(pwd)/build/"*) ;;
-	"$(pwd)/"*) echo "FAILED: build inside build/ or outside the project, or Godot imports the build"; exit 1 ;;
+echo "== Output folder"
+# The export replaces everything in the output folder, so decide first, without
+# creating or changing anything, whether that folder is ours to replace.
+# build.json in every build carries this stamp; it marks the folder as a build.
+STAMP='"tool": "fighter-jet tools/build_web.sh"'
+# Real paths, with links followed, so a link cannot point the build somewhere else.
+project="$(pwd -P)"
+target="$(realpath -m -- "$out")"
+case "$target/" in
+	"$project/build/"?*) owned_place=true ;;
+	"$project/build/") echo "FAILED: build into a folder inside build/, such as build/web, not build/ itself"; exit 1 ;;
+	"$project/"*) echo "FAILED: build inside build/ or outside the project, or Godot imports the build"; exit 1 ;;
+	*) owned_place=false ;;
 esac
+if [ -L "${out%/}" ]; then
+	echo "FAILED: $out is a link; give the real folder as --out"
+	exit 1
+fi
+if [ -e "$target" ]; then
+	if [ ! -d "$target" ]; then
+		echo "FAILED: $out is not a plain folder; choose another --out"
+		exit 1
+	fi
+	if [ -n "$(ls -A -- "$target")" ] && [ "$owned_place" = false ] \
+			&& ! grep -qF -- "$STAMP" "$target/build.json" 2>/dev/null; then
+		echo "FAILED: $out already has files that this script did not build. Nothing was changed."
+		echo "Choose an empty or new folder for --out, or one that holds an earlier build."
+		exit 1
+	fi
+fi
 # Keep Godot from importing earlier builds (their icons) into the game.
 mkdir -p build
 : >build/.gdignore
@@ -61,10 +88,12 @@ echo "== Import"
 godot --import
 
 echo "== Export ($mode) to $out"
-rm -rf "$out"
-mkdir -p "$out"
+rm -rf -- "$target"
+mkdir -p -- "$target"
+# Stamp the folder at once, so a failed export can still be rebuilt over.
+printf '{\n  %s\n}\n' "$STAMP" >"$target/build.json"
 # Godot resolves the export path against the project folder.
-godot "--export-$mode" Web "$(cd "$out" && pwd)/index.html"
+godot "--export-$mode" Web "$target/index.html"
 
 for file in index.html index.js index.wasm index.pck; do
 	[ -s "$out/$file" ] || { echo "FAILED: the export has no $file"; exit 1; }
@@ -83,6 +112,7 @@ dirty="$([ -n "$(git status --porcelain 2>/dev/null)" ] && echo true || echo fal
 godot_version="$("$GODOT" --version 2>/dev/null | tr -d '\r' | tail -1)"
 cat >"$out/build.json" <<EOF
 {
+  $STAMP,
   "commit": "$commit",
   "uncommitted_changes": $dirty,
   "mode": "$mode",
