@@ -73,6 +73,11 @@ On Windows, use the file ending in `_console.exe` for checks; the other one prin
 | All automated checks | `bash tools/check.sh` | Before every push |
 | Play it | `play.cmd`, or F5 in the editor | Any change you can see or feel |
 | Save a picture | `"$GODOT" --path . -- --shot=C:/somewhere/shot.png` | Any visual change; add it to the PR |
+| Frame rate | `"$GODOT" --path . --print-fps --quit-after 900` | Any change that adds models, effects or lights |
+
+A slow frame rate can come from the laptop rather than the game. A nearly flat battery or a
+power-saving plan slows the processor a lot. Before you blame a change, measure the same command on
+`main` and on an empty Godot project. If they are slow too, the machine is the cause.
 
 `check.sh` imports the project, then runs the self-test: it starts the real game, flies it
 with simulated input and compares the result with the design numbers. It must end with
