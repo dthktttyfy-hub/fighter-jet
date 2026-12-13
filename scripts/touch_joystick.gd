@@ -214,7 +214,7 @@ func _draw_zones(centre: Vector2) -> void:
 	draw_line(Vector2(margin.x, 0.0), Vector2(margin.x, view.y), edge, 1.0)
 	draw_line(Vector2(0.0, view.y - margin.y), Vector2(view.x, view.y - margin.y), edge, 1.0)
 	var font := ThemeDB.fallback_font
-	draw_string(font, Vector2(centre.x - ZONE_RADIUS + 10.0, centre.y - ZONE_RADIUS - 12.0),
+	draw_string(font, Vector2(centre.x + 12.0, centre.y - ZONE_RADIUS - 12.0),
 			"touch zone", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 26, edge)
 	draw_string(font, Vector2(margin.x + 8.0, view.y - margin.y - 8.0),
 			"edge and safe-area margin", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 26, edge)
