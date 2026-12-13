@@ -140,13 +140,38 @@ func _check_player_setup() -> void:
 	# The probes on the nose are the foremost points, on the centre line.
 	_expect(absf(nose.x) < 0.05, "the foremost point is the centred nose (got %s)" % nose)
 
+	# The bounds look the same for a jet flying upside down, so check where the canopy is.
+	var canopy := _centre(_surface_points(part, "nighthawk_glazing.tres"))
+	var middle := bounds.get_center()
+	_expect(canopy.z > middle.z + 0.02,
+			"the canopy is on the side facing the camera (%.3f above the middle)" % (canopy.z - middle.z))
+	_expect(canopy.y > middle.y + 0.2 and absf(canopy.x) < 0.02,
+			"the canopy is forward, on the centre line (got %s)" % canopy)
+
 
 func _check_exhaust_glow() -> void:
 	var glow: ExhaustGlow = _player.get_node("BankPivot/ModelMount/NighthawkVisual/ExhaustGlow")
+	var airframe := _airframe()
+	var exhaust: PackedVector3Array = _surface_points(airframe, "nighthawk_exhaust.tres") if airframe else PackedVector3Array()
 	for halo_name: String in ["HaloLeft", "HaloRight"]:
 		var halo: MeshInstance3D = glow.get_node(halo_name)
 		var at := _player.to_local(halo.global_position)
 		_expect(at.y < -0.5, "%s sits behind the jet (y %.2f)" % [halo_name, at.y])
+		# Each halo covers its own slot: the exhaust points on its side of the jet.
+		var side := 1.0 if halo_name == "HaloRight" else -1.0
+		var slot: PackedVector3Array = []
+		for point in exhaust:
+			if point.x * side > 0.0:
+				slot.append(point)
+		var slot_middle := _centre(slot)
+		var gap := Vector2(at.x - slot_middle.x, at.y - slot_middle.y).length()
+		_expect(not slot.is_empty() and gap < 0.06,
+				"%s sits on its own exhaust slot (%.3f away)" % [halo_name, gap])
+		# The halo's long side runs along the slot, from its inner to its outer end.
+		var along := _long_axis(slot)
+		var halo_long := _player.global_basis.inverse() * halo.global_basis.x
+		_expect(absf(Vector2(halo_long.x, halo_long.y).normalized().dot(along)) > 0.95,
+				"%s lies along its slot" % halo_name)
 		_expect(halo.global_basis.y.normalized().dot(Vector3.BACK) > 0.99,
 				"%s faces the camera" % halo_name)
 		_expect(halo.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
@@ -309,6 +334,45 @@ func _release_all() -> void:
 
 func _player_position() -> Vector2:
 	return Vector2(_player.position.x, _player.position.y)
+
+
+## The airframe's one mesh, or null when it has none or several.
+func _airframe() -> MeshInstance3D:
+	var airframe: Node3D = _player.get_node("BankPivot/ModelMount/NighthawkVisual/Airframe")
+	var parts := airframe.find_children("*", "MeshInstance3D", true, false)
+	return parts[0] if parts.size() == 1 else null
+
+
+## The vertices of the surfaces painted with the material file `file_name`, in player space.
+func _surface_points(part: MeshInstance3D, file_name: String) -> PackedVector3Array:
+	var to_player := _player.global_transform.affine_inverse() * part.global_transform
+	var points: PackedVector3Array = []
+	for surface in part.mesh.get_surface_count():
+		var material := part.get_active_material(surface)
+		if material and material.resource_path.get_file() == file_name:
+			var vertices: PackedVector3Array = part.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+			for vertex in vertices:
+				points.append(to_player * vertex)
+	return points
+
+
+## The average of `points`, or the origin for none.
+func _centre(points: PackedVector3Array) -> Vector3:
+	var total := Vector3.ZERO
+	for point in points:
+		total += point
+	return total / maxf(points.size(), 1.0)
+
+
+## The direction, seen from the camera, between the two points furthest apart.
+func _long_axis(points: PackedVector3Array) -> Vector2:
+	var longest := Vector2.ZERO
+	for a in points:
+		for b in points:
+			var between := Vector2(b.x - a.x, b.y - a.y)
+			if between.length_squared() > longest.length_squared():
+				longest = between
+	return longest.normalized()
 
 
 func _ticks(count: int) -> void:

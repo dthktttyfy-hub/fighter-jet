@@ -221,7 +221,10 @@ To swap the player art, replace the scene under `Player/BankPivot/ModelMount`. N
 changes. Use the `.glb` itself, or a scene that keeps the imported orientation; a scene that
 brings its own turn would be rotated twice. `--selftest` checks the mount, the 1.6-unit
 wingspan, the centring, that the model lies flat with its nose up the screen, the triangle
-budget, the material surfaces, and that the tail stays on screen at the bottom edge.
+budget, the material surfaces, that the canopy faces the camera (so an upside-down model
+fails), that the tail stays on screen at the bottom edge, and that each exhaust halo sits
+on its own slot. The model's sideways axis is mirrored under `ModelMount`, so check
+left and right in player space, not model space.
 
 ### Import in Godot
 
