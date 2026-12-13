@@ -5,7 +5,8 @@ extends Control
 ## It feeds the player the same movement vector as the keyboard and gamepad, so
 ## speed, bounds and banking stay in one place (see scripts/player.gd). One
 ## finger controls the stick; a second finger cannot take it over, and a
-## cancelled touch or a lost window focus releases it. The stick keeps
+## cancelled touch, a lost window focus or (in a browser) a hidden page releases
+## it. The stick keeps
 ## BASE_MARGIN clear of the view edges, so it stays out of phone notches and
 ## home bars:
 ## - In a browser the page (web/shell.html) already places the whole game view
@@ -41,6 +42,8 @@ var _visuals_forced := false
 var _show_zones := false
 var _insets_window := Vector2i.ZERO
 var _insets_px := Vector2.ZERO
+## Browser page listeners; kept here so the callbacks stay alive.
+var _page_release_callback: JavaScriptObject
 
 
 func _ready() -> void:
@@ -48,6 +51,7 @@ func _ready() -> void:
 	_visuals_forced = args.has("--touch-ui")
 	_show_zones = args.has("--touch-zones")
 	visible = _visuals_forced or DisplayServer.is_touchscreen_available()
+	_listen_for_page_hidden()
 
 
 func _input(event: InputEvent) -> void:
@@ -77,6 +81,25 @@ func _notification(what: int) -> void:
 			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT \
 			or what == NOTIFICATION_APPLICATION_PAUSED:
 		release()
+
+
+## In a browser the engine reports no focus loss to the game when the player
+## switches tabs or apps, so the page tells us directly.
+func _listen_for_page_hidden() -> void:
+	if not OS.has_feature("web"):
+		return
+	var window := JavaScriptBridge.get_interface("window")
+	var document := JavaScriptBridge.get_interface("document")
+	if window == null or document == null:
+		return
+	_page_release_callback = JavaScriptBridge.create_callback(_on_page_hidden)
+	window.addEventListener("blur", _page_release_callback)
+	window.addEventListener("pagehide", _page_release_callback)
+	document.addEventListener("visibilitychange", _page_release_callback)
+
+
+func _on_page_hidden(_args: Array) -> void:
+	release()
 
 
 ## Let go of the stick whatever the fingers are doing; the player gets no input.
