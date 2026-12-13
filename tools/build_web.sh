@@ -57,7 +57,10 @@ echo "== Output folder"
 STAMP='"tool": "fighter-jet tools/build_web.sh"'
 # Real paths, with links followed, so a link cannot point the build somewhere else.
 project="$(pwd -P)"
-target="$(realpath -m -- "$out")"
+IFS= read -r -d '' target < <(realpath -zm -- "$out") || {
+	echo "FAILED: cannot resolve output folder"
+	exit 1
+}
 case "$target/" in
 	"$project/build/"?*) owned_place=true ;;
 	"$project/build/") echo "FAILED: build into a folder inside build/, such as build/web, not build/ itself"; exit 1 ;;
@@ -74,13 +77,14 @@ if [ -e "$target" ]; then
 		exit 1
 	fi
 	# If the folder cannot be read, we cannot tell whose it is: refuse.
-	if ! listing="$(ls -A -- "$target")"; then
+	# A fixed marker also detects entries whose entire name consists of newlines.
+	if ! has_entry="$(find "$target" -mindepth 1 -maxdepth 1 -printf x -quit)"; then
 		echo "FAILED: cannot read $out, so cannot tell whether it is a build. Nothing was changed."
 		exit 1
 	fi
 	# Trust the stamp only in a plain build.json file, not a link or a folder.
 	stamp_file="$target/build.json"
-	if [ -n "$listing" ] && [ "$owned_place" = false ] \
+	if [ -n "$has_entry" ] && [ "$owned_place" = false ] \
 			&& ! { [ -f "$stamp_file" ] && [ ! -L "$stamp_file" ] && grep -qF -- "$STAMP" "$stamp_file"; }; then
 		echo "FAILED: $out already has files that this script did not build. Nothing was changed."
 		echo "Choose an empty or new folder for --out, or one that holds an earlier build."

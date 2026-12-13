@@ -56,6 +56,12 @@ echo "keep me too" >"$scratch/notes/sub/sentinel.txt"
 echo "keep me" >"$scratch/notes/odd \$(touch ran-as-code) name.txt"
 expect_refused "unrelated folder" "$scratch/notes" --out "$scratch/notes"
 
+if [[ "$OSTYPE" == linux* ]]; then
+	mkdir "$scratch/unusual-name"
+	printf 'keep me\n' >"$scratch/unusual-name/"$'\n'
+	expect_refused "folder with a newline-only entry" "$scratch/unusual-name" --out "$scratch/unusual-name"
+fi
+
 # 2. A folder with its own build.json that this script did not write.
 mkdir -p "$scratch/other-site"
 echo '{"commit": "someone else"}' >"$scratch/other-site/build.json"
