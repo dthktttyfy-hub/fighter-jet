@@ -165,7 +165,7 @@ Explicitly out of scope. Each one is a real game's worth of work.
 - Multiple levels with different biomes
 - Any camera movement beyond a fixed top-down view
 - Multiplayer, leaderboards, online anything
-- Touch controls (keyboard + gamepad only)
+- Touch controls beyond the movement stick added in Web 1 (see the roadmap)
 - Story, cutscenes, voice
 - A level editor or data-driven mod support
 
