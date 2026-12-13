@@ -26,6 +26,25 @@ build order, and it can be implemented without further design decisions.
 **Done when:** the jet moves smoothly in all four directions, stays inside the playfield
 at any window size, and `--selftest` prints PASS.
 
+## Web 1 — Fly on iPhone
+
+Added after M1 at the owner's request: the M1 game, playable in a browser and on an iPhone.
+Same project and scenes as the desktop game; only the export differs (see [WEB.md](WEB.md)).
+
+- Browser export: Compatibility renderer (WebGL 2), single-threaded, files small enough for
+  Cloudflare Pages, built and tested in GitHub's checks
+- A page that fills the screen inside the iPhone safe area, without scrolling or zooming
+- A touch stick for movement, sharing speed, bounds and banking with keyboard and gamepad;
+  it lets go on release, cancellation, a second finger and leaving the page
+- Player and contributor docs for touch and the web build
+- A review deployment, then validation on a physical iPhone. The review build is at
+  <https://web1-review.nighthawk-flight.pages.dev> (Cloudflare Pages project `nighthawk-flight`,
+  see [HOSTING.md](HOSTING.md)); the main address follows the owner's approval
+
+**Done when:** the M1 jet flies by touch in Safari on a physical iPhone, at a playable frame
+rate, through rotation, tab switches and reloads, and desktop play is unchanged. Results from
+emulated browsers and from a real iPhone are reported separately.
+
 ## M2 — Shoot and be shot
 
 - Bullet pooling (64 player / 128 enemy)
@@ -79,4 +98,5 @@ Windows.
 ## Explicitly deferred
 
 Addressed only if the game earns it: power-ups, multiple weapon types, a second boss,
-persistent high scores, touch controls, gamepad rumble, glow/bloom post-processing.
+persistent high scores, touch controls beyond the Web 1 movement stick (touch firing is
+designed with M2), gamepad rumble, glow/bloom post-processing.
