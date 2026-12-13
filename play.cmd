@@ -7,6 +7,14 @@ if not exist "%GODOT%" (
   pause
   exit /b 1
 )
-rem The first run prepares the project files that Git does not store.
-if not exist "%~dp0.godot" "%GODOT%" --headless --path "%~dp0." --import
+rem Bring the imported files up to date on every start. Git does not store them,
+rem and a pull or branch switch can add models that an older import lacks.
+rem When nothing changed this takes a few seconds.
+echo Preparing the project files...
+"%GODOT%" --headless --path "%~dp0." --import
+if errorlevel 1 (
+  echo Godot could not prepare the project files. Run "bash tools/check.sh" to see why.
+  pause
+  exit /b 1
+)
 start "" "%GODOT%" --path "%~dp0."
