@@ -6,6 +6,7 @@
 |---|---|---|
 | Engine | **Godot 4.7.2** | Text-based scenes and GDScript (diffable, scriptable, agent-friendly), 173 MB, exports Windows and macOS from one project, no license or account |
 | Renderer | **Mobile** (`rendering/renderer/rendering_method = "mobile"`) | Vulkan 1.3 confirmed working on this laptop's Intel HD 520; visually identical to Forward+ for this art, with a much cheaper frame |
+| Browser renderer | **Compatibility** (`rendering_method.web = "gl_compatibility"`), single-threaded | WebGL 2 is the only option Safari on iPhone runs; one thread needs no special server headers. See [WEB.md](WEB.md) |
 | View | **3D scene, orthographic top-down camera** | Blender assets are used directly with no bake step; lighting and emissive materials do the "nicer graphics" work for free; banking and explosions are real 3D |
 | Resolution | 720 × 1280 portrait, stretch **viewport + keep aspect** | Fixed render target means world bounds never change with window size — gameplay stays fair at any window shape. The window opens at 450 × 800 because 1280 pixels is taller than the laptop display |
 | Physics | `Area3D` only | This game needs overlap detection, not simulation. No RigidBody, no CharacterBody |
@@ -297,4 +298,7 @@ without an override; signed and notarised distribution requires macOS plus an Ap
 Developer ID. For playing locally, running from the editor on the Mac is the path of
 least resistance.
 
-`export_presets.cfg` is gitignored — presets are per-machine and contain local paths.
+**Browser build:** `bash tools/build_web.sh` writes the site to `build/web/`; see [WEB.md](WEB.md).
+
+`export_presets.cfg` is tracked. It holds only the Web preset, with no local paths or
+passwords (Godot keeps export passwords in `.godot/export_credentials.cfg`, which is ignored).
