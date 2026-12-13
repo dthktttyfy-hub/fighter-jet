@@ -53,6 +53,13 @@ Movement is instantaneous in all four directions with a short accel ramp (~0.06s
 jet feels weighty without feeling sluggish. Rotation is cosmetic: the jet banks toward
 horizontal motion and pitches slightly forward while firing.
 
+**Touch (Web 1).** On phones a fixed stick in the lower-left corner moves the jet. It gives the
+same movement as the keys and stick: same speed, bounds and bank, with diagonal speed capped at
+9 units/s. A light touch near the centre does nothing (20% deadzone); pushing further goes
+faster. Only one finger steers. Lifting it, a cancelled touch or leaving the page stops the jet.
+The stick stays clear of the screen edges and the iPhone notch and home bar. Layout:
+[art/touch-layout.png](art/touch-layout.png).
+
 **No strafing, no dash, no bombs.** The whole skill ceiling is positioning and target
 priority. If a second ability is ever added, it should replace fire, not stack on it.
 

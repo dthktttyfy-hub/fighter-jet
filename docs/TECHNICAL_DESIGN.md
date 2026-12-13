@@ -175,6 +175,13 @@ support come free):
 `Input.get_vector()` handles deadzones and normalisation for both stick and keys — no
 per-device branching anywhere.
 
+**Touch (Web 1)** is not an input action. `scripts/touch_joystick.gd` (in
+`scenes/ui/touch_joystick.tscn`) turns one finger into a vector in the same convention as
+`Input.get_vector()`, and `player.gd` uses it while a finger holds the stick, so speed, bounds
+and bank stay in one place. In a browser the page keeps the whole view inside the safe area;
+native phone builds add the system inset instead. The self-test drives it with synthetic
+touches.
+
 ## 8. Blender → Godot asset pipeline
 
 Authoring happens in Blender 4.5 LTS through the MCP addon (`execute_blender_code`), so
