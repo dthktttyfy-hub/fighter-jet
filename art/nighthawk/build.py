@@ -1,19 +1,35 @@
-"""Regenerate the editable Blender master and the runtime GLB using Blender 4.5."""
+"""Regenerate the editable Blender master and the runtime GLB using Blender 4.5.
 
+The shapes follow public U.S. Air Force photos and fact-sheet dimensions of the
+F-117A (span 13.2 m, length about 20 m with the nose probes, wing leading edge
+swept 67.5 degrees). See docs/art/NIGHTHAWK.md for the reference list.
+
+Authoring units are metres on the real aircraft, written with P(x, s, z):
+  x  to the right wing,
+  s  distance aft from the nose apex,
+  z  up from the plane of the wing leading edges.
+Blender's nose points along -Y. The exporter writes the GLB with the nose along +Z.
+"""
+
+from math import cos, radians, sin
 from pathlib import Path
 import runpy
+
 from mathutils import Vector
-from mathutils.geometry import intersect_ray_tri, tessellate_polygon
+from mathutils.geometry import tessellate_polygon
 import bpy
 
 
 HERE = Path(__file__).resolve().parent
-SCALE = 1.6 / 10.4
+SPAN = 13.2
+SCALE = 1.6 / SPAN  # Godot units per metre: the jet spans 1.6 units in game.
+S_MID = 9.55  # Halfway between the probe tips (s = -0.55) and the tail tips (s = 19.65).
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.preferences.filepaths.save_version = 0
 
 
-def finish(name, roughness, metallic):
+def finish(name, roughness, metallic, emission=0.0):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     shader = mat.node_tree.nodes.get("Principled BSDF")
@@ -22,367 +38,347 @@ def finish(name, roughness, metallic):
     attr = mat.node_tree.nodes.new("ShaderNodeVertexColor")
     attr.layer_name = "Paint"
     mat.node_tree.links.new(attr.outputs["Color"], shader.inputs["Base Color"])
+    if emission:
+        mat.node_tree.links.new(attr.outputs["Color"], shader.inputs["Emission Color"])
+        shader.inputs["Emission Strength"].default_value = emission
     return mat
 
 
-paint = finish("01 | Graphite ceramic", 0.58, 0.19)
-glass = finish("02 | Metallized glazing", 0.24, 0.52)
+paint = finish("01 | Graphite ceramic", 0.62, 0.15)
+glass = finish("02 | Metallized glazing", 0.2, 0.6)
+glow = finish("03 | Exhaust glow", 0.9, 0.0, emission=3.0)
+MATERIALS = [paint, glass, glow]
+
+# Radar-absorbent paint reads as a very dark, slightly blue grey.
+base = (0.034, 0.037, 0.041)
+dark = (0.016, 0.018, 0.021)
+frame = (0.024, 0.026, 0.029)
+grille = (0.07, 0.073, 0.078)
+gold = (0.23, 0.15, 0.06)  # Gold-tinted, metallized canopy glass.
+tile = (0.15, 0.11, 0.07)  # Heat-shield tiles on the exhaust lips.
+amber = (1.0, 0.34, 0.04)  # Linear; shows as a warm amber on screen.
+stencil = (0.17, 0.18, 0.19)
 parts = {}
-skin = []
-base = (0.027, 0.033, 0.039)
-edge = (0.055, 0.062, 0.067)
-seam = (0.012, 0.017, 0.022)
-stencil = (0.33, 0.35, 0.34)
-amber = (0.65, 0.33, 0.082)
 
 
 def tint(color, value):
     return tuple(c * value for c in color)
 
 
-def face(part, points, color, *, mirror=True, material=paint, deck=False):
-    vertices = [Vector(p) for p in points]
-    if (vertices[1] - vertices[0]).cross(vertices[2] - vertices[0]).length < 1e-7:
-        raise ValueError(f"Collapsed panel on {part}")
-    # Triangulate at authoring time so Blender and Godot share the same facets.
-    tris = [(0, 1, 2)] if len(vertices) == 3 else tessellate_polygon([vertices])
-    for tri in tris:
-        vs = [vertices[i] for i in tri]
-        parts.setdefault(part, []).append((vs, color, material))
-        if deck:
-            skin.append(vs)
-        if mirror:
-            reflected = [Vector((-v.x, v.y, v.z)) for v in reversed(vs)]
-            parts[part].append((reflected, color, material))
-            if deck:
-                skin.append(reflected)
+def P(x, s, z):
+    return Vector((x, s - S_MID, z))
 
 
-def top(part, points, color):
+def face(part, points, color, hint=(0, 0, 1), material=paint, mirror=True):
+    """Add a flat panel. Each triangle faces along `hint`; mirrored copies face the other side."""
     vs = [Vector(p) for p in points]
-    if (vs[1] - vs[0]).cross(vs[2] - vs[0]).z < 0:
-        vs.reverse()
-    face(part, vs, color, deck=True)
+    hint = Vector(hint)
+    tris = [(0, 1, 2)] if len(vs) == 3 else tessellate_polygon([vs])
+    if not tris:
+        raise ValueError(f"Could not triangulate a panel on {part}")
+    for side in [1, -1] if mirror else [1]:
+        flip = Vector((side, 1, 1))
+        for tri in tris:
+            t = [vs[i] * flip for i in tri]
+            normal = (t[1] - t[0]).cross(t[2] - t[0])
+            if normal.length < 1e-9:
+                raise ValueError(f"Collapsed panel on {part}")
+            if normal.dot(hint * flip) < 0:
+                t.reverse()
+            parts.setdefault(part, []).append((t, color, material))
 
 
-def on_skin(x, y, lift=0.008):
-    origin = Vector((x, y, 4))
-    hits = [
-        hit.z
-        for tri in skin
-        if (hit := intersect_ray_tri(*tri, (0, 0, -1), origin, True)) is not None
-    ]
-    if not hits:
-        raise ValueError(f"Marking outside skin at {x}, {y}")
-    return (x, y, max(hits) + lift)
+def mx(p):
+    return Vector((-p.x, p.y, p.z))
 
 
-def marking(points, color, lift=0.008):
-    vs = [Vector(on_skin(x, y, lift)) for x, y in points]
-    if (vs[1] - vs[0]).cross(vs[2] - vs[0]).z < 0:
-        vs.reverse()
-    face("05 | Stencils and access panels", vs, color)
+def lerp(a, b, t):
+    return a.lerp(b, t)
 
 
-def line(a, b, width, color=seam, lift=0.012):
-    a, b = Vector(a), Vector(b)
-    direction = (b - a).normalized()
-    n = Vector((-direction.y, direction.x)) * width * 0.5
-    # Small strips conform across the breaks in the wing skin.
-    segments = max(1, round((b - a).length / 0.32))
-    for i in range(segments):
-        p, q = a.lerp(b, i / segments), a.lerp(b, (i + 1) / segments)
-        marking([p + n, p - n, q - n, q + n], color, lift)
+def lift(points, normal, amount):
+    n = Vector(normal).normalized() * amount
+    return [Vector(p) + n for p in points]
 
 
-# Longitudinal stations of the broad, angular central shell.
-# y, shoulder width, chine width, ridge height, shoulder height, edge height
-stations = [
-    (-6.45, 0.23, 0.45, 0.27, 0.18, 0.035),
-    (-3.70, 0.63, 1.20, 0.75, 0.54, 0.080),
-    (-1.60, 0.93, 1.66, 0.91, 0.73, 0.125),
-    (1.65, 1.12, 1.90, 0.88, 0.64, 0.140),
-    (4.45, 1.20, 1.74, 0.52, 0.45, 0.135),
-    (5.55, 1.12, 1.57, 0.32, 0.31, 0.140),
-]
-rings = [
-    [(0, y, h), (s, y, sh), (w, y, eh), (w * 0.82, y, -0.25), (0, y, -0.49)]
-    for y, s, w, h, sh, eh in stations
-]
-nose = (0, -7.7, -0.025)
-for j in range(4):
-    face(
-        "01 | Faceted airframe",
-        [nose, rings[0][j + 1], rings[0][j]],
-        tint(base, [1.12, 0.92, 0.59, 0.68][j]),
-        deck=j < 2,
-    )
-for i, (front, back) in enumerate(zip(rings, rings[1:])):
-    for j in range(4):
-        a, b, c, d = front[j], front[j + 1], back[j + 1], back[j]
-        value = [1.03, 0.87, 0.64, 0.70][j] * [1.03, 0.94, 1.04, 0.93, 1.05][i]
-        face("01 | Faceted airframe", [a, b, d], tint(base, value), deck=j < 2)
-        face("01 | Faceted airframe", [b, c, d], tint(base, value * 0.93), deck=j < 2)
-for j in range(4):
-    # Tapered aft beavertail between the canted fins.
-    face(
-        "01 | Faceted airframe",
-        [rings[-1][j], rings[-1][j + 1], (0, 6.62, 0.015)],
-        tint(base, [0.95, 0.79, 0.58, 0.63][j]),
-        deck=j < 2,
-    )
+# ---------------------------------------------------------------- key points
+# Planform. The leading edge runs straight from the nose to a clipped tip.
+N = P(0.0, 0.0, 0.0)
+T1 = P(6.60, 15.93, 0.02)  # Wingtip leading corner.
+T2 = P(6.05, 16.75, 0.03)  # Wingtip trailing corner.
+T1b = P(6.60, 15.93, -0.02)
+T2b = P(6.05, 16.75, -0.01)
+Q = P(2.65, 13.35, 0.12)  # Root notch where the forward-swept trailing edge meets the aft V.
+Qb = P(2.65, 13.35, -0.06)
+B = P(0.00, 16.95, 0.34)  # Tip of the aft fuselage between the tails.
+Bb = P(0.00, 16.95, 0.16)
+L1 = P(6.60 * 4.6 / 15.93, 4.6, 0.0)  # Points on the straight leading edge.
+L2 = P(6.60 * 7.4 / 15.93, 7.4, 0.0)
 
-# Swept wing with a clipped tip, a distinct trailing control edge and a thin lip.
-wing = [
-    (1.00, -3.65, 0.13),
-    (5.20, 3.72, -0.055),
-    (5.04, 4.27, -0.07),
-    (3.17, 4.82, -0.032),
-    (3.04, 4.72, -0.025),
-    (1.42, 5.20, 0.105),
-    (0.96, 4.67, 0.23),
-]
-ridge = (2.00, 1.85, 0.265)
-for i, (a, b) in enumerate(zip(wing, wing[1:] + wing[:1])):
-    top("02 | Swept wings", [a, b, ridge], tint(base, [1.21, 1.0, 0.98, 0.81, 0.88, 1.05, 1.04][i]))
-    if i == 0:
-        # A narrow steel-grey leading edge preserves the dark silhouette over clouds.
-        lip = [
-            Vector(a),
-            Vector(b),
-            Vector(b).lerp(Vector(ridge), 0.065),
-            Vector(a).lerp(Vector(ridge), 0.065),
-        ]
-        top("02 | Swept wings", [v + Vector((0, 0, 0.003)) for v in lip], tint(edge, 1.25))
-    low_a = (a[0], a[1], a[2] - 0.085)
-    low_b = (b[0], b[1], b[2] - 0.085)
-    face("02 | Swept wings", [b, a, low_a, low_b], tint(edge, 0.83))
-    face("02 | Swept wings", [low_b, low_a, (2.02, 1.88, -0.17)], tint(base, 0.68))
+# Line where the fuselage meets the wing.
+G1 = P(1.55, 4.6, 0.42)
+G2 = P(2.30, 7.4, 0.42)
+G3 = P(2.55, 9.6, 0.40)
+G4 = P(2.65, 11.7, 0.30)
+WR = P(6.20, 15.90, 0.06)  # Outer end of the chordwise break on the upper wing.
 
-# Black-framed, copper/smoke glazing with distinct windshield and side facets.
-c0 = (0, -5.58, 0.47)
-c1 = (0.50, -4.58, 0.53)
-c2 = (0.61, -3.35, 0.65)
-c3 = (0.47, -2.71, 0.78)
-c4 = (0, -2.44, 0.85)
-roof0 = (0, -4.69, 1.00)
-roof1 = (0.28, -4.14, 1.19)
-roof2 = (0.29, -3.46, 1.23)
-roof3 = (0, -3.19, 1.17)
-glazing = [
-    ([c0, c1, roof1, roof0], (0.146, 0.089, 0.047)),
-    ([c1, c2, roof2, roof1], (0.080, 0.113, 0.139)),
-    ([c2, c3, roof3, roof2], (0.076, 0.087, 0.100)),
-    ([roof0, roof1, roof2, roof3], (0.130, 0.146, 0.152)),
-]
-for pts, color in glazing:
-    pts = [Vector(p) for p in pts]
-    top("03 | Glazing and frames", pts, tint(edge, 1.05))
+# Canopy: one flat windscreen and two side panes on each side.
+CW0 = P(0.40, 3.30, 0.82)
+CW1 = P(0.22, 4.55, 1.56)
+CS0 = P(0.78, 4.35, 1.06)
+CS1 = P(0.95, 5.75, 1.26)
+CR = P(0.25, 6.15, 1.68)
+
+# The broad, flat roof runs from the canopy back to the exhaust slots. Its two
+# facets meet on a shallow crease (RM). Steep flanks drop from its edges to the wing.
+R1 = P(0.0, 6.70, 1.72)
+D1 = P(0.55, 6.60, 1.66)
+RE1 = P(1.20, 7.60, 1.54)
+RE2 = P(1.80, 10.4, 1.20)
+RM = P(0.0, 10.6, 1.34)
+R2 = P(0.0, 14.7, 0.66)
+
+# Large intake grille set into each flank, facing forward and outward.
+I1 = CS1
+I3 = P(2.08, 6.35, 0.44)
+I4 = P(1.12, 5.35, 0.64)
+# The real grille is flat. Put the upper outboard corner on the plane of the other
+# three so the bars sit evenly on it instead of sinking into a twisted panel.
+_in = (I3 - I4).cross(I1 - I4).normalized()
+I2 = P(1.95, 6.55, 1.10)
+I2 = I2 - _in * (I2 - I4).dot(_in)
+
+# Underside: a shallow faceted keel.
+K1 = P(0.0, 4.0, -0.58)
+K2 = P(0.0, 12.2, -0.56)
+P1 = P(1.70, 5.0, -0.28)
+P2 = P(2.62, 9.8, -0.30)
+
+# Exhaust: a long slot along each side of the aft V. The roof stops short,
+# so a ceramic-tiled lower lip (the "platypus") shows behind the slot from above.
+TE_OUT, TE_IN = Vector((2.65, 13.35)), Vector((0.55, 16.20))
+edge = (TE_IN - TE_OUT).normalized()
+out = Vector((edge.y, -edge.x))  # Points aft and outboard, away from the jet.
+if out.dot(Vector((0.0, 1.0))) < 0:
+    out = -out
+OUT3 = Vector((out.x, out.y, 0.0))
+LIP_DEPTH = 0.40
+
+
+def on_trailing_edge(t, z):
+    p = TE_OUT.lerp(TE_IN, t)
+    return P(p.x, p.y, z)
+
+
+S0 = on_trailing_edge(0.08, 0.14)  # Lip trailing corners.
+E = on_trailing_edge(1.0, 0.22)
+S0u = S0 - OUT3 * LIP_DEPTH + Vector((0, 0, 0.30))  # Roof edge above the slot.
+S1u = E - OUT3 * LIP_DEPTH + Vector((0, 0, 0.34))
+S0l = S0u - Vector((0, 0, 0.30))  # Lip surface under the roof edge.
+S1l = S1u - Vector((0, 0, 0.34))
+S0b = S0 - Vector((0, 0, 0.06))
+Eb = E - Vector((0, 0, 0.06))
+
+
+# ---------------------------------------------------------------- airframe
+AF = "01 | Faceted airframe"
+# Nose top and the four nose facets that run back to the wing.
+face(AF, [N, CW0, mx(CW0)], tint(base, 1.08), mirror=False)
+face(AF, [N, G1, CS0], tint(base, 0.92))
+face(AF, [N, CS0, CW0], tint(base, 1.0))
+face(AF, [N, L1, G1], tint(base, 1.12))
+# Cheek ahead of the intake.
+face(AF, [CS0, G1, I4], tint(base, 0.86))
+face(AF, [CS0, I4, I1], tint(base, 0.9))
+face(AF, [G1, I3, I4], tint(base, 0.8))
+face(AF, [I3, G2, I2], tint(base, 0.75), hint=(1, 0, 0.4))
+# Canopy fairing and roof.
+face(AF, [CS1, RE1, D1], tint(base, 1.0))
+face(AF, [CS1, D1, CR], tint(base, 0.97))
+face(AF, [CR, D1, R1], tint(base, 1.08))
+face(AF, [CR, R1, mx(CR)], tint(base, 1.1), mirror=False)
+face(AF, [R1, D1, RE1, RE2, RM], tint(base, 1.06))
+face(AF, [RM, RE2, S0u, S1u, R2], tint(base, 0.96))
+face(AF, [R2, S1u, B], tint(base, 0.9))
+# Flanks over the engine ducts, from the roof edge down to the wing root.
+face(AF, [I1, I2, RE1], tint(base, 0.98))
+face(AF, [I2, G2, G3, RE2, RE1], tint(base, 0.9))
+face(AF, [RE2, G3, G4, Q, S0u], tint(base, 0.84))
+# Underside.
+face(AF, [N, K1, P1], tint(base, 0.7), hint=(0, 0, -1))
+face(AF, [N, P1, L1], tint(base, 0.74), hint=(0, 0, -1))
+face(AF, [K1, K2, P2, P1], tint(base, 0.66), hint=(0, 0, -1))
+face(AF, [P2, K2, Bb, Eb, S0b, Qb], tint(base, 0.62), hint=(0, 0, -1))
+face(AF, [E, B, Bb, Eb], tint(base, 0.7), hint=(out.x, out.y, 0))
+
+# ---------------------------------------------------------------- wings
+WG = "02 | Swept wings"
+face(WG, [L1, L2, G2, G1], tint(base, 1.14))
+face(WG, [L2, T1, WR, G3, G2], tint(base, 1.1))
+face(WG, [G3, WR, T2, Q, G4], tint(base, 0.98))
+face(WG, [T1, T2, WR], tint(base, 1.04))
+face(WG, [L1, P1, P2, L2], tint(base, 0.72), hint=(0, 0, -1))
+face(WG, [L2, P2, Qb, T2b, T1b], tint(base, 0.7), hint=(0, 0, -1))
+face(WG, [T2, Q, Qb, T2b], dark, hint=(-0.7, 0.7, 0))
+face(WG, [T1, T2, T2b, T1b], dark, hint=(0.85, 0.5, 0))
+# Thin, slightly lighter leading-edge strip keeps the silhouette readable over dark sky.
+for a, b in [(N, L1), (L1, L2), (L2, T1)]:
+    inner_a = a + (G1 - N).normalized() * 0.10 if a == N else a + Vector((-0.10, 0.03, 0.03))
+    face(WG, [a, b, b + Vector((-0.10, 0.03, 0.03)), inner_a], tint(base, 1.5))
+
+# ---------------------------------------------------------------- canopy
+CP = "03 | Glazing and frames"
+FRAME_LIFT = 0.012
+
+
+def pane(points, color, shade=1.0, mirror=True):
+    """Glass inset in a thick dark frame, as on the real canopy."""
+    pts = [Vector(p) for p in points]
+    face(CP, pts, frame, mirror=mirror)
     center = sum(pts, Vector()) / len(pts)
-    inner = [v.lerp(center, 0.12) + Vector((0, 0, 0.010)) for v in pts]
-    face("03 | Glazing and frames", inner, color, material=glass)
-top("03 | Glazing and frames", [c3, c4, roof3], base)
-for p, q in zip([c0, c1, c2, c3], [c1, c2, c3, c4]):
-    low_p = (p[0] * 1.16, p[1], p[2] - 0.24)
-    low_q = (q[0] * 1.16, q[1], q[2] - 0.24)
-    face("03 | Glazing and frames", [p, low_p, low_q, q], tint(base, 0.83))
-
-# Raised charcoal intake cheeks. The grill strips lie in the slanted front face.
-a, b, c, d = map(
-    Vector, [(0.76, -2.85, 0.59), (1.34, -2.27, 0.38), (1.39, -1.89, 0.83), (0.80, -2.46, 1.00)]
-)
-face("04 | Grilles and tailpipes", [a, b, c, d], edge)
+    normal = Vector()
+    for a, b in zip(pts, pts[1:] + pts[:1]):
+        normal += Vector((a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x))
+    normal = normal.normalized()
+    if normal.z < 0:
+        normal = -normal
+    inner = [p.lerp(center, 0.16) + normal * FRAME_LIFT for p in pts]
+    face(CP, inner, tint(color, shade), material=glass, mirror=mirror)
 
 
-def quad_uv(a, b, c, d, u, v):
-    return a.lerp(b, u).lerp(d.lerp(c, u), v)
+pane([CW0, mx(CW0), mx(CW1), CW1], gold, 1.0, mirror=False)
+pane([CW0, CS0, CW1], gold, 0.85)
+pane([CS0, CS1, CR, CW1], gold, 0.75)
+face(CP, [CW1, mx(CW1), mx(CR), CR], frame, mirror=False)  # Solid canopy roof.
+# FLIR window in its recess just ahead of the windscreen.
+flir = [P(0.17, 2.70, 0.65), P(-0.17, 2.70, 0.65), P(-0.19, 3.22, 0.79), P(0.19, 3.22, 0.79)]
+face(CP, lift(flir, (0, -0.2, 1), 0.01), frame, mirror=False)
+face(CP, lift([p.lerp(sum(flir, Vector()) / 4, 0.25) for p in flir], (0, -0.2, 1), 0.02),
+     (0.05, 0.06, 0.07), material=glass, mirror=False)
+
+# ---------------------------------------------------------------- grilles and exhausts
+GX = "04 | Grilles and tailpipes"
+intake = [I4, I3, I2, I1]  # Corners in grille (u, v) order: u outboard, v upward.
+in_normal = (I3 - I4).cross(I1 - I4).normalized()
+if in_normal.z < 0:
+    in_normal = -in_normal
 
 
-def grille_quad(u0, u1, v0, v1, color, lift):
-    vs = [
-        quad_uv(a, b, c, d, u, v) + Vector((0, -lift, lift * 0.45))
-        for u, v in [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
-    ]
-    face("04 | Grilles and tailpipes", vs, color)
+def grille_uv(u, v):
+    return lerp(lerp(I4, I3, u), lerp(I1, I2, u), v)
 
 
-grille_quad(0.04, 0.96, 0.06, 0.94, seam, 0.009)
-for i in range(10):
-    grille_quad(0.08 + i * 0.087, 0.093 + i * 0.087, 0.09, 0.91, tint(edge, 1.40), 0.018)
-for v in [0.28, 0.54, 0.80]:
-    grille_quad(0.055, 0.945, v, v + 0.027, tint(edge, 0.95), 0.022)
-top("04 | Grilles and tailpipes", [d, c, (1.55, 0.15, 0.62), (0.93, 0.50, 0.88)], tint(base, 1.20))
-face("04 | Grilles and tailpipes", [b, (1.55, 0.15, 0.45), (1.55, 0.15, 0.62), c], tint(base, 0.72))
-top(
-    "04 | Grilles and tailpipes",
-    [(1.55, 0.15, 0.62), (0.93, 0.50, 0.88), (1.08, 1.97, 0.66), (1.55, 1.35, 0.41)],
-    tint(base, 1.08),
-)
-face(
-    "04 | Grilles and tailpipes",
-    [(1.55, 0.15, 0.62), (1.55, 0.15, 0.45), (1.55, 1.35, 0.41)],
-    tint(base, 0.84),
-)
-face("04 | Grilles and tailpipes", [a, d, (0.93, 0.50, 0.88), (0.73, 0.16, 0.69)], base)
+def grille_quad(u0, u1, v0, v1, color, height):
+    pts = [grille_uv(u, v) + in_normal * height for u, v in [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]]
+    face(GX, pts, color, hint=in_normal)
 
-# Trailing slots with a dark throat, worn lip and narrow separator vanes.
-ex = [
-    Vector(p)
-    for p in [(0.46, 5.99, 0.20), (1.40, 5.65, 0.18), (1.40, 5.65, 0.31), (0.46, 5.99, 0.33)]
-]
-face("04 | Grilles and tailpipes", list(reversed(ex)), seam)
+
+grille_quad(0.0, 1.0, 0.0, 1.0, dark, 0.004)
 for i in range(9):
-    u = 0.046 + i * 0.112
-    vs = [
-        quad_uv(*ex, s, t) + Vector((0, 0.008, 0))
-        for s, t in [(u, 0.12), (u + 0.020, 0.12), (u + 0.020, 0.90), (u, 0.90)]
-    ]
-    face("04 | Grilles and tailpipes", list(reversed(vs)), edge)
-top(
-    "04 | Grilles and tailpipes",
-    [tuple(ex[2]), tuple(ex[3]), (0.46, 5.32, 0.39), (1.40, 5.22, 0.36)],
-    tint(edge, 0.82),
-)
-face(
-    "04 | Grilles and tailpipes",
-    [ex[1], (1.40, 5.22, 0.18), (1.40, 5.22, 0.36), ex[2]],
-    tint(base, 0.72),
-)
-face(
-    "04 | Grilles and tailpipes",
-    [ex[0], ex[3], (0.46, 5.32, 0.39), (0.46, 5.32, 0.18)],
-    tint(base, 0.72),
-)
+    u = 0.07 + i * 0.106
+    grille_quad(u, u + 0.018, 0.05, 0.95, grille, 0.012)
+for v in [0.33, 0.66]:
+    grille_quad(0.03, 0.97, v, v + 0.03, grille, 0.016)
+
+# Lip, throat and glow strip of each slot exhaust.
+face(GX, [S0, E, S1l, S0l], tile)
+for t in [0.2, 0.4, 0.6, 0.8]:
+    a, b = S0l.lerp(S1l, t), S0.lerp(E, t)
+    d = (S1l - S0l).normalized() * 0.03
+    face(GX, lift([a - d, a + d, b + d, b - d], (0, 0, 1), 0.006), tint(tile, 0.55))
+face(GX, [S0u, S1u, S1l, S0l], tint(amber, 0.3), hint=(out.x, out.y, 0), material=glow)
+glow_strip = [S0l, S1l, S1l + OUT3 * 0.16, S0l + OUT3 * 0.16]
+face(GX, lift(glow_strip, (0, 0, 1), 0.012), tint(amber, 0.55), material=glow)
+face(GX, [Q, S0u, S0l, S0], dark, hint=(edge.x, edge.y, 0))
+face(GX, [S1u, E, S1l], dark, hint=(-edge.x, -edge.y, 0))
+face(GX, [S1u, B, E], tint(base, 0.8), hint=(out.x, out.y, 0.4))
+face(GX, [S0, E, Eb, S0b], dark, hint=(out.x, out.y, 0))
+face(GX, [Q, S0, S0b, Qb], dark, hint=(out.x, out.y, 0))
+
+# Nose probes: four thin pitot booms ahead of the apex.
+for x, z in [(0.09, 0.07), (0.15, -0.02)]:
+    root, tip, r = P(x, 0.75, z), P(x * 0.7, -0.55, z * 0.7), 0.028
+    ring = [Vector((0, 0, r)), Vector((r, 0, -r * 0.5)), Vector((-r, 0, -r * 0.5))]
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        mid = (a + b) / 2
+        face(GX, [root + a, root + b, tip], tint(base, 1.6), hint=(mid.x, 0, mid.z))
+
+# Air-refuelling receptacle door on the spine.
+face(GX, lift([P(0.16, 7.6, 1.64), P(-0.16, 7.6, 1.64), P(-0.16, 8.2, 1.58), P(0.16, 8.2, 1.58)],
+              (0, 0.1, 1), 0.012), tint(base, 1.5), mirror=False)
+
+# ---------------------------------------------------------------- tails
+TL = "06 | Canted tails"
+CANT = radians(44)  # Outward from vertical.
+FIN_X, FIN_SPAN = 0.30, 2.65
+fin_up = Vector((sin(CANT), 0, cos(CANT)))
+fin_out = Vector((cos(CANT), 0, -sin(CANT)))
+# (s, r): r runs from the root (0) to the tip (FIN_SPAN) along the canted fin.
+fin_outline = [(12.9, 0.0), (15.7, 0.0), (19.65, FIN_SPAN), (17.65, FIN_SPAN)]
 
 
-# Twin outward-canted tail fins; local two-dimensional coordinates place the stencils.
-def fin(u, v, side=1):
-    return Vector((1.03 + 0.96 * v + 0.042 * side, 2.60 + 2.85 * u + 1.45 * v, 0.41 + 1.64 * v))
+def fin_point(s, r, side):
+    root_z = 0.95 - (s - 12.9) * 0.45 / 2.8 - 0.06
+    half = 0.07 * (1 - 0.55 * r / FIN_SPAN)
+    return P(FIN_X, s, root_z) + fin_up * r + fin_out * half * side
 
 
-outline = [(0, 0), (0.65, 1), (0.96, 1), (1.0, 0.04), (0.95, 0)]
-for side in [-1, 1]:
-    pts = [fin(u, v, side) for u, v in outline]
-    face(
-        "06 | Canted tails",
-        pts if side < 0 else list(reversed(pts)),
-        tint(base, 1.16 if side > 0 else 0.90),
-    )
-for i, p in enumerate(outline):
-    q = outline[(i + 1) % len(outline)]
-    face("06 | Canted tails", [fin(*p, -1), fin(*q, -1), fin(*q, 1), fin(*p, 1)], edge)
+outer = [fin_point(s, r, 1) for s, r in fin_outline]
+inner = [fin_point(s, r, -1) for s, r in fin_outline]
+face(TL, outer, tint(base, 0.95), hint=fin_out)
+face(TL, inner, tint(base, 1.06), hint=-fin_out)
+fin_mid = sum(outer + inner, Vector()) / 8
+for i in range(1, 4):  # Leading, tip and trailing edges; the root is buried.
+    a, b = i, (i + 1) % 4
+    wall = [outer[a], outer[b], inner[b], inner[a]]
+    face(TL, wall, dark, hint=sum(wall, Vector()) / 4 - fin_mid)
 
 
-def fin_stripe(u1, v1, u2, v2, width, color, word_center=None):
-    a, b = Vector((u1, v1)), Vector((u2, v2))
-    direction = (b - a).normalized()
-    n = Vector((-direction.y, direction.x)) * width * 0.5
-    for side in [-1, 1]:
-        for wing_side in [-1, 1]:
-            pts = []
-            for p in [a + n, a - n, b - n, b + n]:
-                u = (
-                    2 * word_center - p.x
-                    if word_center is not None and side * wing_side < 0
-                    else p.x
-                )
-                point = fin(u, p.y, side * 1.14)
-                point.x *= wing_side
-                pts.append(point)
-            if (pts[1] - pts[0]).cross(pts[2] - pts[0]).x * side * wing_side < 0:
-                pts.reverse()
-            face("06 | Canted tails", pts, color, mirror=False)
+def fin_s(r, along):
+    """Chordwise position `along` (0 leading edge, 1 trailing edge) at span distance r."""
+    (le0, _), (te0, _), (te1, _), (le1, _) = fin_outline
+    k = r / FIN_SPAN
+    le, te = le0 + (le1 - le0) * k, te0 + (te1 - te0) * k
+    return le + (te - le) * along
 
 
-fin_stripe(0.65, 0.90, 0.94, 0.90, 0.022, stencil)
-fin_stripe(0.64, 0.87, 0.94, 0.87, 0.013, amber)
-fin_stripe(0.86, 0.10, 0.87, 0.79, 0.014, seam)
-# Individual stencil strokes for the fictional aircraft code.
-glyphs = {
+GLYPHS = {
     "N": [(0, 0, 0, 1), (0, 1, 1, 0), (1, 0, 1, 1)],
     "H": [(0, 0, 0, 1), (0, 0.5, 1, 0.5), (1, 0, 1, 1)],
-    "1": [(0.15, 0.78, 0.58, 1), (0.58, 1, 0.58, 0)],
-    "7": [(0, 1, 1, 1), (1, 1, 0.2, 0)],
 }
-for word, u, v, w, h in [("NH", 0.55, 0.54, 0.092, 0.16), ("117", 0.53, 0.41, 0.053, 0.075)]:
-    for i, ch in enumerate(word):
-        for x, y, xx, yy in glyphs[ch]:
-            left = u + i * w * 1.36
-            center = u + (1 + (len(word) - 1) * 1.36) * w * 0.5
-            fin_stripe(
-                left + x * w,
-                v + y * h,
-                left + xx * w,
-                v + yy * h,
-                0.012 if word == "NH" else 0.008,
-                stencil,
-                center,
-            )
-
-# Restrained panel lines and painted service markings, visible primarily in close-up.
-for a, b in [
-    ((2.02, 4.42), (4.96, 3.67)),
-    ((2.52, 4.30), (2.63, 4.79)),
-    ((3.80, 3.97), (3.94, 4.45)),
-    ((1.88, 1.15), (3.56, 3.94)),
-    ((1.84, 1.20), (2.18, 3.99)),
-    ((0.45, 0.36), (0.68, 1.76)),
-    ((0.68, 1.76), (0.50, 2.20)),
-    ((0.50, 2.20), (0.16, 2.18)),
-    ((0.16, 2.18), (0.15, 0.45)),
-    ((0.15, 0.45), (0.45, 0.36)),
-]:
-    line(a, b, 0.019)
-for j in range(4):
-    line((0.84, 2.54 + j * 0.14), (1.12, 2.60 + j * 0.14), 0.045, tint(edge, 0.62))
-for y in [-3.34, -3.22]:
-    line((0.79, y), (0.94, y + 0.10), 0.030, stencil)
-for a, b in [
-    ((0.85, -3.70), (0.96, -3.48)),
-    ((0.96, -3.48), (0.74, -3.54)),
-    ((0.74, -3.54), (0.85, -3.70)),
-]:
-    line(a, b, 0.029, amber)
-for j in range(3):
-    line((3.71 + j * 0.093, 2.62 + j * 0.15), (3.79 + j * 0.093, 2.59 + j * 0.15), 0.031, stencil)
-line((4.92, 3.74), (5.08, 3.90), 0.047, stencil)
-# Flush service covers and small, low-contrast inspection marks.
-for y in [-5.85, -2.20, 3.10]:
-    x = 0.24 if y < -5 else 0.37
-    for a, b in [
-        ((x, y - 0.14), (x + 0.15, y - 0.04)),
-        ((x + 0.15, y - 0.04), (x + 0.14, y + 0.16)),
-        ((x + 0.14, y + 0.16), (x - 0.05, y + 0.14)),
-        ((x - 0.05, y + 0.14), (x, y - 0.14)),
-    ]:
-        line(a, b, 0.012, tint(base, 0.48))
-for a, b in [
-    ((0.27, -6.1), (0.48, -5.67)),
-    ((1.88, 0.49), (3.47, 3.16)),
-    ((3.47, 3.16), (4.49, 3.70)),
-    ((1.64, 1.85), (1.51, 3.98)),
-]:
-    line(a, b, 0.013, tint(edge, 0.92))
-for i in range(6):
-    line(
-        (1.86 + i * 0.23, 4.58 - i * 0.052),
-        (1.88 + i * 0.23, 4.62 - i * 0.052),
-        0.026,
-        tint(edge, 1.06),
-    )
-# A subdued original wing badge: an arrowhead enclosed by open bars.
-marking([(2.62, 2.75), (2.79, 2.95), (2.65, 2.91)], tint(stencil, 0.58))
-for a, b in [
-    ((2.45, 2.94), (2.60, 2.91)),
-    ((2.80, 2.86), (2.94, 2.83)),
-    ((2.46, 2.98), (2.60, 2.95)),
-    ((2.81, 2.90), (2.95, 2.87)),
-]:
-    line(a, b, 0.018, tint(stencil, 0.58))
 
 
+def fin_stroke(points, width, side):
+    """Low-visibility grey stroke on the outboard face of one fin."""
+    (s0, r0), (s1, r1) = points
+    d = Vector((s1 - s0, r1 - r0)).normalized()
+    n = Vector((-d.y, d.x)) * width / 2
+    corners = [(s0 + n.x, r0 + n.y), (s0 - n.x, r0 - n.y), (s1 - n.x, r1 - n.y), (s1 + n.x, r1 + n.y)]
+    pts = [fin_point(s, r, 1) + fin_out * 0.006 for s, r in corners]
+    if side < 0:
+        pts = [mx(p) for p in pts]
+    face(TL, pts, stencil, hint=fin_out * Vector((side, 1, 1)), mirror=False)
+
+
+# Fictional tail code "NH". A viewer outboard of the right fin reads toward the tail;
+# on the left fin the letters run toward the nose.
+SWEEP = (fin_outline[3][0] - fin_outline[0][0]) / FIN_SPAN
+for side in [1, -1]:
+    for index, letter in enumerate("NH"):
+        slot = index if side > 0 else 1 - index
+        for a, b, c, d in GLYPHS[letter]:
+            if side < 0:
+                a, c = 1 - a, 1 - c
+            ends = []
+            for u, v in [(a, b), (c, d)]:
+                r = 1.0 + v * 0.75
+                ends.append((fin_s(1.0, 0.30) + (slot * 0.62 + u * 0.42) + (r - 1.0) * SWEEP, r))
+            fin_stroke(ends, 0.08, side)
+
+
+# ---------------------------------------------------------------- mesh
 def make_mesh(name, triangles):
-    # Weld by position. Per-corner paint preserves the hard tonal transitions.
+    # Weld by position. Flat shading and per-corner paint keep every facet crisp.
     coords, lookup, polygons = [], {}, []
     for tri, _, _ in triangles:
         idx = []
@@ -396,11 +392,13 @@ def make_mesh(name, triangles):
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(coords, [], polygons)
     mesh.update()
-    mesh.materials.append(paint)
-    mesh.materials.append(glass)
+    if hasattr(mesh, "shade_flat"):
+        mesh.shade_flat()
+    for material in MATERIALS:
+        mesh.materials.append(material)
     colors = mesh.color_attributes.new(name="Paint", type="FLOAT_COLOR", domain="CORNER")
     for polygon, (_, rgb, material) in zip(mesh.polygons, triangles):
-        polygon.material_index = int(material == glass)
+        polygon.material_index = MATERIALS.index(material)
         for idx in polygon.loop_indices:
             colors.data[idx].color = (*rgb, 1)
     obj = bpy.data.objects.new(name, mesh)
@@ -408,12 +406,7 @@ def make_mesh(name, triangles):
     return obj
 
 
-for name, triangles in parts.items():
-    make_mesh(name, triangles)
-for area in bpy.context.screen.areas:
-    if area.type == "VIEW_3D":
-        area.spaces.active.region_3d.view_distance = 3.8
-        area.spaces.active.shading.color_type = "VERTEX"
-        area.spaces.active.clip_start = 0.01
+for name in sorted(parts):
+    make_mesh(name, parts[name])
 bpy.ops.wm.save_as_mainfile(filepath=str(HERE / "nighthawk.blend"))
 runpy.run_path(str(HERE / "export.py"))
