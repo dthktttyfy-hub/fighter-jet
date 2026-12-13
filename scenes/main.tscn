@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/cloud_layer.gd" id="2_cloud"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
+[ext_resource type="PackedScene" path="res://scenes/ui/touch_joystick.tscn" id="4_touch"]
 
 [sub_resource type="Environment" id="Environment_sky"]
 background_mode = 1
@@ -87,3 +88,5 @@ tile_size = 22.0
 
 [node name="Player" parent="Playfield" instance=ExtResource("3_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -6, 0)
+
+[node name="TouchJoystick" parent="." instance=ExtResource("4_touch")]

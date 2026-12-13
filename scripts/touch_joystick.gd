@@ -1,0 +1,197 @@
+class_name TouchJoystick
+extends Control
+## A fixed touch stick in the lower-left corner, for touch devices.
+##
+## It feeds the player the same movement vector as the keyboard and gamepad, so
+## speed, bounds and banking stay in one place (see scripts/player.gd). One
+## finger controls the stick; a second finger cannot take it over, and a
+## cancelled touch or a lost window focus releases it. The stick keeps
+## BASE_MARGIN clear of the view edges, so it stays out of phone notches and
+## home bars:
+## - In a browser the page (web/shell.html) already places the whole game view
+##   inside the safe area, so the game adds nothing; adding the page's insets
+##   here would count the notch twice.
+## - In a native Android or iOS build the game adds the inset the system reports.
+##
+## Debug flags on the command line, for screenshots and browser testing:
+##     --touch-ui     show the stick even on a device without a touch screen
+##     --touch-zones  also draw the grabbing zone and the edge margins
+
+## Clearance from the lower-left view corner, in viewport units, before any
+## safe-area inset is added.
+const BASE_MARGIN := Vector2(40.0, 40.0)
+## Radius of the fixed base circle, in viewport units.
+const BASE_RADIUS := 96.0
+## Radius of the knob that follows the finger.
+const KNOB_RADIUS := 42.0
+## How far the knob can travel; the knob edge then rests on the base edge.
+const TRAVEL_RADIUS := 54.0
+## A touch this far from the centre of the base still grabs the stick.
+const ZONE_RADIUS := 210.0
+## Travel below this fraction is ignored, so a resting thumb does not drift.
+const DEADZONE := 0.2
+
+## The movement vector the touch produces, in Input.get_vector's convention:
+## +x right, +y up the screen, length 0..1. Zero while no finger holds the stick.
+var move_vector := Vector2.ZERO
+
+var _active_index := -1
+var _touch_position := Vector2.ZERO
+var _visuals_forced := false
+var _show_zones := false
+var _insets_window := Vector2i.ZERO
+var _insets_px := Vector2.ZERO
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	_visuals_forced = args.has("--touch-ui")
+	_show_zones = args.has("--touch-zones")
+	visible = _visuals_forced or DisplayServer.is_touchscreen_available()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		# A real touch means the device has a touch screen: reveal the stick.
+		visible = true
+		if touch.pressed and not touch.canceled:
+			if _active_index == -1 and _in_zone(touch.position):
+				_active_index = touch.index
+				_update(touch.position)
+				get_viewport().set_input_as_handled()
+		elif touch.index == _active_index:
+			release()
+			get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
+		var drag := event as InputEventScreenDrag
+		visible = true
+		if drag.index == _active_index:
+			_update(drag.position)
+			get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	# A backgrounded page or app must never leave the jet flying on its own.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT \
+			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT \
+			or what == NOTIFICATION_APPLICATION_PAUSED:
+		release()
+
+
+## Let go of the stick whatever the fingers are doing; the player gets no input.
+func release() -> void:
+	_active_index = -1
+	move_vector = Vector2.ZERO
+	queue_redraw()
+
+
+## True while a finger holds the stick.
+func is_active() -> bool:
+	return _active_index != -1
+
+
+## Centre of the stick base, in viewport units; clear of the edges and safe areas.
+func base_centre() -> Vector2:
+	var extra := _extra_margin()
+	var view := get_viewport_rect().size
+	return Vector2(
+			BASE_MARGIN.x + extra.x + BASE_RADIUS,
+			view.y - BASE_MARGIN.y - extra.y - BASE_RADIUS)
+
+
+## The movement vector for a finger at `touch_position`, in viewport units.
+func direction_for(touch_position: Vector2) -> Vector2:
+	var offset := touch_position - base_centre()
+	# The screen's +y points down; the game's +y points up the screen.
+	var game_offset := Vector2(offset.x, -offset.y)
+	var reach := minf(1.0, game_offset.length() / TRAVEL_RADIUS)
+	var strength := clampf((reach - DEADZONE) / (1.0 - DEADZONE), 0.0, 1.0)
+	if strength == 0.0:
+		return Vector2.ZERO
+	return game_offset.normalized() * strength
+
+
+## The extra left and bottom margin, in viewport units, that keeps the stick
+## clear of the platform's safe area: the part of `insets_px` reaching past the
+## letterbox bars, divided by the view-to-window scale.
+static func extra_margin(
+		window_size: Vector2, viewport_size: Vector2, insets_px: Vector2) -> Vector2:
+	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+		return Vector2.ZERO
+	var scale := minf(window_size.x / viewport_size.x, window_size.y / viewport_size.y)
+	if scale <= 0.0:
+		return Vector2.ZERO
+	var bars := (window_size - viewport_size * scale) * 0.5
+	return Vector2(
+			maxf(0.0, insets_px.x - bars.x) / scale,
+			maxf(0.0, insets_px.y - bars.y) / scale)
+
+
+func _update(touch_position: Vector2) -> void:
+	_touch_position = touch_position
+	move_vector = direction_for(touch_position)
+	queue_redraw()
+
+
+func _in_zone(touch_position: Vector2) -> bool:
+	return touch_position.distance_to(base_centre()) <= ZONE_RADIUS
+
+
+func _knob_position() -> Vector2:
+	var centre := base_centre()
+	if _active_index == -1:
+		return centre
+	var offset := _touch_position - centre
+	if offset.length() > TRAVEL_RADIUS:
+		offset = offset.normalized() * TRAVEL_RADIUS
+	return centre + offset
+
+
+## The safe-area inset beyond the game view, in viewport units. Cached per window
+## size; a rotation or an address-bar change gives a new size and re-reads it.
+func _extra_margin() -> Vector2:
+	var window_size := DisplayServer.window_get_size()
+	if window_size != _insets_window:
+		_insets_window = window_size
+		_insets_px = _platform_insets_px()
+	return extra_margin(Vector2(window_size), get_viewport_rect().size, _insets_px)
+
+
+## The safe-area insets of the window, in window pixels. Only native phone builds
+## need them; in a browser the page has already kept the view clear (see above),
+## and desktops have no notch.
+func _platform_insets_px() -> Vector2:
+	if not (OS.has_feature("android") or OS.has_feature("ios")):
+		return Vector2.ZERO
+	var safe := DisplayServer.get_display_safe_area()
+	if safe.size.x <= 0 or safe.size.y <= 0:
+		return Vector2.ZERO
+	var window := Rect2i(DisplayServer.window_get_position(), DisplayServer.window_get_size())
+	return Vector2(
+			maxf(0.0, float(safe.position.x - window.position.x)),
+			maxf(0.0, float(window.end.y - safe.end.y)))
+
+
+func _draw() -> void:
+	var centre := base_centre()
+	if _show_zones:
+		_draw_zones(centre)
+	draw_circle(centre, BASE_RADIUS, Color(1.0, 1.0, 1.0, 0.08))
+	draw_arc(centre, BASE_RADIUS - 1.5, 0.0, TAU, 64, Color(1.0, 1.0, 1.0, 0.3), 3.0)
+	draw_circle(_knob_position(), KNOB_RADIUS, Color(1.0, 1.0, 1.0, 0.25))
+
+
+## Debug only (--touch-zones): the grabbing zone and the edge clearance.
+func _draw_zones(centre: Vector2) -> void:
+	var view := get_viewport_rect().size
+	var margin := BASE_MARGIN + _extra_margin()
+	var edge := Color(0.55, 0.75, 1.0, 0.6)
+	draw_arc(centre, ZONE_RADIUS, 0.0, TAU, 96, edge, 2.0)
+	draw_line(Vector2(margin.x, 0.0), Vector2(margin.x, view.y), edge, 1.0)
+	draw_line(Vector2(0.0, view.y - margin.y), Vector2(view.x, view.y - margin.y), edge, 1.0)
+	var font := ThemeDB.fallback_font
+	draw_string(font, Vector2(centre.x - ZONE_RADIUS + 10.0, centre.y - ZONE_RADIUS - 12.0),
+			"touch zone", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 26, edge)
+	draw_string(font, Vector2(margin.x + 8.0, view.y - margin.y - 8.0),
+			"edge and safe-area margin", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 26, edge)

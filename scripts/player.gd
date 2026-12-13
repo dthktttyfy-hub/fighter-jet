@@ -12,17 +12,29 @@ const MAX_BANK := 0.45
 const BANK_RESPONSE := 8.0
 
 var velocity := Vector2.ZERO
+var _touch: TouchJoystick
 
 @onready var _bank_pivot: Node3D = $BankPivot
 
 
 func _physics_process(delta: float) -> void:
-	# +Y is up in the 3D world, so "down" is the negative direction here. This is
-	# the reverse of the usual 2D order.
-	var direction := Input.get_vector("move_left", "move_right", "move_down", "move_up")
+	var direction := _movement_direction()
 	velocity = velocity.move_toward(direction * SPEED, ACCEL * delta)
 	_move(delta)
 	_bank(delta)
+
+
+## The touch stick wins while a finger holds it; otherwise the keyboard or gamepad.
+func _movement_direction() -> Vector2:
+	if _touch == null or not is_instance_valid(_touch):
+		# The stick may not be in the tree yet on the first frame, or at all when
+		# the player scene runs on its own.
+		_touch = get_tree().get_first_node_in_group("touch_joystick") as TouchJoystick
+	if _touch != null and _touch.is_active():
+		return _touch.move_vector
+	# +Y is up in the 3D world, so "down" is the negative direction here. This is
+	# the reverse of the usual 2D order.
+	return Input.get_vector("move_left", "move_right", "move_down", "move_up")
 
 
 func _move(delta: float) -> void:

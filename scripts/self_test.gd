@@ -17,6 +17,25 @@ const VIEW_HALF_HEIGHT := 10.0
 ## Triangle budget for the player art.
 const MAX_TRIANGLES := 3000
 
+## Touch layout and safe-area expectations, in viewport units. See the layout
+## image in docs/art/touch-layout.png.
+const TOUCH_EDGE_CLEARANCE := 24.0
+const TOUCH_ZONE_MIN_RADIUS := 160.0
+## Touch presses aim this far from the stick centre: beyond any sane travel
+## radius, so the stick is at full deflection, and well inside its zone.
+const TOUCH_TEST_REACH := 100.0
+## Screen-space push directions; diagonals are normalised where used.
+const TOUCH_SCREEN_DIRECTIONS := [
+	Vector2(1.0, 0.0),
+	Vector2(-1.0, 0.0),
+	Vector2(0.0, -1.0),
+	Vector2(0.0, 1.0),
+	Vector2(1.0, -1.0),
+	Vector2(-1.0, -1.0),
+	Vector2(1.0, 1.0),
+	Vector2(-1.0, 1.0),
+]
+
 const DIRECTIONS := {
 	"move_left": Vector2.LEFT,
 	"move_right": Vector2.RIGHT,
@@ -51,6 +70,7 @@ var _errors := ErrorCounter.new()
 @onready var _camera: Camera3D = _main.get_node("Camera3D")
 @onready var _player: Player = _main.get_node("Playfield/Player")
 @onready var _bank_pivot: Node3D = _player.get_node("BankPivot")
+@onready var _joystick: TouchJoystick = get_tree().get_first_node_in_group("touch_joystick")
 
 
 func _ready() -> void:
@@ -70,6 +90,11 @@ func _run() -> void:
 	await _check_diagonal()
 	await _check_bounds()
 	await _check_banking()
+	_check_touch_layout()
+	await _check_touch_movement()
+	await _check_touch_release_and_cancel()
+	await _check_touch_second_finger()
+	await _check_touch_zone_reach()
 	_check_clouds()
 	_finish()
 
@@ -319,8 +344,223 @@ func _check_cloud_layer(node_name: String, depth: float, speed: float) -> void:
 	_expect(layer.position.y != start, "%s scrolls on its own" % node_name)
 
 
+func _check_touch_layout() -> void:
+	var view := get_viewport().get_visible_rect().size
+	_expect(view == Vector2(720.0, 1280.0),
+			"the touch layout is checked at the design view 720x1280 (got %s)" % view)
+	var centre := _joystick.base_centre()
+	var left_clearance := centre.x - TouchJoystick.BASE_RADIUS
+	_expect(left_clearance >= TOUCH_EDGE_CLEARANCE,
+			"the stick base clears the left edge by %.0f units (needs %.0f)" % [
+					left_clearance, TOUCH_EDGE_CLEARANCE])
+	var bottom_clearance := view.y - centre.y - TouchJoystick.BASE_RADIUS
+	_expect(bottom_clearance >= TOUCH_EDGE_CLEARANCE,
+			"the stick base clears the bottom edge by %.0f units (needs %.0f)" % [
+					bottom_clearance, TOUCH_EDGE_CLEARANCE])
+	_expect(TouchJoystick.BASE_RADIUS >= 70.0 and TouchJoystick.BASE_RADIUS <= 120.0,
+			"the stick base is thumb-sized (radius %.0f)" % TouchJoystick.BASE_RADIUS)
+	_expect(TouchJoystick.KNOB_RADIUS + TouchJoystick.TRAVEL_RADIUS
+			<= TouchJoystick.BASE_RADIUS + 2.0, "the knob stays on its base")
+	_expect(TouchJoystick.ZONE_RADIUS >= TOUCH_ZONE_MIN_RADIUS,
+			"the grabbing zone is generous (radius %.0f)" % TouchJoystick.ZONE_RADIUS)
+	_expect(centre.x + TouchJoystick.ZONE_RADIUS <= view.x * 0.6,
+			"the zone leaves the right half for future buttons")
+	_expect(centre.distance_to(Vector2(0.0, view.y)) <= TouchJoystick.ZONE_RADIUS,
+			"the lower-left corner is inside the grabbing zone")
+	_expect(DisplayServer.is_touchscreen_available() or not _joystick.visible,
+			"the stick is hidden on a device without touch")
+
+	# Safe-area maths with made-up sizes: an inset hidden inside the letterbox
+	# bars costs nothing, an inset reaching past them pushes the stick inwards.
+	var no_bars := TouchJoystick.extra_margin(
+			Vector2(720.0, 1280.0), view, Vector2(30.0, 40.0))
+	_expect(no_bars.distance_to(Vector2(30.0, 40.0)) < TOLERANCE,
+			"an inset passes through when nothing is letterboxed (got %s)" % no_bars)
+	var inside_bars := TouchJoystick.extra_margin(
+			Vector2(390.0, 844.0), view, Vector2(0.0, 75.0))
+	_expect(inside_bars == Vector2.ZERO,
+			"an inset inside the bars costs nothing (got %s)" % inside_bars)
+	var beyond_bars := TouchJoystick.extra_margin(
+			Vector2(390.0, 844.0), view, Vector2(0.0, 100.0))
+	_expect(absf(beyond_bars.x) < TOLERANCE and absf(beyond_bars.y - 45.54) < 0.01,
+			"an inset past the bars adds 45.5 view units (got %s)" % beyond_bars)
+	_expect(TouchJoystick.extra_margin(Vector2.ZERO, view, Vector2(48.0, 48.0)) == Vector2.ZERO,
+			"a zero window (headless) means no extra margin")
+
+
+func _check_touch_movement() -> void:
+	var centre := _joystick.base_centre()
+	# The first real touch reveals the stick.
+	var right := centre + Vector2.RIGHT * TOUCH_TEST_REACH
+	_touch_event(0, right, true)
+	await _settle()
+	_expect(_joystick.visible, "the first touch reveals the stick")
+	_touch_event(0, right, false)
+	await _settle()
+
+	for screen_dir: Vector2 in TOUCH_SCREEN_DIRECTIONS:
+		var aim := screen_dir.normalized()
+		var at := centre + aim * TOUCH_TEST_REACH
+		await _reset_player()
+		_touch_event(0, at, true)
+		await _settle()
+		await _ticks(10)
+		var start := _player_position()
+		await _ticks(10)
+		var travelled := _player_position() - start
+		if aim.x != 0.0 and aim.y != 0.0:
+			_expect(absf(_player.velocity.length() - 9.0) < TOLERANCE,
+					"a diagonal touch keeps the speed at 9 (got %.3f)"
+					% _player.velocity.length())
+		_touch_event(0, at, false)
+		# The screen's +y points down; the game's +y points up the screen.
+		var world := Vector2(aim.x, -aim.y)
+		var expected := world * 9.0 * 10.0 / Engine.physics_ticks_per_second
+		_expect(travelled.distance_to(expected) < TOLERANCE,
+				"a touch push %s travels %s in 10 ticks (got %s)" % [
+						screen_dir, expected, travelled])
+		await _ticks(10)
+		var stopped := _player_position()
+		await _ticks(5)
+		_expect(_player_position() == stopped, "a touch push %s stops after release" % screen_dir)
+
+	# A gentle push moves slower, like a gamepad stick past its deadzone.
+	var gentle := centre + Vector2.RIGHT * TouchJoystick.TRAVEL_RADIUS * 0.6
+	await _reset_player()
+	_touch_event(0, gentle, true)
+	await _settle()
+	await _ticks(10)
+	var before := _player_position()
+	await _ticks(10)
+	var moved := _player_position() - before
+	_touch_event(0, gentle, false)
+	var slowed := 9.0 * (0.6 - 0.2) / (1.0 - 0.2)
+	_expect(absf(moved.x - slowed * 10.0 / Engine.physics_ticks_per_second) < TOLERANCE,
+			"a 60%% push moves at %.1f units/s (moved %.4f)" % [slowed, moved.x])
+	_expect(absf(moved.y) < TOLERANCE, "a 60%% push stays on its axis")
+	await _ticks(10)
+
+	# A thumb resting near the centre is ignored.
+	var resting := centre + Vector2.RIGHT * TouchJoystick.TRAVEL_RADIUS * 0.1
+	await _reset_player()
+	_touch_event(0, resting, true)
+	await _settle()
+	await _ticks(5)
+	_expect(_joystick.move_vector == Vector2.ZERO, "a touch inside the deadzone steers nothing")
+	_expect(_player_position() == Vector2.ZERO, "the jet stays put inside the deadzone")
+	_touch_event(0, resting, false)
+	await _settle()
+
+
+func _check_touch_release_and_cancel() -> void:
+	var centre := _joystick.base_centre()
+	var up := centre + Vector2.UP * TOUCH_TEST_REACH
+
+	# The system may cancel a touch (a call, a gesture): it must let go at once.
+	await _reset_player()
+	_touch_event(0, up, true)
+	await _settle()
+	await _ticks(6)
+	_expect(_joystick.move_vector.y > 0.9, "a touch up steers up")
+	_touch_event(0, up, false, true)
+	await _settle()
+	_expect(_joystick.move_vector == Vector2.ZERO, "a cancelled touch releases the stick")
+	await _ticks(10)
+	var stopped := _player_position()
+	await _ticks(5)
+	_expect(_player_position() == stopped, "the jet stops after a cancelled touch")
+
+	# Losing the window focus stops the jet even with the finger still down.
+	await _reset_player()
+	_touch_event(0, up, true)
+	await _settle()
+	await _ticks(6)
+	_joystick.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	await _settle()
+	_expect(_joystick.move_vector == Vector2.ZERO, "focus loss releases the stick")
+	_drag_event(0, up)
+	await _settle()
+	_expect(_joystick.move_vector == Vector2.ZERO, "a drag from a focus-lost finger is ignored")
+	await _ticks(10)
+	stopped = _player_position()
+	await _ticks(5)
+	_expect(_player_position() == stopped, "the jet stays stopped after focus loss")
+	_touch_event(0, up, false)
+	await _settle()
+
+
+func _check_touch_second_finger() -> void:
+	var centre := _joystick.base_centre()
+	var right := centre + Vector2.RIGHT * TOUCH_TEST_REACH
+	var up := centre + Vector2.UP * TOUCH_TEST_REACH
+	await _reset_player()
+	_touch_event(0, right, true)
+	await _settle()
+	await _ticks(4)
+	var held := _joystick.move_vector
+	_expect(held.x > 0.9 and absf(held.y) < TOLERANCE, "one finger steers while held")
+
+	# A second finger on the stick must not take over or change the vector.
+	_touch_event(1, up, true)
+	await _settle()
+	_expect(_joystick.move_vector.is_equal_approx(held),
+			"a second finger pressing does not change the vector")
+	_drag_event(1, centre + Vector2.LEFT * TOUCH_TEST_REACH)
+	await _settle()
+	_expect(_joystick.move_vector.is_equal_approx(held),
+			"a second finger dragging does not steer")
+
+	# The second finger started while the stick was held, so lifting the first
+	# releases the stick; the second stays inert until it is lifted and touched again.
+	_touch_event(0, right, false)
+	await _settle()
+	_expect(_joystick.move_vector == Vector2.ZERO,
+			"lifting the first finger releases the stick even with a second finger down")
+	_drag_event(1, up)
+	await _settle()
+	_expect(_joystick.move_vector == Vector2.ZERO,
+			"the held-over second finger cannot steer the free stick")
+	_touch_event(1, up, false)
+	await _settle()
+
+	# A fresh touch works normally after all of that.
+	_touch_event(2, up, true)
+	await _settle()
+	_expect(_joystick.move_vector.y > 0.9, "a fresh touch steers again")
+	_touch_event(2, up, false)
+	await _settle()
+
+
+func _check_touch_zone_reach() -> void:
+	var centre := _joystick.base_centre()
+	var view := get_viewport().get_visible_rect().size
+	var far := Vector2(view.x * 0.5, 80.0)
+	await _reset_player()
+	_touch_event(2, far, true)
+	await _settle()
+	_expect(not _joystick.is_active(), "a touch outside the zone is not grabbed")
+	_drag_event(2, centre)
+	await _settle()
+	_expect(not _joystick.is_active(), "a drag into the zone does not grab")
+	await _ticks(5)
+	_expect(_player_position() == Vector2.ZERO, "the jet ignores touches outside the zone")
+	_touch_event(2, centre, false)
+	await _settle()
+
+	# The natural thumb corner still reaches the stick.
+	var corner := Vector2(4.0, view.y - 4.0)
+	_touch_event(3, corner, true)
+	await _settle()
+	_expect(_joystick.is_active(), "a touch in the lower-left corner grabs the stick")
+	_expect(absf(_joystick.move_vector.length() - 1.0) < TOLERANCE,
+			"the corner gives full deflection (length %.3f)" % _joystick.move_vector.length())
+	_touch_event(3, corner, false)
+	await _settle()
+
+
 func _reset_player() -> void:
 	_release_all()
+	_joystick.release()
 	_player.position = Vector3.ZERO
 	_player.velocity = Vector2.ZERO
 	_bank_pivot.rotation = Vector3.ZERO
@@ -330,6 +570,37 @@ func _reset_player() -> void:
 func _release_all() -> void:
 	for action: String in DIRECTIONS:
 		Input.action_release(action)
+
+
+## Delivers a screen touch event exactly as a finger would, at `position` in view
+## units. Fingers report window pixels, which the window scales to the 720x1280 view.
+func _touch_event(index: int, position: Vector2, pressed: bool, canceled := false) -> void:
+	var touch := InputEventScreenTouch.new()
+	touch.index = index
+	touch.position = _to_window(position)
+	touch.pressed = pressed
+	touch.canceled = canceled
+	Input.parse_input_event(touch)
+
+
+## Delivers a finger drag with the same index as an earlier touch.
+func _drag_event(index: int, position: Vector2) -> void:
+	var drag := InputEventScreenDrag.new()
+	drag.index = index
+	drag.position = _to_window(position)
+	Input.parse_input_event(drag)
+
+
+## Window pixels for a point in view units, whatever the window size.
+func _to_window(view_position: Vector2) -> Vector2:
+	return get_viewport().get_final_transform() * view_position
+
+
+## Lets the engine deliver the events parsed just now.
+func _settle() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().physics_frame
 
 
 func _player_position() -> Vector2:
