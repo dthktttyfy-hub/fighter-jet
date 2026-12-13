@@ -45,7 +45,7 @@ def finish(name, roughness, metallic, emission=0.0):
 
 
 paint = finish("01 | Graphite ceramic", 0.62, 0.15)
-glass = finish("02 | Metallized glazing", 0.2, 0.6)
+glass = finish("02 | Metallized glazing", 0.12, 0.85)
 glow = finish("03 | Exhaust glow", 0.9, 0.0, emission=3.0)
 MATERIALS = [paint, glass, glow]
 
@@ -54,7 +54,7 @@ base = (0.034, 0.037, 0.041)
 dark = (0.016, 0.018, 0.021)
 frame = (0.024, 0.026, 0.029)
 grille = (0.07, 0.073, 0.078)
-gold = (0.23, 0.15, 0.06)  # Gold-tinted, metallized canopy glass.
+gold = (0.12, 0.085, 0.035)  # Dark, smoky glass with a gold sheen from its metal coating.
 tile = (0.15, 0.11, 0.07)  # Heat-shield tiles on the exhaust lips.
 amber = (1.0, 0.34, 0.04)  # Linear; shows as a warm amber on screen.
 stencil = (0.17, 0.18, 0.19)
@@ -133,8 +133,8 @@ CR = P(0.25, 6.15, 1.68)
 # facets meet on a shallow crease (RM). Steep flanks drop from its edges to the wing.
 R1 = P(0.0, 6.70, 1.72)
 D1 = P(0.55, 6.60, 1.66)
-RE1 = P(1.20, 7.60, 1.54)
-RE2 = P(1.80, 10.4, 1.20)
+RE1 = P(1.15, 7.60, 1.62)
+RE2 = P(1.75, 10.4, 1.30)
 RM = P(0.0, 10.6, 1.34)
 R2 = P(0.0, 14.7, 0.66)
 
@@ -188,22 +188,23 @@ face(AF, [N, G1, CS0], tint(base, 0.92))
 face(AF, [N, CS0, CW0], tint(base, 1.0))
 face(AF, [N, L1, G1], tint(base, 1.12))
 # Cheek ahead of the intake.
-face(AF, [CS0, G1, I4], tint(base, 0.86))
-face(AF, [CS0, I4, I1], tint(base, 0.9))
-face(AF, [G1, I3, I4], tint(base, 0.8))
-face(AF, [I3, G2, I2], tint(base, 0.75), hint=(1, 0, 0.4))
+face(AF, [CS0, G1, I4], tint(base, 0.74))
+face(AF, [CS0, I4, I1], tint(base, 0.8))
+face(AF, [G1, I3, I4], tint(base, 0.66))
+face(AF, [I3, G2, I2], tint(base, 0.62), hint=(1, 0, 0.4))
 # Canopy fairing and roof.
 face(AF, [CS1, RE1, D1], tint(base, 1.0))
 face(AF, [CS1, D1, CR], tint(base, 0.97))
 face(AF, [CR, D1, R1], tint(base, 1.08))
 face(AF, [CR, R1, mx(CR)], tint(base, 1.1), mirror=False)
-face(AF, [R1, D1, RE1, RE2, RM], tint(base, 1.06))
+face(AF, [R1, D1, RE1, RE2, RM], tint(base, 1.16))
 face(AF, [RM, RE2, S0u, S1u, R2], tint(base, 0.96))
 face(AF, [R2, S1u, B], tint(base, 0.9))
-# Flanks over the engine ducts, from the roof edge down to the wing root.
-face(AF, [I1, I2, RE1], tint(base, 0.98))
-face(AF, [I2, G2, G3, RE2, RE1], tint(base, 0.9))
-face(AF, [RE2, G3, G4, Q, S0u], tint(base, 0.84))
+# Flanks over the engine ducts, from the roof edge down to the wing root. They are
+# steeper and darker than the roof, so the shoulder reads as a sharp break.
+face(AF, [I1, I2, RE1], tint(base, 0.82))
+face(AF, [I2, G2, G3, RE2, RE1], tint(base, 0.72))
+face(AF, [RE2, G3, G4, Q, S0u], tint(base, 0.68))
 # Underside.
 face(AF, [N, K1, P1], tint(base, 0.7), hint=(0, 0, -1))
 face(AF, [N, P1, L1], tint(base, 0.74), hint=(0, 0, -1))

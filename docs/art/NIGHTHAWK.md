@@ -2,7 +2,9 @@
 
 ![The model beside public US Air Force photos, and in the game](nighthawk-preview.jpg)
 
-*Photos: US Air Force, public domain, via Wikimedia Commons.*
+*Photos: US Air Force, public domain, via Wikimedia Commons: [from below](<https://commons.wikimedia.org/wiki/File:F-117s_tailing_a_KC-135.jpg>) (cropped to one jet) and
+[ahead and above](<https://commons.wikimedia.org/wiki/File:F-117_Flying_Over_Persian_Gulf,_030414-F-0365G-002.jpg>).
+The photo from below is mirrored left to right compared with a view from above; the jet is symmetric.*
 
 The player flies a low-poly F-117A Nighthawk. The model is built to the real aircraft's
 proportions so it reads as the Nighthawk from above, which is the only view the game uses.
@@ -22,7 +24,8 @@ a planform from below, a front-above view, a side view and a head-on view. The w
 | Leading-edge sweep | about 67.5° | 67.5° |
 | Trailing edge | W-shape: forward-swept inboard, notch at the exhaust | same, notch 13.35 m behind the nose |
 | Tails | two ruddervators in a V, canted outward | canted 44° from vertical, roots close together |
-| Canopy | five gold-tinted panes, faceted frame | windscreen plus two side panes each side, gold glass |
+| Canopy | five dark panes with a gold sheen, faceted frame | windscreen plus two side panes each side, dark metallic gold glass |
+| Shoulders | broad, nearly flat roof; steep flanks that fall into shadow | roof within 5° of flat, flanks about 47°, shaded darker |
 | Intakes | large gridded inlets on the shoulders | gridded inlets, 9 vertical and 2 horizontal bars |
 | Exhaust | long flat slots with ceramic tile lips, ahead of a "beavertail" | same, with a faint amber glow added for the game |
 
@@ -37,7 +40,7 @@ Player/BankPivot/ModelMount        turns any model nose-up, top toward the camer
 └── NighthawkVisual                scenes/player/nighthawk_visual.tscn
     ├── Airframe                   fighter_jet.glb, no extra rotation
     └── ExhaustGlow                scripts/exhaust_glow.gd
-        ├── HaloLeft, HaloRight    additive amber halos behind each exhaust slot
+        ├── HaloLeft, HaloRight    additive amber halos on the pilot's left and right slots
 ```
 
 - The GLB arrives nose toward +Z and top toward +Y. `ModelMount` does the only turn. A
@@ -45,7 +48,8 @@ Player/BankPivot/ModelMount        turns any model nose-up, top toward the camer
 - The jet is 2.45 units long, so the bottom of the playfield is y = −8.7. At that edge the
   tail fins still end inside the view.
 - Known differences from the real jet: the paint reads a little lighter so the jet stands
-  out against the night sky, and the canopy gold is stronger than in most photos.
+  out against the night sky. At 290 triangles the flanks are single flat panels, where the
+  real jet breaks them into several smaller facets; from above the game cannot show that.
 - The glow is deliberately faint: the real F-117 hides its exhaust heat. Change
   `strength`, `flicker` and `flicker_speed` on `ExhaustGlow` to tune it. There is no light
   source, which keeps to the one-directional-light budget.
@@ -91,5 +95,5 @@ Then run `bash tools/check.sh` and look at the game with `godot --path . -- --sh
 | Triangles | 290 of the 3,000 player budget |
 | Surfaces | 3 (paint, glazing, exhaust), no textures |
 | GLB size | 30,520 bytes |
-| Self-test | wingspan 1.6, centred, lies flat, nose up the screen, tail on screen at the bottom edge, halos behind the jet, glow flickers but stays subtle |
+| Self-test | wingspan 1.6, centred, lies flat, nose up the screen, canopy toward the camera, tail on screen at the bottom edge, each halo on its own slot and along it, glow flickers but stays subtle |
 | Renderer | Godot 4.7.2 Mobile, 720 × 1280, orthographic size 20 |
