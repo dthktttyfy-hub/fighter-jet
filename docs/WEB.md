@@ -1,0 +1,112 @@
+# The browser version
+
+The same Godot project also runs in a web page, so the game can be played in Safari on an
+iPhone. There is one project and one set of scenes; only the export differs.
+
+| | Desktop | Browser |
+|---|---|---|
+| Renderer | Mobile (Vulkan) | Compatibility (WebGL 2) |
+| Threads | Yes | No, so no special server headers are needed |
+| Output | `play.cmd`, or a Windows `.exe` | A folder of static files, `build/web/` |
+| Oldest supported | — | iOS 16.4, and current Chrome, Firefox and Edge |
+
+## Build it
+
+Install the web export templates once. In the editor: **Editor → Manage Export Templates →
+Download and Install**. Or download `Godot_v4.7.2-stable_export_templates.tpz` from the
+Godot release, check it against `SHA512-SUMS.txt`, and copy `templates/version.txt`,
+`templates/web_nothreads_release.zip` and `templates/web_nothreads_debug.zip` into
+`%APPDATA%/Godot/export_templates/4.7.2.stable/` (Windows) or
+`~/.local/share/godot/export_templates/4.7.2.stable/` (Linux).
+
+```bash
+bash tools/build_web.sh            # the site, in build/web
+bash tools/build_web.sh --debug    # a debug site in build/web-debug, which can run the self-test
+```
+
+The script stops with `FAILED` if Godot prints an error or warning, or if any file is too big
+for Cloudflare Pages. It ends by listing every file and the total download, then
+`Built build/web from <commit>`. `build/web/build.json` records the commit and whether there
+were uncommitted changes. Two builds of the same commit give byte-for-byte the same files.
+
+`build/web/` is the whole site: upload that folder as it is. Builds must go in `build/` or
+outside the project, because `build/.gdignore` stops Godot from importing them.
+
+## Test it
+
+The test loads the built site in a real browser engine, waits for the game, and fails on any
+error. It needs Playwright, installed once outside the project:
+
+```bash
+npm install --prefix ../tools-web playwright@1.65.1
+npx --prefix ../tools-web playwright install chromium webkit
+export NODE_PATH=../tools-web/node_modules
+
+node tools/web_check.cjs build/web                       # Chromium, 450 x 800 window
+node tools/web_check.cjs build/web --browser webkit --iphone --safe-area 47,0,34,0
+node tools/web_check.cjs build/web-debug --selftest      # all self-test checks, in the browser
+node tools/web_check.cjs build/web --shot shot.png       # also save a picture
+```
+
+Other options: `--landscape` (with `--iphone`), `--viewport 1280x720`, `--headed` (show the
+window). It prints the load time, renderer, canvas size, frame rate and whether the picture
+has real content, then `"problems": []` when everything passed.
+
+GitHub runs the same builds and tests on every pull request, in the **Browser build** job.
+The finished site is attached to the run as the `fighter-jet-web` artifact, with screenshots
+in `web-screenshots`.
+
+**Emulated is not real.** `--iphone` gives WebKit an iPhone 13's screen size, pixel ratio and
+touch, on a PC. It does not test Safari's memory limits, a real GPU, battery, or how the game
+feels. Frame rates on a PC without a graphics card (Chromium here uses a software renderer)
+say nothing about a phone. Report emulated and physical iPhone results separately, and name
+the iPhone model and iOS version for a physical test.
+
+To try it by hand, serve the folder and open the address:
+
+```bash
+python -m http.server 8000 --directory build/web
+```
+
+Browsers allow some features only on `https://` addresses or on this computer itself, so for
+a test on a real iPhone use the review deployment rather than this local server.
+
+## How the page works
+
+`web/shell.html` is Godot 4.7.2's default page (`godot.html` inside
+`web_nothreads_release.zip`) with three changes. When Godot is upgraded, compare it with the
+new default page and carry over fixes.
+
+1. **The engine is compressed.** Godot's engine file, `index.wasm`, is 39.5 MB, and Cloudflare
+   Pages refuses files over 25 MiB. The build packs it to `index.wasm.gz` (about 10 MB), and
+   the page unpacks it in the browser (`DecompressionStream`, iOS 16.4 or later). If the
+   server already unpacks it, or only `index.wasm` is there, the page still works. A host
+   must serve `index.wasm.gz` as it is, not unpacked or re-packed.
+2. **The page owns the screen edges.** The canvas is the largest 9:16 rectangle that fits
+   inside the iPhone's safe area (clear of the notch, the rounded corners and the home bar),
+   centred, with the sky colour around it. So the whole 720 × 1280 game view is always safe,
+   and the game itself does not need to know about safe areas. The canvas size is a whole
+   number of 9 × 16 screen-pixel steps, so Godot adds no black lines.
+3. **The page does not move.** No scrolling, zooming, pull-to-refresh, text selection or
+   long-press menu.
+
+If the game's size in `project.godot` changes, change `GAME_SIZE` in `web/shell.html` to match;
+`build_web.sh` checks this.
+
+### Test switches
+
+| Add to the address | Effect |
+|---|---|
+| `?safe-area=47,0,34,0` | Pretend the safe-area insets are 47, 0, 34, 0 px (top, right, bottom, left), as on an iPhone 13 in portrait |
+| `?selftest` | Run the self-test in the page (debug builds only; release builds ignore it) |
+
+## Size
+
+A release build is about 10.5 MB to download, almost all of it the engine:
+
+| File | Bytes |
+|---|---|
+| `index.wasm.gz` | 10,084,286 |
+| `index.js` | 279,815 |
+| `index.pck` (the game) | 57,080 |
+| everything else | 60,371 |
