@@ -119,6 +119,8 @@ async function main() {
 	if (options.selftest) {
 		const line = await waitForLine(lines, /^SELFTEST .* -> (PASS|FAIL)/, 120000);
 		result.selftest = line;
+		// The game keeps running after the test; give late errors a moment to show up.
+		await page.waitForTimeout(1500);
 		lines.filter((text) => text.startsWith('  FAIL')).forEach((text) => problems.push(text));
 		if (!/-> PASS/.test(line)) problems.push(line);
 	} else {

@@ -2,8 +2,10 @@ extends Node
 ## Debug only: flies the real game scene with simulated input and checks the result.
 ##
 ## Prints one "SELFTEST ... -> PASS" line and exits with 0, or lists every failure
-## and exits with 1. Any engine or script error during the run also counts as a
-## failure. To add a check, write a _check_* function and call it from _run().
+## and exits with 1. In a browser it only prints, because a page has no exit code
+## (tools/web_check.cjs reads the line). Any engine or script error during the run
+## also counts as a failure. To add a check, write a _check_* function and call it
+## from _run().
 
 const TIMEOUT_SECONDS := 60.0
 const TOLERANCE := 0.001
@@ -45,6 +47,7 @@ class ErrorCounter:
 
 var _checks := 0
 var _failures: PackedStringArray = []
+var _finished := false
 var _errors := ErrorCounter.new()
 
 @onready var _main: Node3D = get_parent()
@@ -413,6 +416,9 @@ func _on_timeout() -> void:
 
 
 func _finish() -> void:
+	if _finished:
+		return
+	_finished = true
 	OS.remove_logger(_errors)
 	for message in _errors.messages:
 		_failures.append("error logged: %s" % message)
@@ -420,4 +426,6 @@ func _finish() -> void:
 		print("  FAIL: %s" % failure)
 	print("SELFTEST %d checks, %d failed -> %s" % [
 			_checks, _failures.size(), "FAIL" if _failures else "PASS"])
-	get_tree().quit(1 if _failures else 0)
+	# Quitting in a browser only shuts the engine down, which prints its own messages.
+	if not OS.has_feature("web"):
+		get_tree().quit(1 if _failures else 0)
