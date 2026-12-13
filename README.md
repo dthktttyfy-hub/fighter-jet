@@ -16,10 +16,12 @@ and close the window to quit.
 On another machine, install [Godot 4.7.2](https://godotengine.org/download/archive/4.7.2-stable/),
 import `project.godot` and press F5.
 
-**In a browser or on an iPhone:** the public address will be listed here once it is
-deployed. Until then, build the site yourself with `bash tools/build_web.sh` and serve
-`build/web/`; [docs/WEB.md](docs/WEB.md) has the steps and the browser tests. On a phone,
-steer with the touch stick (see [Controls](#controls)).
+**In a browser or on an iPhone:** a **review build** is at
+<https://web1-review.nighthawk-flight.pages.dev>. It is for testing Web 1 before merging, not a
+release, and it can change; [docs/HOSTING.md](docs/HOSTING.md) says what it holds. The main
+public address comes after the owner approves a release. To run it yourself, build with
+`bash tools/build_web.sh` and serve `build/web/`; [docs/WEB.md](docs/WEB.md) has the steps and
+the browser tests. On a phone, steer with the touch stick (see [Controls](#controls)).
 
 ## Work on it
 
@@ -60,7 +62,8 @@ go of the stick. The stick appears on touch screens; on a desktop, run
 | [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) | Core loop, player, the five enemy types, waves, scoring, game feel, asset manifest, non-goals |
 | [docs/TECHNICAL_DESIGN.md](docs/TECHNICAL_DESIGN.md) | Engine and renderer choice, scene tree, collision layers, pooling, input map, Blender→Godot asset pipeline, export |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Milestones M0–M6 and Web 1 with acceptance criteria |
-| [docs/WEB.md](docs/WEB.md) | The browser version: how to build it, test it and host it |
+| [docs/WEB.md](docs/WEB.md) | The browser version: how to build it, test it and what a web host must do |
+| [docs/HOSTING.md](docs/HOSTING.md) | Where the browser version is hosted, and how to upload a tested build |
 
 ## Repository layout
 

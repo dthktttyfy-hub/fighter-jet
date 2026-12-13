@@ -37,7 +37,9 @@ Same project and scenes as the desktop game; only the export differs (see [WEB.m
 - A touch stick for movement, sharing speed, bounds and banking with keyboard and gamepad;
   it lets go on release, cancellation, a second finger and leaving the page
 - Player and contributor docs for touch and the web build
-- A review deployment, then validation on a physical iPhone
+- A review deployment, then validation on a physical iPhone. The review build is at
+  <https://web1-review.nighthawk-flight.pages.dev> (Cloudflare Pages project `nighthawk-flight`,
+  see [HOSTING.md](HOSTING.md)); the main address follows the owner's approval
 
 **Done when:** the M1 jet flies by touch in Safari on a physical iPhone, at a playable frame
 rate, through rotation, tab switches and reloads, and desktop play is unchanged. Results from
