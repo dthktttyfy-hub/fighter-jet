@@ -59,7 +59,7 @@ Naming: Godot convention — **files and folders `snake_case`**, **nodes `Pascal
 ```
 Main (Node3D)
 ├── Camera3D                    projection=Orthogonal, size=20, keep_aspect=Height, position (0,0,25)
-├── WorldEnvironment            Mobile-friendly: flat navy sky, ambient 0.35, no SSAO/glow in v1
+├── WorldEnvironment            Mobile-friendly: flat dusk-blue sky, ambient 0.45, no SSAO/glow in v1
 ├── Sun (DirectionalLight3D)    rotated (-14°, -14.4°, 0): upper left, 20° off vertical; shadows off
 ├── CloudFar (MeshInstance3D)   z=-20, scrolls 1.0 u/s
 ├── CloudNear (MeshInstance3D)  z=-10, scrolls 2.5 u/s
@@ -78,7 +78,7 @@ World dimensions live in `scripts/playfield.gd`, so the camera, clouds and playe
 
 ```gdscript
 const VIEW_SIZE := Vector2(11.25, 20.0)
-const PLAYER_BOUNDS := Rect2(-4.6, -9.2, 9.2, 14.7)   # x, y, width, height
+const PLAYER_BOUNDS := Rect2(-4.6, -8.7, 9.2, 14.2)   # x, y, width, height
 ```
 
 **Axes.** Gameplay is on the plane z = 0. **+X is right, +Y is up the screen, +Z points at
@@ -113,7 +113,9 @@ Player (Area3D)            moves; scripts/player.gd
 ├── CollisionShape3D       0.22 sphere, never banks
 └── BankPivot (Node3D)     rolls around Y
     └── ModelMount         fixed rotation for imported models, see §8
-        └── PlaceholderJet replace this to change the art
+        └── NighthawkVisual  the F-117A art; see docs/art/NIGHTHAWK.md
+            ├── Airframe     fighter_jet.glb, kept in its imported orientation
+            └── ExhaustGlow  two additive amber halos with a gentle flicker
 ```
 
 - Debris/`area_entered` on the player only reacts to layers `enemy_bullet` and `enemy`.
@@ -186,7 +188,7 @@ assets are **scripted and regenerable**, not one-off manual work.
 | Orientation | **nose toward −Y in Blender** | `export_yup` maps Blender −Y to Godot **+Z**, and Blender +Z (top) to Godot +Y. `ModelMount` expects exactly this, see below |
 | Origin | centre of mass, `location = (0,0,0)` | rotation and collision are authored relative to centre |
 | Shading | flat / auto-smooth at 30° | matches the faceted art direction |
-| Materials | one per object, flat base colour + optional emission | no textures in v1 |
+| Materials | flat vertex colour, plus optional glazing and unshaded glow surfaces | no textures in v1; the Nighthawk uses 3 surfaces (paint, glazing, exhaust) |
 | Naming | `fighter_jet`, `drone`, `weaver`, … (matches the scene name) | predictable import paths |
 
 ### Export
@@ -218,7 +220,8 @@ ModelMount.transform = Transform3D(-1, 0, 0,  0, 0, 1,  0, 1, 0,  0, 0, 0)
 To swap the player art, replace the scene under `Player/BankPivot/ModelMount`. Nothing else
 changes. Use the `.glb` itself, or a scene that keeps the imported orientation; a scene that
 brings its own turn would be rotated twice. `--selftest` checks the mount, the 1.6-unit
-wingspan, the centring and that the model lies flat.
+wingspan, the centring, that the model lies flat with its nose up the screen, the triangle
+budget, the material surfaces, and that the tail stays on screen at the bottom edge.
 
 ### Import in Godot
 
@@ -268,11 +271,11 @@ reproducible spawn pattern while tuning.
 | Draw calls | < 150 |
 | Total triangles on screen | < 150 k |
 | Live nodes | < 400 |
-| Lights | 1 directional, shadows **off** |
+| Lights | 1 directional, shadows **off** (engine glow is additive halos, not lights) |
 | Post-processing | none in v1 (glow and bloom are the first things to add if there is budget) |
 
 Practical consequences: no shadow maps (fake contact shadow under the player), no SSAO,
-no glow in v1, one material per ship so instancing stays cheap.
+no glow in v1, at most three surfaces per ship so instancing stays cheap.
 
 ## 11. Running and shipping
 

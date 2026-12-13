@@ -42,7 +42,7 @@ event in the game and it must never cost the player more than one keypress.
 | Hitbox | sphere, radius **0.22** | deliberately ~1/3 of the visual wingspan; near-misses should feel generous |
 | Wingspan | 1.6 units | readable at a glance against a 11.25-wide field |
 | Move speed | 9 units/s | crosses the field width in ~1.2s |
-| Bounds | x ∈ [−4.6, 4.6], y ∈ [−9.2, 5.5] | clamped, no wrapping |
+| Bounds | x ∈ [−4.6, 4.6], y ∈ [−8.7, 5.5] | clamped, no wrapping |
 | Fire rate | 8 shots/s while held | two muzzles at x = ±0.35 |
 | Bullet speed | 24 units/s | fast enough to feel hitscan-ish, slow enough to read |
 | Damage | 1 per bullet | enemies are balanced in whole HP |

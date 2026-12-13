@@ -9,6 +9,13 @@ const TIMEOUT_SECONDS := 60.0
 const TOLERANCE := 0.001
 ## Enough physics ticks to cross the whole playfield.
 const CROSSING_TICKS := 150
+## Where the player may go: x, y of the lower-left and upper-right corners.
+const LOW := Vector2(-4.6, -8.7)
+const HIGH := Vector2(4.6, 5.5)
+## Half the view height: the bottom and top screen edges are at -10 and +10.
+const VIEW_HALF_HEIGHT := 10.0
+## Triangle budget for the player art.
+const MAX_TRIANGLES := 3000
 
 const DIRECTIONS := {
 	"move_left": Vector2.LEFT,
@@ -57,6 +64,7 @@ func _run() -> void:
 	await get_tree().physics_frame
 	await _check_view()
 	_check_player_setup()
+	_check_exhaust_glow()
 	_check_controls()
 	await _check_movement()
 	await _check_diagonal()
@@ -92,15 +100,75 @@ func _check_player_setup() -> void:
 	_expect_near(mount.global_basis * Vector3.BACK, Vector3.UP, "model nose points up screen")
 	_expect_near(mount.global_basis * Vector3.UP, Vector3.BACK, "model top faces the camera")
 
-	var bounds := AABB()
-	for part: MeshInstance3D in mount.find_children("*", "MeshInstance3D", true, false):
-		var box := _player.global_transform.affine_inverse() * part.global_transform \
-				* part.get_aabb()
-		bounds = box if bounds.size == Vector3.ZERO else bounds.merge(box)
+	var airframe: Node3D = mount.get_node("NighthawkVisual/Airframe")
+	var parts := airframe.find_children("*", "MeshInstance3D", true, false)
+	_expect(parts.size() == 1, "the airframe is one mesh (got %d)" % parts.size())
+	if parts.is_empty():
+		return
+	var part: MeshInstance3D = parts[0]
+	var to_player := _player.global_transform.affine_inverse() * part.global_transform
+	var bounds := to_player * part.get_aabb()
 	_expect(absf(bounds.size.x - 1.6) < 0.01, "wingspan is 1.6 (got %.3f)" % bounds.size.x)
 	_expect(absf(bounds.get_center().x) < 0.01, "model is centred on the jet")
 	# A model that brings its own rotation would be turned twice and show its tail.
 	_expect(bounds.size.z < bounds.size.y, "model lies flat, seen from above")
+	# With the jet at the bottom edge of the playfield, the tail must still show.
+	_expect(LOW.y + bounds.position.y >= -VIEW_HALF_HEIGHT,
+			"tail stays on screen at the bottom edge (reaches %.2f)" % (LOW.y + bounds.position.y))
+	_expect(HIGH.y + bounds.end.y <= VIEW_HALF_HEIGHT, "nose stays on screen at the top edge")
+
+	var mesh := part.mesh
+	_expect(mesh.get_surface_count() == 3,
+			"airframe has paint, glazing and exhaust surfaces (got %d)" % mesh.get_surface_count())
+	var triangles := 0
+	var nose := Vector3(0.0, -INF, 0.0)
+	for surface in mesh.get_surface_count():
+		var material := part.get_active_material(surface) as StandardMaterial3D
+		_expect(material != null and material.vertex_color_use_as_albedo
+				and material.albedo_texture == null,
+				"surface %d uses vertex colour, no textures" % surface)
+		var arrays := mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		triangles += int((vertices.size() if indices.is_empty() else indices.size()) / 3.0)
+		for vertex in vertices:
+			var point := to_player * vertex
+			if point.y > nose.y:
+				nose = point
+	_expect(triangles <= MAX_TRIANGLES, "airframe is within %d triangles (got %d)" % [
+			MAX_TRIANGLES, triangles])
+	# The probes on the nose are the foremost points, on the centre line.
+	_expect(absf(nose.x) < 0.05, "the foremost point is the centred nose (got %s)" % nose)
+
+
+func _check_exhaust_glow() -> void:
+	var glow: ExhaustGlow = _player.get_node("BankPivot/ModelMount/NighthawkVisual/ExhaustGlow")
+	for halo_name: String in ["HaloLeft", "HaloRight"]:
+		var halo: MeshInstance3D = glow.get_node(halo_name)
+		var at := _player.to_local(halo.global_position)
+		_expect(at.y < -0.5, "%s sits behind the jet (y %.2f)" % [halo_name, at.y])
+		_expect(halo.global_basis.y.normalized().dot(Vector3.BACK) > 0.99,
+				"%s faces the camera" % halo_name)
+		_expect(halo.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+				"%s casts no shadow" % halo_name)
+	var material := (glow.get_node("HaloLeft") as MeshInstance3D).material_override \
+			as StandardMaterial3D
+	_expect(material.blend_mode == BaseMaterial3D.BLEND_MODE_ADD, "the glow adds light")
+	_expect(material.albedo_color.r > material.albedo_color.g
+			and material.albedo_color.g > material.albedo_color.b, "the glow is amber")
+	_expect(_main.find_children("*", "OmniLight3D", true, false).is_empty()
+			and _main.find_children("*", "SpotLight3D", true, false).is_empty(),
+			"the scene keeps to one directional light")
+
+	var lowest := 1.0
+	var highest := 0.0
+	for step in 200:
+		glow.advance(0.05)
+		lowest = minf(lowest, glow.level())
+		highest = maxf(highest, glow.level())
+	_expect(highest - lowest > 0.02, "the glow flickers (%.2f to %.2f)" % [lowest, highest])
+	_expect(lowest > 0.2 and highest < 0.8, "the glow stays subtle (%.2f to %.2f)" % [
+			lowest, highest])
 
 
 func _check_controls() -> void:
@@ -140,8 +208,8 @@ func _check_diagonal() -> void:
 
 
 func _check_bounds() -> void:
-	var low := Vector2(-4.6, -9.2)
-	var high := Vector2(4.6, 5.5)
+	var low := LOW
+	var high := HIGH
 	for horizontal: String in ["move_left", "move_right"]:
 		for vertical: String in ["move_down", "move_up"]:
 			await _reset_player()

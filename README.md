@@ -3,7 +3,7 @@
 A top-down arcade shooter. One jet, four directions of movement, escalating waves of
 simple enemies. Galaga's shape, but rendered in 3D with real lighting instead of sprites.
 
-> **Status: M1, a jet that flies.** You can fly a placeholder jet over scrolling clouds.
+> **Status: M1, a jet that flies.** You can fly an F-117A Nighthawk over scrolling clouds.
 > Shooting and enemies come next; see [ROADMAP.md](docs/ROADMAP.md) for the build order.
 
 ## Play it

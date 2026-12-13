@@ -45,6 +45,16 @@ _subresources={
 "use_external/enabled": true,
 "use_external/fallback_path": "res://assets/models/nighthawk_graphite.tres",
 "use_external/path": "res://assets/models/nighthawk_graphite.tres"
+},
+"02 | Metallized glazing": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/models/nighthawk_glazing.tres",
+"use_external/path": "res://assets/models/nighthawk_glazing.tres"
+},
+"03 | Exhaust glow": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/models/nighthawk_exhaust.tres",
+"use_external/path": "res://assets/models/nighthawk_exhaust.tres"
 }
 }
 }
