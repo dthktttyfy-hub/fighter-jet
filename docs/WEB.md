@@ -27,7 +27,9 @@ bash tools/build_web.sh --debug    # a debug site in build/web-debug, which can 
 The script stops with `FAILED` if Godot prints an error or warning, or if any file is too big
 for Cloudflare Pages. It ends by listing every file and the total download, then
 `Built build/web from <commit>`. `build/web/build.json` records the commit and whether there
-were uncommitted changes. Two builds of the same commit give byte-for-byte the same files.
+were uncommitted changes. Two builds of the same commit on the same machine give
+byte-for-byte the same files. On a fresh checkout (as in GitHub's checks) the game file
+`index.pck` differs only in random IDs that Godot gives scene nodes when it first imports them.
 
 `build/web/` is the whole site: upload that folder as it is. Builds must go in `build/` or
 outside the project, because `build/.gdignore` stops Godot from importing them.
