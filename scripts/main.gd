@@ -1,0 +1,27 @@
+extends Node3D
+## Root of the game. Also starts the debug-only checks requested on the command line.
+##
+##     godot --path . -- --selftest          run the automated checks
+##     godot --path . -- --shot              save a picture to user://shot.png
+##     godot --path . -- --shot=C:/pic.png   save it somewhere else
+
+
+func _ready() -> void:
+	if not OS.is_debug_build():
+		return
+	for argument in OS.get_cmdline_user_args():
+		if argument == "--selftest":
+			_start_check("res://scripts/self_test.gd")
+		elif argument == "--shot" or argument.begins_with("--shot="):
+			_start_check("res://scripts/screenshot.gd")
+
+
+func _start_check(script_path: String) -> void:
+	var script := load(script_path) as GDScript
+	if script == null or not script.can_instantiate():
+		push_error("Cannot run %s" % script_path)
+		get_tree().quit(1)
+		return
+	var check := Node.new()
+	check.set_script(script)
+	add_child(check)

@@ -31,7 +31,7 @@ spawn wave ──▶ dodge + fire ──▶ clear enemies ──▶ score ──
                     └──▶ lose a life ──▶ (lives > 0 ? resume : run summary ──▶ retry)
 ```
 
-A full run is 5 waves plus a cruiser boss, then the sector loop repeats faster.
+A sector is 5 waves, the fifth being the cruiser boss, then it repeats faster.
 Target run length: **3–5 minutes**. Retry must be instant — dying is the most common
 event in the game and it must never cost the player more than one keypress.
 
@@ -120,7 +120,7 @@ and they are cheap. Each item is a few lines of code and belongs in the mileston
 - [ ] Screen shake with trauma decay: +0.25 on player hit, +0.1 on enemy death, +0.6 on death (M3)
 - [ ] Explosion: 6–10 low-poly fragments + expanding emissive quad, 0.5s (M4)
 - [ ] Engine trail: 2 quads with additive material, oscillating scale (M4)
-- [ ] Cloud parallax: 2 layers, 1.0 and 2.5 units/s (M1)
+- [x] Cloud parallax: 2 layers, 1.0 and 2.5 units/s (M1)
 - [ ] Audio: thruster loop, shot, enemy hit, explosion, player death — 5 sounds total (M5)
 - [ ] Damage numbers off, always. The screen is already busy.
 
@@ -174,7 +174,7 @@ Explicitly out of scope. Each one is a real game's worth of work.
 The game is done when a stranger can sit down, understand it in ten seconds without
 being told the controls, and want a second run after dying. Concretely:
 
-1. All five enemy types and the cruiser appear in a normal run.
+1. All five enemy types, including the cruiser, appear in a normal run.
 2. A run lasts 3–5 minutes for an average player.
 3. Restart takes one keypress and under 2 seconds.
 4. Holds 60 fps at 720 × 1280 on the integrated GPU.

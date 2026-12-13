@@ -2,7 +2,10 @@
 
 Each milestone is playable at the end of it. No milestone depends on a later one.
 
-## M0 — Design (current)
+Work is tracked in [GitHub milestones](https://github.com/dthktttyfy-hub/fighter-jet/milestones).
+See [CONTRIBUTING.md](../CONTRIBUTING.md) for how an item here becomes a merged change.
+
+## M0 — Design (done)
 
 - [x] Repository created
 - [x] Game design document
@@ -42,7 +45,7 @@ at any window size, and `--selftest` prints PASS.
 - Chain multiplier (×2 at 10 kills, ×3 at 25, reset on hit)
 - Screen shake and hitstop
 
-**Done when:** a run plays start to finish with all six enemy types, scores correctly, and
+**Done when:** a run plays start to finish with all five enemy types, scores correctly, and
 restarts in under two seconds.
 
 ## M4 — Art pass in Blender

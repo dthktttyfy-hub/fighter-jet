@@ -1,0 +1,31 @@
+name: Task
+description: A feature, improvement or piece of art to build
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What will be better for the player or the team?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What to build, and what to leave out.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Results that someone else can check. Use numbers from the design documents.
+      value: |
+        - [ ]
+    validations:
+      required: true
+  - type: input
+    id: references
+    attributes:
+      label: Design references
+      placeholder: GAME_DESIGN section 4
