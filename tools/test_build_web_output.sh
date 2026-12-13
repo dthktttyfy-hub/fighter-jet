@@ -16,7 +16,18 @@ pass() { echo "PASS  $1"; }
 fail() { echo "FAIL  $1"; failures=$((failures + 1)); }
 
 # A listing of every file with its size and checksum, to prove nothing changed.
-fingerprint() { (cd "$1" && find . -print0 | sort -z | xargs -0 -I{} sh -c 'if [ -f "{}" ]; then printf "%s %s\n" "{}" "$(cksum <"{}")"; else echo "{}"; fi'); }
+# Names are read as data, never run as shell code.
+fingerprint() {
+	(cd "$1" && find . -print0 | sort -z | while IFS= read -r -d '' name; do
+		if [ -L "$name" ]; then
+			printf '%s -> %s\n' "$name" "$(readlink -- "$name")"
+		elif [ -f "$name" ]; then
+			printf '%s %s\n' "$name" "$(cksum <"$name")"
+		else
+			printf '%s\n' "$name"
+		fi
+	done)
+}
 
 # expect_refused NAME DIR [ARGS...]: the build must fail and leave DIR exactly as it was.
 expect_refused() {
@@ -41,6 +52,8 @@ expect_refused() {
 mkdir -p "$scratch/notes/sub"
 echo "keep me" >"$scratch/notes/sentinel.txt"
 echo "keep me too" >"$scratch/notes/sub/sentinel.txt"
+# A name that is shell code: it must be read as a name, never run.
+echo "keep me" >"$scratch/notes/odd \$(touch ran-as-code) name.txt"
 expect_refused "unrelated folder" "$scratch/notes" --out "$scratch/notes"
 
 # 2. A folder with its own build.json that this script did not write.
@@ -67,6 +80,42 @@ if ln -s "$scratch/linked" "$scratch/link" 2>/dev/null && [ -L "$scratch/link" ]
 else
 	echo "SKIP  link to an unrelated folder: this system made a copy, not a link"
 fi
+
+# 5b. A stamped build.json that is a link to another folder's build (where links work).
+mkdir -p "$scratch/stamped" "$scratch/link-stamp"
+printf '{\n  "tool": "fighter-jet tools/build_web.sh"\n}\n' >"$scratch/stamped/build.json"
+echo "keep me" >"$scratch/link-stamp/sentinel.txt"
+if ln -s "$scratch/stamped/build.json" "$scratch/link-stamp/build.json" 2>/dev/null && [ -L "$scratch/link-stamp/build.json" ]; then
+	expect_refused "build.json that is a link" "$scratch/link-stamp" --out "$scratch/link-stamp"
+else
+	rm -f -- "$scratch/link-stamp/build.json"
+	echo "SKIP  build.json that is a link: this system made a copy, not a link"
+fi
+
+# 5c. A folder named build.json that holds a stamp.
+mkdir -p "$scratch/dir-stamp/build.json"
+printf '"tool": "fighter-jet tools/build_web.sh"\n' >"$scratch/dir-stamp/build.json/x"
+echo "keep me" >"$scratch/dir-stamp/sentinel.txt"
+expect_refused "build.json that is a folder" "$scratch/dir-stamp" --out "$scratch/dir-stamp"
+
+# 5d. A folder that cannot be read (where permissions apply; not as root, not on Windows).
+mkdir -p "$scratch/locked"
+echo "keep me" >"$scratch/locked/sentinel.txt"
+chmod 000 "$scratch/locked"
+if ! ls -A -- "$scratch/locked" >/dev/null 2>&1; then
+	if bash tools/build_web.sh --out "$scratch/locked" >"$scratch/log" 2>&1; then
+		fail "unreadable folder: the build ran"
+	elif grep -q "cannot read" "$scratch/log"; then
+		chmod 755 "$scratch/locked"
+		grep -q "keep me" "$scratch/locked/sentinel.txt" && pass "unreadable folder: refused ($(grep FAILED "$scratch/log" | head -1))" \
+			|| fail "unreadable folder: the sentinel changed"
+	else
+		fail "unreadable folder: refused for another reason"; cat "$scratch/log"
+	fi
+else
+	echo "SKIP  unreadable folder: this system still lets us read it"
+fi
+chmod 755 "$scratch/locked"
 
 # 6. Inside the project but outside build/: refused before anything is created.
 inside="scripts/build-test-$$-$RANDOM"
@@ -101,7 +150,9 @@ if [ "$full" = true ]; then
 fi
 
 # The sentinels are still there, unchanged.
-for file in notes/sentinel.txt notes/sub/sentinel.txt other-site/index.html a-file/site parent/sentinel.txt linked/sentinel.txt; do
+[ ! -e "$scratch/notes/ran-as-code" ] || fail "a file name was run as shell code"
+for file in notes/sentinel.txt notes/sub/sentinel.txt other-site/index.html a-file/site parent/sentinel.txt linked/sentinel.txt \
+		link-stamp/sentinel.txt dir-stamp/sentinel.txt locked/sentinel.txt; do
 	grep -q "keep me" "$scratch/$file" || fail "sentinel $file is gone or changed"
 done
 

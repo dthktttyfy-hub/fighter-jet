@@ -73,8 +73,15 @@ if [ -e "$target" ]; then
 		echo "FAILED: $out is not a plain folder; choose another --out"
 		exit 1
 	fi
-	if [ -n "$(ls -A -- "$target")" ] && [ "$owned_place" = false ] \
-			&& ! grep -qF -- "$STAMP" "$target/build.json" 2>/dev/null; then
+	# If the folder cannot be read, we cannot tell whose it is: refuse.
+	if ! listing="$(ls -A -- "$target")"; then
+		echo "FAILED: cannot read $out, so cannot tell whether it is a build. Nothing was changed."
+		exit 1
+	fi
+	# Trust the stamp only in a plain build.json file, not a link or a folder.
+	stamp_file="$target/build.json"
+	if [ -n "$listing" ] && [ "$owned_place" = false ] \
+			&& ! { [ -f "$stamp_file" ] && [ ! -L "$stamp_file" ] && grep -qF -- "$STAMP" "$stamp_file"; }; then
 		echo "FAILED: $out already has files that this script did not build. Nothing was changed."
 		echo "Choose an empty or new folder for --out, or one that holds an earlier build."
 		exit 1
