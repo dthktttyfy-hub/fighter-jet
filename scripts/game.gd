@@ -63,7 +63,7 @@ const BURST_POOL_SIZE := 12
 const SHOT_COLOUR := Color(1.0, 0.8, 0.2)
 const DRONE_HULL_COLOUR := Color(0.36, 0.16, 0.55)
 const DRONE_CORE_COLOUR := Color(0.3, 1.0, 0.95)
-const BURST_COLOUR := Color(1.0, 0.85, 0.45)
+const BURST_COLOUR := Color(1.0, 0.55, 0.1)
 
 ## Where the player's jet is; its collision sphere sets the contact radius.
 @export var player_path := NodePath("../Playfield/Player")
@@ -423,7 +423,7 @@ func _update_effects(delta: float) -> void:
 			continue
 		burst.scale = Vector3.ONE * lerpf(0.4, 1.6, progress) * _burst_size[i]
 		var material := burst.material_override as StandardMaterial3D
-		material.albedo_color.a = 0.9 * (1.0 - progress)
+		material.albedo_color.a = 1.0 - progress * progress
 
 
 func _start_burst(at: Vector2, size: float) -> void:
