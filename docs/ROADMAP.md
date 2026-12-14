@@ -47,11 +47,17 @@ emulated browsers and from a real iPhone are reported separately.
 
 ## M2 — Shoot and be shot
 
-- Bullet pooling (64 player / 128 enemy)
-- Hold-to-fire with two muzzles and muzzle flash
-- Drone enemy: straight descent, 1 HP, dies to one bullet, awards 10 points
+- Bullet pooling (64 player / 128 enemy); M2 builds the 64 player shots, enemy bullets come
+  with the Gunship in M3
+- Hold-to-fire with two muzzles and muzzle flash, on keyboard, gamepad and a touch FIRE button
+  used together with the stick
+- Drone enemy: straight descent, 1 HP, dies to one bullet, awards 10 points; until M3's waves
+  a timer drops them faster over the first minute
 - Player collision with enemy → lose a life, invulnerability + flicker
 - HUD: score, lives
+- Brought forward from M3 at the owner's request, for a complete loop: a game over panel with
+  the score and the session's best, and a one-press restart (`R`, `Enter`, `Start`, or fire or
+  a tap after 0.7 s)
 
 **Done when:** you can shoot drones, drones can kill you, and the score is correct.
 
@@ -60,7 +66,7 @@ emulated browsers and from a real iPhone are reported separately.
 - Weaver, Diver, Gunship with their distinct behaviours (per GAME_DESIGN §5)
 - Cruiser boss with its three phases
 - `WaveDirector` reading wave resources; the five-wave sector table
-- Run summary screen and one-keypress restart
+- Run summary screen (M2 has a simple game over panel and restart)
 - Chain multiplier (×2 at 10 kills, ×3 at 25, reset on hit)
 - Screen shake and hitstop
 

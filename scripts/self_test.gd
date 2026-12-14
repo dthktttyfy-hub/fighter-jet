@@ -7,7 +7,8 @@ extends Node
 ## also counts as a failure. To add a check, write a _check_* function and call it
 ## from _run().
 
-const TIMEOUT_SECONDS := 60.0
+## Generous: a browser without a graphics card runs the test at about half speed.
+const TIMEOUT_SECONDS := 300.0
 const TOLERANCE := 0.001
 ## Enough physics ticks to cross the whole playfield.
 const CROSSING_TICKS := 150
@@ -74,6 +75,9 @@ var _errors := ErrorCounter.new()
 @onready var _player: Player = _main.get_node("Playfield/Player")
 @onready var _bank_pivot: Node3D = _player.get_node("BankPivot")
 @onready var _joystick: TouchJoystick = get_tree().get_first_node_in_group("touch_joystick")
+@onready var _fire_button: FireButton = get_tree().get_first_node_in_group("fire_button")
+@onready var _game: Game = _main.get_node("Game")
+@onready var _hud: Hud = _main.get_node("Hud")
 
 
 func _ready() -> void:
@@ -85,6 +89,10 @@ func _ready() -> void:
 func _run() -> void:
 	# Let the main scene finish its own _ready() first.
 	await get_tree().physics_frame
+	# The flight checks need an empty sky; the combat checks place their own drones.
+	_check_hint_at_start()
+	_game.set_spawning(false)
+	_game.restart()
 	await _check_view()
 	_check_player_setup()
 	_check_exhaust_glow()
@@ -98,6 +106,14 @@ func _run() -> void:
 	await _check_touch_release_and_cancel()
 	await _check_touch_second_finger()
 	await _check_touch_zone_reach()
+	_check_combat_controls()
+	await _check_firing()
+	await _check_kills()
+	await _check_escape()
+	await _check_contact_and_protection()
+	await _check_game_over_and_restart()
+	await _check_touch_combat()
+	await _check_spawner()
 	_check_clouds()
 	_finish()
 
@@ -122,7 +138,8 @@ func _check_player_setup() -> void:
 	var shape: SphereShape3D = _player.get_node("CollisionShape3D").shape
 	_expect(is_equal_approx(shape.radius, 0.22), "hitbox radius is 0.22")
 	_expect(_player.collision_layer == 1, "player is on collision layer 1")
-	_expect(_player.collision_mask == 0, "player detects nothing yet")
+	_expect(_player.collision_mask == 0,
+			"player detects nothing itself; the Game checks its hits")
 
 	var mount: Node3D = _player.get_node("BankPivot/ModelMount")
 	_expect_near(mount.global_basis * Vector3.BACK, Vector3.UP, "model nose points up screen")
@@ -559,6 +576,347 @@ func _check_touch_zone_reach() -> void:
 			"the corner gives full deflection (length %.3f)" % _joystick.move_vector.length())
 	_touch_event(3, corner, false)
 	await _settle()
+
+
+func _check_hint_at_start() -> void:
+	_expect(_hud.is_hint_shown(), "the controls hint shows when the game starts")
+	_expect(_hud.score_text() == "SCORE 0", "the score starts at 0 (%s)" % _hud.score_text())
+	_expect(_hud.lives_text() == "LIVES 3", "the jet starts with 3 lives (%s)" % _hud.lives_text())
+
+
+func _check_combat_controls() -> void:
+	var space := InputEventKey.new()
+	space.physical_keycode = KEY_SPACE
+	_expect(space.is_action("fire"), "fire is bound to Space")
+	var pad_a := InputEventJoypadButton.new()
+	pad_a.button_index = JOY_BUTTON_A
+	_expect(pad_a.is_action("fire"), "fire is bound to gamepad A")
+	var trigger := InputEventJoypadMotion.new()
+	trigger.axis = JOY_AXIS_TRIGGER_RIGHT
+	trigger.axis_value = 1.0
+	_expect(trigger.is_action("fire"), "fire is bound to the right trigger")
+	var mouse := InputEventMouseButton.new()
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	_expect(not mouse.is_action("fire"),
+			"the mouse does not fire, so a phone's emulated mouse cannot fire while steering")
+	for code: Key in [KEY_R, KEY_ENTER]:
+		var key := InputEventKey.new()
+		key.physical_keycode = code
+		_expect(key.is_action("restart"), "restart is bound to %s" % OS.get_keycode_string(code))
+	var start := InputEventJoypadButton.new()
+	start.button_index = JOY_BUTTON_START
+	_expect(start.is_action("restart"), "restart is bound to gamepad Start")
+
+
+func _check_firing() -> void:
+	await _reset_run()
+	var nodes := _game.get_child_count()
+	var home := _player_position()
+	Input.action_press("fire")
+	await _ticks(1)
+	var shots := _game.active_shots()
+	_expect(shots.size() == 2, "one press fires a volley of 2 shots (got %d)" % shots.size())
+	if shots.size() == 2:
+		var xs := [shots[0].position.x - home.x, shots[1].position.x - home.x]
+		xs.sort()
+		_expect(absf(xs[0] + 0.35) < TOLERANCE and absf(xs[1] - 0.35) < TOLERANCE,
+				"the guns sit at x -0.35 and +0.35 (got %s)" % [xs])
+		_expect(shots[0].position.y > home.y, "shots leave ahead of the jet")
+	_expect(_game.get_node("MuzzleFlash0").visible, "a volley shows a muzzle flash")
+	var tracked: Node3D = shots[0] if shots else null
+	var start_y := tracked.position.y if tracked else 0.0
+	await _ticks(5)
+	if tracked:
+		var travelled := tracked.position.y - start_y
+		_expect(absf(travelled - 24.0 * 5.0 / Engine.physics_ticks_per_second) < TOLERANCE,
+				"shots fly at 24 units a second (moved %.3f in 5 ticks)" % travelled)
+	_expect(not _game.get_node("MuzzleFlash0").visible, "the muzzle flash is brief")
+
+	# Hold for four seconds: 8 volleys a second, and the pool never grows.
+	var most := 0
+	for tick in 4 * Engine.physics_ticks_per_second - 6:
+		await _ticks(1)
+		most = maxi(most, _game.active_shots().size())
+	var volleys := _game.shots_fired / 2
+	_expect(volleys >= 31 and volleys <= 33, "holding fire gives 8 volleys a second (%d in 4 s)" % volleys)
+	_expect(most <= _game.shot_pool_size(), "shots stay within the pool (most %d)" % most)
+	_expect(_game.get_child_count() == nodes, "firing creates no new nodes")
+	Input.action_release("fire")
+	var fired := _game.shots_fired
+	await _ticks(60)
+	_expect(_game.shots_fired == fired, "releasing fire stops the guns")
+	_expect(_game.active_shots().is_empty(), "shots are recycled after leaving the top")
+
+
+func _check_kills() -> void:
+	# A drone straight ahead dies to one volley; both shots reach it in the same
+	# tick, and it still scores only once.
+	await _reset_run()
+	var ahead := _player_position() + Vector2(0.0, 6.0)
+	_game.spawn_drone(ahead)
+	Input.action_press("fire")
+	await _ticks(1)
+	Input.action_release("fire")
+	var burst_shown := false
+	for tick in 30:
+		await _ticks(1)
+		if _game.kills > 0 and not burst_shown:
+			burst_shown = _game.active_bursts() > 0
+	_expect(burst_shown, "a kill shows a burst")
+	_expect(_game.active_bursts() == 0, "the burst fades")
+	_expect(_game.score == 10, "one kill scores 10 (got %d)" % _game.score)
+	_expect(_game.kills == 1, "a double hit counts one kill (got %d)" % _game.kills)
+	_expect(_game.active_drones().is_empty(), "the hit drone is gone")
+	_expect(_hud.score_text() == "SCORE 10", "the score shows the kill (%s)" % _hud.score_text())
+	_expect(_game.lives == 3, "a kill costs no life")
+
+	# Shots that pass beside a drone do nothing.
+	await _reset_run()
+	_game.spawn_drone(_player_position() + Vector2(3.0, 6.0))
+	Input.action_press("fire")
+	await _ticks(1)
+	Input.action_release("fire")
+	await _ticks(30)
+	_expect(_game.score == 0, "a miss scores nothing")
+	_expect(_game.active_drones().size() == 1, "a missed drone flies on")
+
+	# Steering while firing aims: the jet slides under a drone and kills it.
+	await _reset_run()
+	_game.spawn_drone(_player_position() + Vector2(2.5, 9.0))
+	Input.action_press("fire")
+	Input.action_press("move_right")
+	for tick in 60:
+		await _ticks(1)
+		if _player_position().x >= 2.5:
+			Input.action_release("move_right")
+	_release_all()
+	Input.action_release("fire")
+	_expect(_game.kills == 1, "steering while firing aims at a drone (kills %d)" % _game.kills)
+
+
+func _check_escape() -> void:
+	await _reset_run()
+	_game.spawn_drone(Vector2(4.0, -9.5))
+	await _ticks(30)
+	_expect(_game.active_drones().is_empty(), "a drone that gets past leaves the screen")
+	_expect(_game.lives == 3 and _game.score == 0, "an escaped drone costs and scores nothing")
+
+
+func _check_contact_and_protection() -> void:
+	await _reset_run()
+	_game.spawn_drone(_player_position() + Vector2(0.0, 1.0))
+	await _ticks(5)
+	_expect(_game.lives == 2, "flying into a drone costs a life (lives %d)" % _game.lives)
+	_expect(_game.score == 0, "a collision scores nothing")
+	_expect(_game.active_drones().is_empty(), "the drone breaks up on contact")
+	_expect(_game.is_protected(), "a hit gives brief protection")
+	_expect(_hud.lives_text() == "LIVES 2", "the lives show the hit (%s)" % _hud.lives_text())
+	_expect(_hud.hit_glow() > 0.0, "a hit tints the screen edges")
+
+	# While protected the jet blinks and drones pass through it.
+	var hidden_ticks := 0
+	_game.spawn_drone(_player_position() + Vector2(0.0, 1.0))
+	for tick in 30:
+		await _ticks(1)
+		if not _player.visible:
+			hidden_ticks += 1
+	_expect(hidden_ticks > 5 and hidden_ticks < 25, "the jet blinks while protected (%d)" % hidden_ticks)
+	_expect(_game.lives == 2, "a protected jet loses no life")
+	await _ticks(roundi(Game.PROTECTION_TIME * Engine.physics_ticks_per_second))
+	_expect(not _game.is_protected(), "protection ends")
+	_expect(_player.visible, "the jet shows again after protection")
+	_game.clear_field()
+	_game.spawn_drone(_player_position() + Vector2(0.0, 1.0))
+	await _ticks(5)
+	_expect(_game.lives == 1, "after protection a hit costs a life again")
+
+
+func _check_game_over_and_restart() -> void:
+	await _reset_run()
+	await _lose_all_lives()
+	_expect(_game.state == Game.State.GAME_OVER, "the run ends after the last life")
+	_expect(not _player.visible, "the jet is gone at game over")
+	_expect(_hud.is_game_over_shown(), "the game-over panel shows")
+	_expect("SCORE 0" in _hud.game_over_text() and "BEST" in _hud.game_over_text(),
+			"the panel shows the score and best (%s)" % _hud.game_over_text())
+
+	# Nothing flies, fires or spawns after game over.
+	var at := _player_position()
+	var fired := _game.shots_fired
+	Input.action_press("move_right")
+	Input.action_press("fire")
+	_game.set_spawning(true)
+	await _ticks(10)
+	_expect(_player_position() == at, "the jet does not move at game over")
+	_expect(_game.shots_fired == fired, "the guns do not fire at game over")
+	_expect(_game.state == Game.State.GAME_OVER, "fire held through the end does not restart")
+	_release_all()
+	Input.action_release("fire")
+	await _ticks(60)
+	_expect(_game.active_drones().is_empty(), "no drones spawn at game over")
+
+	# A fresh fire press restarts once the short lockout is over.
+	_expect(_game.restart_unlocked(), "fire unlocks after a moment")
+	_game.spawn_drone(Vector2(0.0, 5.0))
+	await _tap_action("fire")
+	_expect(_game.state == Game.State.PLAYING, "fire restarts the run")
+	_expect_fresh_run("fire")
+
+	# The restart key works at once; fire does not.
+	await _lose_all_lives()
+	await _tap_action("fire")
+	_expect(_game.state == Game.State.GAME_OVER, "fire during the lockout does not restart")
+	await _tap_action("restart")
+	_expect(_game.state == Game.State.PLAYING, "the restart key restarts at once")
+	_expect_fresh_run("the restart key")
+
+	# A tap restarts after the lockout, even on the stick.
+	await _lose_all_lives()
+	var stick := _joystick.base_centre()
+	_touch_event(5, stick, true)
+	await _settle()
+	await _ticks(1)
+	_expect(_game.state == Game.State.GAME_OVER, "a tap during the lockout does not restart")
+	_touch_event(5, stick, false)
+	await _settle()
+	await _ticks(roundi(Game.RESTART_LOCKOUT * Engine.physics_ticks_per_second))
+	_touch_event(6, stick, true)
+	await _settle()
+	await _ticks(1)
+	_expect(_game.state == Game.State.PLAYING, "a tap restarts the run")
+	_expect_fresh_run("a tap")
+	_touch_event(6, stick, false)
+	await _settle()
+
+
+func _check_touch_combat() -> void:
+	var stick := _joystick.base_centre()
+	var button := _fire_button.button_centre()
+	var view := get_viewport().get_visible_rect().size
+	_expect(stick.distance_to(button) > TouchJoystick.ZONE_RADIUS + FireButton.BUTTON_RADIUS,
+			"the fire button is clear of the stick zone")
+	_expect(button.x + FireButton.BUTTON_RADIUS <= view.x - TOUCH_EDGE_CLEARANCE
+			and button.y + FireButton.BUTTON_RADIUS <= view.y - TOUCH_EDGE_CLEARANCE,
+			"the fire button keeps clear of the edges")
+
+	# One thumb steers while the other fires.
+	await _reset_run()
+	var home := _player_position()
+	_touch_event(0, stick + Vector2.RIGHT * TOUCH_TEST_REACH, true)
+	_touch_event(1, button, true)
+	await _settle()
+	await _ticks(10)
+	_expect(_joystick.is_active() and _fire_button.is_held(), "steering and firing at once")
+	_expect(_player_position().x > home.x + 1.0, "the jet steers while firing")
+	_expect(_game.shots_fired >= 4, "the guns fire while steering (%d)" % _game.shots_fired)
+
+	# Lifting the fire finger stops the guns; the stick keeps steering.
+	_touch_event(1, button, false)
+	await _settle()
+	var fired := _game.shots_fired
+	await _ticks(20)
+	_expect(not _fire_button.is_held() and _game.shots_fired == fired, "lifting the finger stops firing")
+	_expect(_joystick.is_active(), "lifting the fire finger leaves the stick held")
+	_touch_event(0, stick, false)
+	await _settle()
+
+	# A touch the stick takes only steers.
+	_touch_event(2, stick + Vector2.UP * TOUCH_TEST_REACH, true)
+	await _settle()
+	_expect(_joystick.is_active() and not _fire_button.is_held(), "a touch on the stick does not fire")
+	_touch_event(2, stick, false)
+	await _settle()
+
+	# Anywhere else fires, not only the drawn button.
+	_touch_event(3, Vector2(view.x * 0.5, view.y * 0.4), true)
+	await _settle()
+	_expect(_fire_button.is_held(), "a touch away from the stick fires")
+	# A cancelled touch stops firing.
+	_touch_event(3, Vector2(view.x * 0.5, view.y * 0.4), false, true)
+	await _settle()
+	_expect(not _fire_button.is_held(), "a cancelled touch stops firing")
+
+	# Losing focus stops touch and key fire.
+	_touch_event(4, button, true)
+	Input.action_press("fire")
+	await _settle()
+	_fire_button.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_expect(not _fire_button.is_held(), "losing focus stops touch fire")
+	_expect(not Input.is_action_pressed("fire"), "losing focus releases the fire key")
+	_touch_event(4, button, false)
+	await _settle()
+
+
+func _check_spawner() -> void:
+	_expect(is_equal_approx(Game.spawn_interval(0.0), 1.0), "drones come every 1 s at first")
+	_expect(is_equal_approx(Game.spawn_interval(30.0), 0.725), "drones come faster over time")
+	_expect(is_equal_approx(Game.spawn_interval(600.0), 0.45), "drones never come faster than 0.45 s")
+
+	# At the fastest rate, the drones stay within the pool and creates no nodes.
+	await _reset_run()
+	var nodes := _game.get_child_count()
+	_game.rng.seed = 7
+	_game.lives = 1000
+	_game.run_time = 600.0
+	_game.set_spawning(true)
+	var most := 0
+	var inside := true
+	var seen := 0
+	for tick in 6 * Engine.physics_ticks_per_second:
+		await _ticks(1)
+		var drones := _game.active_drones()
+		most = maxi(most, drones.size())
+		for drone in drones:
+			if absf(drone.position.x) > Game.SPAWN_X_RANGE + TOLERANCE:
+				inside = false
+		seen = maxi(seen, _game.kills + drones.size())
+	_game.set_spawning(false)
+	_expect(most >= 4, "drones keep coming (most at once %d)" % most)
+	_expect(most <= _game.drone_pool_size(), "drones stay within the pool (most %d)" % most)
+	_expect(inside, "drones enter across the reachable width only")
+	_expect(_game.get_child_count() == nodes, "spawning creates no new nodes")
+	await _reset_run()
+
+
+## A short key press, as a person makes it: an engine press reaches the game on
+## the next physics tick, so hold it for a few.
+func _tap_action(action: String) -> void:
+	Input.action_press(action)
+	await _ticks(3)
+	Input.action_release(action)
+	await _ticks(1)
+
+
+## Ends the current run through real collisions.
+func _lose_all_lives() -> void:
+	while _game.state == Game.State.PLAYING:
+		while _game.is_protected():
+			await _ticks(1)
+		_game.spawn_drone(_player_position() + Vector2(0.0, 1.0))
+		await _ticks(5)
+
+
+func _expect_fresh_run(how: String) -> void:
+	_expect(_game.score == 0 and _game.lives == Game.START_LIVES and _game.kills == 0,
+			"%s starts a fresh run (score %d, lives %d)" % [how, _game.score, _game.lives])
+	_expect(_game.active_drones().is_empty(), "%s clears the drones" % how)
+	_expect(_player.visible and _player_position().is_equal_approx(Vector2(0.0, -6.0)),
+			"%s brings the jet back home" % how)
+	_expect(not _hud.is_game_over_shown(), "%s hides the game-over panel" % how)
+	_expect(_hud.score_text() == "SCORE 0" and _hud.lives_text() == "LIVES 3",
+			"%s resets the score and lives display" % how)
+
+
+## A fresh run with no drones, no shots and no input held.
+func _reset_run() -> void:
+	_release_all()
+	Input.action_release("fire")
+	Input.action_release("restart")
+	_joystick.release()
+	_fire_button.release()
+	_game.set_spawning(false)
+	_game.restart()
+	await _ticks(1)
 
 
 func _reset_player() -> void:

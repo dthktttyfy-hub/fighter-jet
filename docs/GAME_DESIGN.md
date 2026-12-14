@@ -47,11 +47,11 @@ event in the game and it must never cost the player more than one keypress.
 | Bullet speed | 24 units/s | fast enough to feel hitscan-ish, slow enough to read |
 | Damage | 1 per bullet | enemies are balanced in whole HP |
 | Lives | 3 | |
-| Invulnerability | 1.2s after a hit | flicker at 10Hz; ramming an enemy still damages it |
+| Invulnerability | 1.2s after a hit | flicker at 10Hz; while it lasts, drones pass through the jet |
 
 Movement is instantaneous in all four directions with a short accel ramp (~0.05s) so the
 jet feels weighty without feeling sluggish. Rotation is cosmetic: the jet banks toward
-horizontal motion and pitches slightly forward while firing.
+horizontal motion and pitches slightly forward while firing (the pitch is not built yet).
 
 **Touch (Web 1).** On phones a fixed stick in the lower-left corner moves the jet. It gives the
 same movement as the keys and stick: same speed, bounds and bank, with diagonal speed capped at
@@ -59,6 +59,21 @@ same movement as the keys and stick: same speed, bounds and bank, with diagonal 
 faster. Only one finger steers. Lifting it, a cancelled touch or leaving the page stops the jet.
 The stick stays clear of the screen edges and the iPhone notch and home bar. Layout:
 [art/touch-layout.png](art/touch-layout.png).
+
+**Touch fire (M2).** A round FIRE button sits in the lower-right corner, mirrored from the
+stick, so the left thumb steers and the right thumb fires at the same time. Any finger that is
+not on the stick fires while it is down, so the right thumb does not have to find the button
+exactly. Lifting it, a cancelled touch or leaving the page stops firing. The mouse does not
+fire: on a phone the browser turns taps into clicks, and those would fire from the steering
+thumb.
+
+**Hits and game over (M2).** A drone that touches the jet breaks up and costs a life, with a
+red flash at the screen edges; the player earns nothing for it. Then the jet blinks for 1.2s
+and drones pass through it. When the last life goes, the jet disappears, drones keep falling
+and a panel shows the score and the session's best. `R`, `Enter` or `Start` starts a new run
+at once. Fire or a tap also restarts, after 0.7s, so a player still holding fire does not skip
+the panel by accident. A short hint shows the controls for the first five seconds of the
+first run.
 
 **No strafing, no dash, no bombs.** The whole skill ceiling is positioning and target
 priority. If a second ability is ever added, it should replace fire, not stack on it.
@@ -70,7 +85,7 @@ demand a different response.
 
 | Enemy | Look | HP | Speed | Behaviour | Points | Answer to it |
 |---|---|---|---|---|---|---|
-| **Drone** | pale grey delta wing | 1 | 7 down | flies straight down, no shots | 10 | ignore or clear |
+| **Drone** | violet delta wing, bright cyan core (M2) | 1 | 7 down | flies straight down, no shots | 10 | ignore or clear |
 | **Weaver** | teal, swept-back wings | 2 | 5 down | descends while sine-sweeping ±3 units horizontally, period 1.8s | 25 | lead your shots |
 | **Diver** | red, narrow fuselage | 1 | 14 dive | enters, hovers 1.5s with a telegraph flash, then dives at the player's position | 35 | move after it locks |
 | **Gunship** | orange, twin engine pods | 6 | 2.5 down | slow descent, fires an aimed shot every 1.6s; bullet speed 6 | 100 | kill early, or stay moving |
@@ -81,6 +96,10 @@ demand a different response.
 1. **Spread** — fires 7-shot fan (60° arc) every 1.4s while drifting horizontally.
 2. **Lanes** — stops firing, telegraphs three vertical lanes for 1s, then fills them with bullets.
 3. **Enrage** — below 15 HP: fan fire rate doubles and it descends faster.
+
+The drone was planned pale grey. Against the lighter sky from #20, grey nearly vanished, so M2
+made it a dark violet wedge with a glowing cyan core; it stays the only dark object on screen
+and reads at a glance. Its hit circle is 0.55 units, a little smaller than the wedge.
 
 All enemy bullets are slow (6–8 units/s), large-ish (radius 0.12), and bright — the
 player must be able to trace a path through the pattern at a glance.
@@ -121,8 +140,9 @@ same wave as a new wave mechanic. One new idea at a time.
 These are not polish extras — they are the difference between "prototype" and "game",
 and they are cheap. Each item is a few lines of code and belongs in the milestone noted.
 
-- [ ] Muzzle flash quad on each shot, 40ms (M2)
-- [ ] Enemy flashes white for 50ms when hit (M2)
+- [x] Muzzle flash on each volley, 40ms (M2; a small glowing sphere at each muzzle)
+- [ ] Enemy flashes white for 50ms when hit (M2 drones die to one shot, so they show an orange
+  burst for 0.3s instead; the white flash arrives with M3's tougher enemies)
 - [ ] Hitstop: 40ms global freeze on enemy death, 90ms on player death (M3)
 - [ ] Screen shake with trauma decay: +0.25 on player hit, +0.1 on enemy death, +0.6 on death (M3)
 - [ ] Explosion: 6–10 low-poly fragments + expanding emissive quad, 0.5s (M4)
@@ -172,7 +192,7 @@ Explicitly out of scope. Each one is a real game's worth of work.
 - Multiple levels with different biomes
 - Any camera movement beyond a fixed top-down view
 - Multiplayer, leaderboards, online anything
-- Touch controls beyond the movement stick added in Web 1 (see the roadmap)
+- Touch controls beyond the movement stick (Web 1) and the FIRE button (M2)
 - Story, cutscenes, voice
 - A level editor or data-driven mod support
 

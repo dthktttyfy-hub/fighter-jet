@@ -1,0 +1,286 @@
+#!/usr/bin/env node
+// Plays a browser build the way a person does and checks the whole arcade loop:
+// kills, lost lives, game over and restart. It needs no debug build: it reads the
+// "RUN ..." lines the game prints (scripts/game.gd) and drives normal input only.
+//
+//   node tools/play_check.cjs build/web                       desktop: keyboard
+//   node tools/play_check.cjs build/web --browser webkit --iphone   phone: two-thumb touch
+//   node tools/play_check.cjs https://example.pages.dev --iphone     a published copy
+//
+// Options:
+//   --browser chromium|webkit   webkit is the engine inside Safari (default chromium)
+//   --iphone                    emulated iPhone 13 with a notch and home bar, played by touch
+//   --shots DIR                 save pictures of the fight, the game-over panel and the restart
+//   --headed                    show the browser window
+//
+// The plan:
+//   1. Fire while sweeping left and right until 3 drones are shot down.
+//   2. Stop flying and firing until drones have taken all 3 lives: game over.
+//   3. Restart the normal way: Space (desktop) or a tap (phone), after the short lockout.
+//   4. Fire and sweep again until the first kill of the new run scores 10, so the run was reset.
+//
+// Drones fall at random places, so the timings vary from run to run. This is an
+// emulation; it does not prove how the game feels on a real phone.
+// Needs the playwright package and browsers, as for tools/web_check.cjs.
+'use strict';
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const playwright = require('playwright');
+
+const TYPES = {
+	'.html': 'text/html',
+	'.js': 'text/javascript',
+	'.wasm': 'application/wasm',
+	'.gz': 'application/gzip',
+	'.pck': 'application/octet-stream',
+	'.png': 'image/png',
+	'.json': 'application/json',
+};
+// Touch layout in view units (720 x 1280), from scripts/touch_joystick.gd and fire_button.gd.
+const STICK = [136, 1144];
+const STICK_REACH = 100;
+const FIRE = [584, 1144];
+const SWEEP_MS = 700;
+
+function parseArgs(argv) {
+	const options = { target: null, browser: 'chromium', iphone: false, shots: null, headed: false };
+	for (let i = 0; i < argv.length; i++) {
+		const arg = argv[i];
+		if (arg === '--iphone') options.iphone = true;
+		else if (arg === '--headed') options.headed = true;
+		else if (arg === '--browser') options.browser = argv[++i];
+		else if (arg === '--shots') options.shots = argv[++i];
+		else if (!options.target) options.target = arg;
+		else throw new Error(`Unknown option: ${arg}`);
+	}
+	if (!options.target) throw new Error('Give the build folder or https address, for example build/web');
+	return options;
+}
+
+function serve(dir) {
+	const root = path.resolve(dir);
+	const server = http.createServer((request, response) => {
+		const name = decodeURIComponent(new URL(request.url, 'http://x').pathname);
+		const file = path.join(root, name === '/' ? 'index.html' : name);
+		if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+			response.writeHead(404);
+			response.end('Not found');
+			return;
+		}
+		response.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+		fs.createReadStream(file).pipe(response);
+	});
+	return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+async function main() {
+	const options = parseArgs(process.argv.slice(2));
+	const remote = /^https?:\/\//.test(options.target);
+	const server = remote ? null : await serve(options.target);
+	const base = remote ? options.target.replace(/\/(index\.html)?$/, '') : `http://127.0.0.1:${server.address().port}`;
+	const url = `${base}/index.html${options.iphone ? '?safe-area=47,0,34,0' : ''}`;
+
+	const launch = { headless: !options.headed };
+	if (options.browser === 'chromium') {
+		launch.args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+	}
+	const browser = await playwright[options.browser].launch(launch);
+	const context = await browser.newContext(options.iphone
+		? { ...playwright.devices['iPhone 13'], defaultBrowserType: undefined }
+		: { viewport: { width: 450, height: 800 } });
+	const page = await context.newPage();
+
+	const events = [];
+	const problems = [];
+	const started = Date.now();
+	page.on('console', (message) => {
+		const text = message.text();
+		if (text.startsWith('RUN ')) events.push({ at: (Date.now() - started) / 1000, text });
+		if (message.type() === 'error' || /(^|[^A-Z])(ERROR|WARNING|SCRIPT ERROR):/.test(text)) problems.push(text);
+	});
+	page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
+	page.on('requestfailed', (request) => problems.push(`failed to load ${request.url()}`));
+
+	await page.goto(url);
+	await page.waitForFunction(() => !document.getElementById('status'), null, { timeout: 120000 });
+	await waitFor(events, 0, /^RUN start$/, 20000);
+
+	const input = options.iphone ? touchInput(page) : keyboardInput(page);
+	await input.focus();
+	const result = { url, browser: options.browser, emulated_iphone: options.iphone ? 'iPhone 13' : false, input: input.name, steps: {} };
+	const shot = async (name) => {
+		if (!options.shots) return;
+		fs.mkdirSync(options.shots, { recursive: true });
+		await page.screenshot({ path: path.join(options.shots, `${options.browser}${options.iphone ? '-iphone' : ''}-${name}.png`) });
+	};
+
+	// 1. Shoot down three drones. A run that ends first just restarts and tries again.
+	let from = events.length;
+	for (let attempt = 0; ; attempt++) {
+		const outcome = await fightUntil(page, input, events, from, (list) => count(list, /^RUN kill/) >= 3 || count(list, /^RUN over/) > 0, 60000);
+		const kills = count(events.slice(from), /^RUN kill/);
+		if (kills >= 3 || attempt >= 2) {
+			result.steps.kills = { kills, lives_lost: count(events.slice(from), /^RUN hit/), seconds: outcome.seconds };
+			if (kills < 3) problems.push(`only ${kills} kills before the runs ended`);
+			break;
+		}
+		await waitFor(events, from, /^RUN over/, 1000);
+		await page.waitForTimeout(1200);
+		from = events.length;
+		await input.restart();
+		await waitFor(events, from, /^RUN start$/, 5000);
+	}
+	await shot('fight');
+
+	// 2. Sit still and unarmed until the drones end the run.
+	from = events.length;
+	await input.idle();
+	const over = await waitFor(events, from, /^RUN over/, 180000).catch(() => null);
+	const hits = events.slice(from).filter((event) => /^RUN hit/.test(event.text)).map((event) => event.text);
+	result.steps.game_over = { reached: Boolean(over), hits, line: over && over.text };
+	if (!over) problems.push('the run did not end within 180 s');
+	if (over && !hits.some((text) => text === 'RUN hit lives=0')) problems.push('the run ended without losing the last life');
+
+	// 3. Restart after the lockout, the way a player would.
+	await page.waitForTimeout(1500);
+	await shot('game-over');
+	from = events.length;
+	await input.restart();
+	const restarted = await waitFor(events, from, /^RUN start$/, 5000).catch(() => null);
+	result.steps.restart = { how: input.restartName, restarted: Boolean(restarted) };
+	if (!restarted) problems.push(`${input.restartName} did not restart the run`);
+
+	// 4. The new run starts from zero: its first kill scores 10.
+	from = events.length;
+	await fightUntil(page, input, events, from, (list) => count(list, /^RUN kill/) >= 1 || count(list, /^RUN over/) > 0, 60000);
+	const firstKill = events.slice(from).find((event) => /^RUN kill/.test(event.text));
+	result.steps.after_restart = { first_kill: firstKill ? firstKill.text : null };
+	if (!firstKill || firstKill.text !== 'RUN kill score=10') problems.push(`the first kill after restart was ${firstKill ? firstKill.text : 'missing'}`);
+	await input.idle();
+	await shot('after-restart');
+
+	result.events = events.length;
+	result.scroll = await page.evaluate(() => [window.scrollX, window.scrollY, window.visualViewport ? window.visualViewport.scale : 1]);
+	if (result.scroll[0] !== 0 || result.scroll[1] !== 0 || result.scroll[2] !== 1) problems.push('the page scrolled or zoomed');
+	result.problems = problems;
+	result.pass = problems.length === 0;
+	console.log(JSON.stringify(result, null, 2));
+	await browser.close();
+	if (server) server.close();
+	process.exit(problems.length ? 1 : 0);
+}
+
+// Fire while sweeping from side to side until `done` is true for the events since `from`.
+async function fightUntil(page, input, events, from, done, timeout) {
+	const start = Date.now();
+	let side = -1;
+	while (!done(events.slice(from)) && Date.now() - start < timeout) {
+		await input.fight(side);
+		side = -side;
+		await page.waitForTimeout(SWEEP_MS);
+	}
+	await input.idle();
+	return { seconds: (Date.now() - start) / 1000 };
+}
+
+function keyboardInput(page) {
+	let held = [];
+	const hold = async (keys) => {
+		for (const key of held) if (!keys.includes(key)) await page.keyboard.up(key);
+		for (const key of keys) if (!held.includes(key)) await page.keyboard.down(key);
+		held = keys;
+	};
+	return {
+		name: 'keyboard: arrows to steer, Space to fire',
+		restartName: 'Space (fire)',
+		focus: () => page.locator('#canvas').click({ position: { x: 5, y: 5 } }),
+		fight: (side) => hold(['Space', side < 0 ? 'ArrowLeft' : 'ArrowRight']),
+		idle: () => hold([]),
+		restart: async () => {
+			await hold([]);
+			await page.keyboard.down('Space');
+			await page.waitForTimeout(150);
+			await page.keyboard.up('Space');
+		},
+	};
+}
+
+// Real touch events on the game canvas. This WebKit has no Touch constructor, so the
+// page builds plain events that carry the same touch lists a phone sends.
+function touchInput(page) {
+	const place = async (fingers) => page.evaluate(({ fingers }) => {
+		const canvas = document.getElementById('canvas');
+		const box = canvas.getBoundingClientRect();
+		const held = window.__fingers || {};
+		const toTouch = (id, [vx, vy]) => {
+			const x = box.left + (vx / 720) * box.width;
+			const y = box.top + (vy / 1280) * box.height;
+			return { identifier: Number(id), target: canvas, clientX: x, clientY: y, pageX: x, pageY: y, screenX: x, screenY: y };
+		};
+		const next = {};
+		for (const [id, at] of Object.entries(fingers)) next[id] = toTouch(id, at);
+		// `current` is what the screen holds after each event, as a phone reports it.
+		const current = { ...held };
+		const send = (kind, changed) => {
+			if (!changed.length) return;
+			const touches = Object.values(current);
+			const event = new Event(kind, { bubbles: true, cancelable: true });
+			const list = (items) => Object.assign(items.slice(), { item: (i) => items[i] });
+			Object.defineProperty(event, 'touches', { value: list(touches) });
+			Object.defineProperty(event, 'targetTouches', { value: list(touches) });
+			Object.defineProperty(event, 'changedTouches', { value: list(changed) });
+			canvas.dispatchEvent(event);
+		};
+		for (const id of Object.keys(held).filter((key) => !next[key])) {
+			delete current[id];
+			send('touchend', [held[id]]);
+		}
+		for (const id of Object.keys(next).filter((key) => !held[key])) {
+			current[id] = next[id];
+			send('touchstart', [next[id]]);
+		}
+		const moved = Object.keys(next).filter((id) => held[id]
+			&& (held[id].clientX !== next[id].clientX || held[id].clientY !== next[id].clientY));
+		for (const id of moved) current[id] = next[id];
+		send('touchmove', moved.map((id) => next[id]));
+		window.__fingers = next;
+	}, { fingers });
+	let tap = 10;
+	return {
+		name: 'touch: left thumb on the stick, right thumb on FIRE, at the same time',
+		restartName: 'a tap on the screen',
+		focus: async () => {},
+		fight: (side) => place({ 1: [STICK[0] + side * STICK_REACH, STICK[1]], 2: FIRE }),
+		idle: () => place({}),
+		restart: async () => {
+			await place({});
+			tap += 1;
+			await place({ [tap]: [360, 640] });
+			await page.waitForTimeout(150);
+			await place({});
+		},
+	};
+}
+
+function count(list, pattern) {
+	return list.filter((event) => pattern.test(event.text)).length;
+}
+
+function waitFor(events, from, pattern, timeout) {
+	const end = Date.now() + timeout;
+	return new Promise((resolve, reject) => {
+		(function look() {
+			const found = events.slice(from).find((event) => pattern.test(event.text));
+			if (found) resolve(found);
+			else if (Date.now() > end) reject(new Error(`Timed out waiting for ${pattern}`));
+			else setTimeout(look, 100);
+		}());
+	});
+}
+
+main().catch((error) => {
+	console.error(error);
+	process.exit(1);
+});
