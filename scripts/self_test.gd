@@ -7,7 +7,8 @@ extends Node
 ## also counts as a failure. To add a check, write a _check_* function and call it
 ## from _run().
 
-const TIMEOUT_SECONDS := 120.0
+## Generous: a browser without a graphics card runs the test at about half speed.
+const TIMEOUT_SECONDS := 300.0
 const TOLERANCE := 0.001
 ## Enough physics ticks to cross the whole playfield.
 const CROSSING_TICKS := 150
@@ -889,7 +890,8 @@ func _tap_action(action: String) -> void:
 ## Ends the current run through real collisions.
 func _lose_all_lives() -> void:
 	while _game.state == Game.State.PLAYING:
-		await _ticks(roundi(Game.PROTECTION_TIME * Engine.physics_ticks_per_second) + 1)
+		while _game.is_protected():
+			await _ticks(1)
 		_game.spawn_drone(_player_position() + Vector2(0.0, 1.0))
 		await _ticks(5)
 
