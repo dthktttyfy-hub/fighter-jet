@@ -60,7 +60,7 @@ Naming: Godot convention — **files and folders `snake_case`**, **nodes `Pascal
 ```
 Main (Node3D)
 ├── Camera3D                    projection=Orthogonal, size=20, keep_aspect=Height, position (0,0,25)
-├── WorldEnvironment            Mobile-friendly: flat dusk-blue sky, ambient 0.45, no SSAO/glow in v1
+├── WorldEnvironment            Mobile-friendly: flat daylight-blue sky (#6194d1), ambient 0.45, no SSAO/glow in v1
 ├── Sun (DirectionalLight3D)    rotated (-14°, -14.4°, 0): upper left, 20° off vertical; shadows off
 ├── CloudFar (MeshInstance3D)   z=-20, scrolls 1.0 u/s
 ├── CloudNear (MeshInstance3D)  z=-10, scrolls 2.5 u/s
@@ -123,7 +123,7 @@ Player (Area3D)            moves; scripts/player.gd
 - Invulnerability is a bool plus a `Timer`; the flicker is `visible = fmod(t*20,2) < 1`.
 - Banking rolls `BankPivot` around **Y**, the axis the nose points along. Positive drops the
   right wing. (Rotating around Z would spin the jet flat on the screen.) It follows actual
-  sideways speed, up to 0.45 rad, so the jet levels out against an edge.
+  sideways speed, up to 0.70 rad (about 40°), so the jet levels out against an edge.
 - From M2, the pitch dips 0.1 rad while firing.
 
 ## 5. Collision layers
