@@ -4,6 +4,9 @@
 [ext_resource type="Script" path="res://scripts/cloud_layer.gd" id="2_cloud"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
 [ext_resource type="PackedScene" path="res://scenes/ui/touch_joystick.tscn" id="4_touch"]
+[ext_resource type="Script" path="res://scripts/game.gd" id="5_game"]
+[ext_resource type="PackedScene" path="res://scenes/ui/fire_button.tscn" id="6_fire"]
+[ext_resource type="Script" path="res://scripts/hud.gd" id="7_hud"]
 
 [sub_resource type="Environment" id="Environment_sky"]
 background_mode = 1
@@ -90,3 +93,12 @@ tile_size = 22.0
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -6, 0)
 
 [node name="TouchJoystick" parent="." instance=ExtResource("4_touch")]
+
+[node name="Game" type="Node3D" parent="."]
+script = ExtResource("5_game")
+
+[node name="FireButton" parent="." instance=ExtResource("6_fire")]
+
+[node name="Hud" type="CanvasLayer" parent="."]
+layer = 2
+script = ExtResource("7_hud")

@@ -114,6 +114,17 @@ func is_active() -> bool:
 	return _active_index != -1
 
 
+## True while the finger with this touch index holds the stick.
+func holds(index: int) -> bool:
+	return _active_index != -1 and index == _active_index
+
+
+## True when a new touch at `touch_position` (viewport units) would grab the
+## stick: no finger holds it yet and the touch is inside its zone.
+func would_grab(touch_position: Vector2) -> bool:
+	return _active_index == -1 and _in_zone(touch_position)
+
+
 ## Centre of the stick base, in viewport units; clear of the edges and safe areas.
 func base_centre() -> Vector2:
 	var extra := _extra_margin()
