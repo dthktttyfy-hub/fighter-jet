@@ -4,12 +4,12 @@ extends Area3D
 
 ## Top speed in units per second.
 const SPEED := 9.0
-## Reaches top speed from rest in 0.06 s: weighty, but never sluggish.
-const ACCEL := SPEED / 0.06
+## Reaches top speed from rest in 0.05 s: weighty, but never sluggish.
+const ACCEL := SPEED / 0.05
 ## Roll at full sideways speed, in radians.
-const MAX_BANK := 0.45
+const MAX_BANK := 0.70
 ## How quickly the roll follows the movement. Higher is snappier.
-const BANK_RESPONSE := 8.0
+const BANK_RESPONSE := 10.0
 
 var velocity := Vector2.ZERO
 var _touch: TouchJoystick

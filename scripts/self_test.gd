@@ -302,8 +302,8 @@ func _check_banking() -> void:
 		# Away from the camera is -Z, so a dropped wingtip has a negative z.
 		var right_wing := _bank_pivot.global_basis * Vector3.RIGHT
 		var dropped := -right_wing.z if action == "move_right" else right_wing.z
-		_expect(dropped > 0.3, "%s drops the wing on that side (got %.3f)" % [action, dropped])
-		_expect(dropped < 0.45, "%s does not over-bank (got %.3f)" % [action, dropped])
+		_expect(dropped > 0.55, "%s drops the wing on that side (got %.3f)" % [action, dropped])
+		_expect(dropped < sin(Player.MAX_BANK) + 0.001, "%s does not over-bank (got %.3f)" % [action, dropped])
 		_release_all()
 		await _ticks(60)
 		_expect(absf(_bank_pivot.rotation.y) < 0.01, "jet levels out after %s" % action)
