@@ -60,6 +60,22 @@ Other options: `--landscape` (with `--iphone`), `--viewport 1280x720`, `--headed
 window). It prints the load time, renderer, canvas size, frame rate and whether the picture
 has real content, then `"problems": []` when everything passed.
 
+**Play test (M2).** `web_check` proves the page loads; `play_check` proves the game can be
+played. It fights until three drones are down, stops firing until the last life is lost,
+restarts the way a player would and checks the new run starts at score 0 and scores its
+first kill as 10. On a desktop it holds `Space` and taps the arrow keys; with `--iphone` it
+uses two fingers at once, one on the stick and one on FIRE, and restarts with a tap.
+
+```bash
+node tools/play_check.cjs build/web
+node tools/play_check.cjs build/web --browser webkit --iphone --shots play/   # also save pictures
+node tools/play_check.cjs https://example.pages.dev --browser webkit --iphone  # a deployed build
+```
+
+It prints each step, then `"problems": []` and `"pass": true` when everything passed; otherwise
+it exits with 1. It takes about 30 seconds, because it waits for the drones to win. It is not
+part of GitHub's checks yet, so run it before merging a gameplay change.
+
 GitHub runs the same builds and tests on every pull request, in the **Browser build** job.
 The finished site is attached to the run as the `fighter-jet-web` artifact, with screenshots
 in `web-screenshots`.

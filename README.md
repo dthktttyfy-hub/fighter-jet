@@ -3,15 +3,15 @@
 A top-down arcade shooter. One jet, four directions of movement, escalating waves of
 simple enemies. Galaga's shape, but rendered in 3D with real lighting instead of sprites.
 
-> **Status: M1, a jet that flies.** You can fly an F-117A Nighthawk over scrolling clouds.
-> Shooting and enemies come next; see [ROADMAP.md](docs/ROADMAP.md) for the build order.
-> The **Web 1** milestone, in progress, makes the same game playable in a browser, including
-> Safari on iPhone.
+> **Status: M2, shoot and be shot.** Fly an F-117A Nighthawk over scrolling clouds, shoot
+> down the drones that fall toward you, and keep your three lives. The other four enemy types
+> and the waves come next; see [ROADMAP.md](docs/ROADMAP.md) for the build order. The game also
+> plays in a browser, including Safari on iPhone (Web 1).
 
 ## Play it
 
 On the Windows laptop, double-click `play.cmd`. Fly with `WASD`, the arrow keys or a gamepad,
-and close the window to quit.
+hold `Space` (or the gamepad's `A`) to fire, and close the window to quit.
 
 On another machine, install [Godot 4.7.2](https://godotengine.org/download/archive/4.7.2-stable/),
 import `project.godot` and press F5.
@@ -21,7 +21,7 @@ import `project.godot` and press F5.
 release, and it can change; [docs/HOSTING.md](docs/HOSTING.md) says what it holds. The main
 public address comes after the owner approves a release. To run it yourself, build with
 `bash tools/build_web.sh` and serve `build/web/`; [docs/WEB.md](docs/WEB.md) has the steps and
-the browser tests. On a phone, steer with the touch stick (see [Controls](#controls)).
+the browser tests. On a phone, steer with your left thumb and fire with your right (see [Controls](#controls)).
 
 ## Work on it
 
@@ -37,21 +37,36 @@ no upgrades — a run lasts three to five minutes and the score is the only thin
 
 ## Controls
 
-Movement works today. The other actions arrive with their milestones.
+Move, fire and restart work today. Pause arrives with M5.
 
 | Action | Keyboard | Gamepad | Touch (phones) |
 |---|---|---|---|
 | Move | `WASD` / arrow keys | Left stick / D-pad | Drag the stick in the lower-left corner |
-| Fire (hold) | `Space` or left mouse | `RT` / `A` | Not designed yet |
-| Restart | `R` | `Start` | Not designed yet |
+| Fire (hold) | `Space` | `A` / `RT` | Hold the FIRE button, or any spot not on the stick |
+| Restart after game over | `R` or `Enter` (at once), `Space` (after 0.7 s) | `Start` (at once), `A` (after 0.7 s) | Tap (after 0.7 s) |
 | Pause | `Esc` | `Start` (hold) | Not designed yet |
+
+The mouse does not fire: on a phone, taps also arrive as clicks, and they would fire from the
+steering thumb.
+
+**How a run goes.** Drones fall from the top, more often as the first minute goes on. A shot
+that hits one scores 10. A drone that touches the jet costs a life; the jet then blinks for
+just over a second while drones pass through it. After the third life the game shows your
+score and the best of this session; restart and the new run starts from zero.
+[docs/art/combat-21.jpg](docs/art/combat-21.jpg) shows a fight on desktop, on a phone, and the
+game over panel.
+
+**Touch fire.** Hold the yellow FIRE button in the lower-right corner with your right thumb
+while you steer with the left. Any finger that is not on the stick fires, so you do not need
+to hit the button exactly. Lifting the thumb, or leaving the page, stops firing.
 
 **Touch stick.** Put your thumb on or near the circle in the lower-left corner and slide it:
 the jet flies the way you push, faster the further you push, and at full speed once the knob
 reaches the edge of the ring. Lift your thumb and the jet stops. Only the first finger on the
 stick steers; a second finger is ignored. Switching apps or tabs, or an incoming call, also lets
 go of the stick. The stick appears on touch screens; on a desktop, run
-`"$GODOT" --path . -- --touch-ui` to see it (it needs a touch screen to drag, not a mouse).
+`"$GODOT" --path . -- --touch-ui` to see it and the FIRE button (they need a touch screen,
+not a mouse).
 [docs/art/touch-layout.png](docs/art/touch-layout.png) shows the layout.
 
 ## Documentation
@@ -59,8 +74,8 @@ go of the stick. The stick appears on touch screens; on a desktop, run
 | Document | What it decides |
 |---|---|
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How work moves from issue to merge, and how to test it |
-| [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) | Core loop, player, the five enemy types, waves, scoring, game feel, asset manifest, non-goals |
-| [docs/TECHNICAL_DESIGN.md](docs/TECHNICAL_DESIGN.md) | Engine and renderer choice, scene tree, collision layers, pooling, input map, Blender→Godot asset pipeline, export |
+| [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) | Core loop, player, touch controls, hits and game over, the five enemy types, waves, scoring, game feel, asset manifest, non-goals |
+| [docs/TECHNICAL_DESIGN.md](docs/TECHNICAL_DESIGN.md) | Engine and renderer choice, scene tree, how hits are checked, pooling, input map, Blender→Godot asset pipeline, tests, export |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Milestones M0–M6 and Web 1 with acceptance criteria |
 | [docs/WEB.md](docs/WEB.md) | The browser version: how to build it, test it and what a web host must do |
 | [docs/HOSTING.md](docs/HOSTING.md) | Where the browser version is hosted, and how to upload a tested build |

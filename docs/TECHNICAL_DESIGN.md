@@ -33,9 +33,11 @@ fighter-jet/
 │   ├── player/player.tscn
 │   ├── enemies/{drone,weaver,diver,gunship,cruiser}.tscn
 │   ├── fx/{explosion,muzzle_flash}.tscn
-│   └── ui/{hud,run_summary}.tscn
+│   └── ui/{touch_joystick,fire_button}.tscn
 ├── scripts/
-│   ├── game_state.gd             # autoload: score, lives, wave, signals
+│   ├── game.gd                   # the run: score, lives, guns, drones, hits, restart (M2)
+│   ├── hud.gd                    # score, lives, hint, game over; built in code (M2)
+│   ├── touch_joystick.gd, fire_button.gd
 │   ├── player.gd
 │   ├── enemy_base.gd             # shared HP / death / scoring
 │   ├── enemies/{drone,weaver,diver,gunship,cruiser}.gd
@@ -52,6 +54,13 @@ fighter-jet/
 └── docs/
 ```
 
+This is the target layout; folders appear with their milestones. **M2 decision:** the run
+lives in a `Game` node in `main.tscn`, not in a `game_state.gd` autoload. A node can be reset
+and tested with the scene, it starts and stops with it, and nothing outside the main scene
+needs the score yet. If menus or a second scene ever need it, it can become an autoload then.
+M2 drones and shots are simple meshes built in code; the `enemies/` scenes and models come
+with M3 and M4.
+
 Naming: Godot convention — **files and folders `snake_case`**, **nodes `PascalCase`**,
 **signals `snake_case` past tense** (`enemy_killed`, `run_ended`).
 
@@ -65,12 +74,22 @@ Main (Node3D)
 ├── CloudFar (MeshInstance3D)   z=-20, scrolls 1.0 u/s
 ├── CloudNear (MeshInstance3D)  z=-10, scrolls 2.5 u/s
 ├── Playfield (Node3D)          gameplay parent, z=0
-│   ├── Player
-│   ├── Enemies                 spawned at runtime
-│   └── Bullets                 pooled children
-├── WaveDirector (Node)
-└── HUD (CanvasLayer)
+│   └── Player
+├── TouchJoystick (CanvasLayer) movement stick on touch screens (Web 1)
+├── Game (Node3D)               the run: guns, drones, hits, score, lives; scripts/game.gd
+│   ├── Shot0..63               pooled shots, built in code
+│   ├── Drone0..23              pooled drones (Hull + Core), built in code
+│   ├── Burst0..11              pooled hit flashes
+│   └── MuzzleFlash0/1
+├── FireButton (CanvasLayer)    hold-to-fire button on touch screens (M2)
+└── Hud (CanvasLayer)           score, lives, hint, game over; scripts/hud.gd
 ```
+
+`WaveDirector` and `CameraShake` arrive in M3. **Node order matters twice.** `Game` comes
+after `Playfield`, so it reads the player's position after the player has moved in the same
+physics frame. `FireButton` comes after `TouchJoystick` because Godot hands input to later
+nodes first: the button sees every new touch before the stick, so it can tell a steering
+thumb from a firing thumb and leave steering touches alone.
 
 The camera never moves. `CameraShake` is a script on `Camera3D` that offsets a child
 `Node3D` pivot, so the orthographic projection and world bounds are unaffected.
@@ -99,13 +118,8 @@ read the input, ramp the velocity, move, clamp to the bounds, bank.
 var direction := Input.get_vector("move_left", "move_right", "move_down", "move_up")
 ```
 
-Firing joins this function in M2:
-
-```gdscript
-if Input.is_action_pressed("fire") and _fire_cooldown <= 0.0:
-    _fire(); _fire_cooldown = 1.0 / FIRE_RATE
-_fire_cooldown -= delta
-```
+Firing does not live here: `Game` reads `fire` and the touch FIRE button, and fires two
+shots from the jet's position every 0.125 s while either is held (see §5 and §7).
 
 The player scene keeps movement, banking and art apart:
 
@@ -120,11 +134,12 @@ Player (Area3D)            moves; scripts/player.gd
 ```
 
 - Debris/`area_entered` on the player only reacts to layers `enemy_bullet` and `enemy`.
-- Invulnerability is a bool plus a `Timer`; the flicker is `visible = fmod(t*20,2) < 1`.
+- Protection after a hit (1.2 s) lives in `Game`, not the player: it counts down and blinks
+  the jet at 10 Hz by toggling `visible`. The player script only moves and banks.
 - Banking rolls `BankPivot` around **Y**, the axis the nose points along. Positive drops the
   right wing. (Rotating around Z would spin the jet flat on the screen.) It follows actual
   sideways speed, up to 0.70 rad (about 40°), so the jet levels out against an edge.
-- From M2, the pitch dips 0.1 rad while firing.
+- Planned: the pitch dips 0.1 rad while firing. Not in M2; it waits for the M3 feel pass.
 
 ## 5. Collision layers
 
@@ -138,10 +153,21 @@ Fixed, documented in one place so nothing collides by accident.
 | 4 | `enemy_bullet` | `player` |
 | 5 | `fx` | — |
 
-Every bullet and enemy is an `Area3D`. On overlap the **bullet** is the one that frees
-itself (single direction of responsibility); the enemy takes damage and emits
-`enemy_killed(type, points)` if HP reaches zero. `GameState` adds the score in response,
-so score logic lives in exactly one place.
+The table is the plan for M3. **M2 decision: no physics areas for shots and drones.** `Game`
+checks hits itself, once per physics frame, with plain circle tests on the z = 0 plane:
+
+- a shot hits a drone when the segment it travelled this frame passes within
+  `SHOT_RADIUS + DRONE_RADIUS` (0.12 + 0.55) of the drone's centre. Checking the whole segment
+  means a fast shot cannot skip over a drone between two frames, even at a low frame rate;
+- the jet touches a drone when their centres are closer than `DRONE_RADIUS` plus the jet's
+  0.22 radius, read from its `CollisionShape3D`.
+
+Why: every object here is a circle on one plane, a few dozen at most, so this is cheaper than
+`Area3D` signals on a phone, deterministic in the self-test, and keeps "who scores, who loses
+a life" in one function. The player keeps its collision layer and shape, so M3 can still move
+enemy bullets to areas if their shapes stop being circles. `Game` is the one place that changes
+score and lives, and it tells the HUD through signals (`score_changed`, `lives_changed`,
+`player_hit`, `run_ended`, `run_started`).
 
 ## 6. Spawning, waves, and pooling
 
@@ -156,8 +182,12 @@ class_name WaveDef extends Resource
 `WaveDirector` walks the entry list with a `Timer`, spawns from the matching scene, and
 emits `wave_cleared` when `get_tree().get_nodes_in_group("enemies")` is empty.
 
-**Bullets are pooled**: 64 player + 128 enemy preallocated up front, recycled on
-`area_entered` or when leaving bounds. Rationale is not micro-optimisation — it removes
+**Bullets are pooled**: 64 player + 128 enemy preallocated up front, recycled on a hit or
+when leaving bounds. M2 builds the 64 player shots, 24 drones, 12 hit flashes and 2 muzzle
+flashes when `Game` starts; a run never adds or frees a node, and the self-test checks that.
+A free slot is simply a hidden node. If every slot is busy, the gun skips that shot or the
+spawner skips that drone instead of growing the pool. Until M3's wave director, drones come
+from a timer in `Game` that shortens its gap from 1.0 s to 0.45 s over the first minute. Rationale is not micro-optimisation — it removes
 allocation spikes and, more importantly, makes bullet lifetime a single explicit code
 path instead of scattered `queue_free()` calls.
 
@@ -169,8 +199,8 @@ support come free):
 | Action | Bindings | Added in |
 |---|---|---|
 | `move_left/right/up/down` | `A`/`D`/`W`/`S`, arrow keys, left stick, D-pad | M1 |
-| `fire` | `Space`, left mouse button, `RT`, `A` | M2 |
-| `restart` | `R`, `Start` | M3 |
+| `fire` | `Space`, `A`, `RT` | M2 |
+| `restart` | `R`, `Enter`, `Start` | M2 |
 | `pause` | `Escape`, `Start` (hold) | M5 |
 
 `Input.get_vector()` handles deadzones and normalisation for both stick and keys — no
@@ -182,6 +212,20 @@ per-device branching anywhere.
 and bank stay in one place. In a browser the page keeps the whole view inside the safe area;
 native phone builds add the system inset instead. The self-test drives it with synthetic
 touches.
+
+**Firing by touch (M2).** `scripts/fire_button.gd` draws a FIRE button mirrored from the stick
+in the lower-right corner. Any finger that is not steering fires while it is down, so the
+right thumb can rest anywhere on the right side, not only on the button. Each finger is
+tracked by its index, so steering and firing work at the same time; lifting, a cancelled
+touch, the window losing focus, or the page being hidden lets go of fire.
+
+**No mouse fire.** The left mouse button is not bound to `fire`. On touch screens the browser
+turns taps into mouse clicks, and those would fire from the steering thumb. A desktop player
+uses `Space` or a gamepad.
+
+**Restart.** After game over, `restart` starts a new run at once. `fire` or a tap also
+restarts, but only after 0.7 s, so a player still holding fire when the last life goes does
+not skip the game over screen by accident.
 
 ## 8. Blender → Godot asset pipeline
 
@@ -264,8 +308,16 @@ bash tools/check.sh
 "$G" --path . -- --shot=C:/Users/me/Desktop/shot.png
 ```
 
-Each milestone extends `scripts/self_test.gd` with the behaviour it adds. From M2 that means
-spawning enemies, firing, scoring and cleanup.
+Each milestone extends `scripts/self_test.gd` with the behaviour it adds. M2 added firing
+(rate, muzzles, pool bounds, recycling), kills scored once, misses, escapes, contact and
+protection, game over, every restart path, touch steering and firing together, focus loss,
+and the spawner at its fastest rate. The self-test turns the spawner off and places drones
+itself, so its results never depend on random spawns.
+
+The self-test cannot see a real browser. `tools/play_check.cjs` plays the release web build
+the way a person does, through key presses or page-level touches, and reads the `RUN ...`
+lines the game prints (`RUN start`, `RUN kill score=N`, `RUN hit lives=N`, `RUN over score=N`).
+[WEB.md](WEB.md) shows how to run it.
 
 `--selftest` must print a single `SELFTEST ... -> PASS` line and exit 0. Anything else is
 a failure. This is the gate for every milestone in the roadmap, and it is why the

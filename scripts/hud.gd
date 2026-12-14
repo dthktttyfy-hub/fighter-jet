@@ -146,7 +146,7 @@ func _build() -> void:
 	_over_panel = PanelContainer.new()
 	_over_panel.name = "GameOver"
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.04, 0.06, 0.12, 0.78)
+	style.bg_color = Color(0.04, 0.06, 0.12, 0.9)
 	style.set_corner_radius_all(24)
 	style.set_content_margin_all(40.0)
 	_over_panel.add_theme_stylebox_override("panel", style)
