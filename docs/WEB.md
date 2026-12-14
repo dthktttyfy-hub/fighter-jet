@@ -64,7 +64,10 @@ has real content, then `"problems": []` when everything passed.
 played. It fights until three drones are down, stops firing until the last life is lost,
 restarts the way a player would and checks the new run starts at score 0 and scores its
 first kill as 10. On a desktop it holds `Space` and taps the arrow keys; with `--iphone` it
-uses two fingers at once, one on the stick and one on FIRE, and restarts with a tap.
+uses two fingers at once, one on the stick and one on FIRE, and restarts with a tap. If the
+first restart press comes before the 0.7 s lockout has passed in game time (a browser without a
+graphics card can run the game at a third of real speed), it presses again, up to four times,
+and reports the count as `presses`.
 
 ```bash
 node tools/play_check.cjs build/web
