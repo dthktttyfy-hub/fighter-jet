@@ -113,6 +113,7 @@ func _run() -> void:
 	await _check_contact_and_protection()
 	await _check_game_over_and_restart()
 	await _check_touch_combat()
+	await _check_drone_look()
 	await _check_spawner()
 	_check_clouds()
 	_finish()
@@ -845,6 +846,36 @@ func _check_touch_combat() -> void:
 	_expect(not Input.is_action_pressed("fire"), "losing focus releases the fire key")
 	_touch_event(4, button, false)
 	await _settle()
+
+
+## Every drone is the alien Vesper Scout, and it fits the hit circle's footprint.
+func _check_drone_look() -> void:
+	await _reset_run()
+	var drone := _game.spawn_drone(Vector2(0.0, 5.0))
+	var box := AABB()
+	var meshes := 0
+	var emissive := false
+	var stack: Array[Node] = [drone]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		stack.append_array(node.get_children())
+		if node is MeshInstance3D and node.mesh != null:
+			var to_drone: Transform3D = drone.global_transform.affine_inverse() * node.global_transform
+			var part: AABB = to_drone * node.mesh.get_aabb()
+			box = part if meshes == 0 else box.merge(part)
+			meshes += 1
+			for s in node.mesh.get_surface_count():
+				var material := node.mesh.surface_get_material(s) as BaseMaterial3D
+				emissive = emissive or (material != null and material.emission_enabled)
+	_expect(meshes >= 1, "a drone is built from the Vesper Scout model (%d meshes)" % meshes)
+	_expect(emissive, "the scout's eye glows")
+	# Seen from above: wider than it is long, thin, and inside the old placeholder's footprint.
+	_expect(box.size.x <= 1.3 + TOLERANCE and box.size.y <= 1.1 + TOLERANCE,
+			"the scout fits the 1.3 x 1.1 footprint (%.2f x %.2f)" % [box.size.x, box.size.y])
+	_expect(box.size.x > 0.9 and box.size.y > 0.7, "the scout is not shrunken (%.2f x %.2f)" % [box.size.x, box.size.y])
+	_expect(box.size.z < 0.5, "the scout is thin seen from above (%.2f)" % box.size.z)
+	_expect(drone.get_child_count() == 1, "a drone has only its ship as a child")
+	await _reset_run()
 
 
 func _check_spawner() -> void:

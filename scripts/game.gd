@@ -60,9 +60,9 @@ const MUZZLE_FLASH_TIME := 0.04
 const BURST_TIME := 0.3
 const BURST_POOL_SIZE := 12
 
+## The alien scout every drone looks like; see docs/ENEMY_VESPER_SCOUT.md.
+const DRONE_VISUAL := preload("res://assets/enemies/vesper_scout/vesper_scout_visual.tscn")
 const SHOT_COLOUR := Color(1.0, 0.8, 0.2)
-const DRONE_HULL_COLOUR := Color(0.36, 0.16, 0.55)
-const DRONE_CORE_COLOUR := Color(0.3, 1.0, 0.95)
 const BURST_COLOUR := Color(1.0, 0.55, 0.1)
 
 ## Where the player's jet is; its collision sphere sets the contact radius.
@@ -461,33 +461,13 @@ func _build_pools() -> void:
 		_shots.append(shot)
 	_shot_from.resize(SHOT_POOL_SIZE)
 
-	var hull_mesh := PrismMesh.new()
-	hull_mesh.size = Vector3(1.3, 1.1, 0.25)
-	var hull_material := StandardMaterial3D.new()
-	hull_material.albedo_color = DRONE_HULL_COLOUR
-	hull_mesh.material = hull_material
-	var core_mesh := SphereMesh.new()
-	core_mesh.radius = 0.18
-	core_mesh.height = 0.36
-	core_mesh.radial_segments = 12
-	core_mesh.rings = 6
-	core_mesh.material = _flat_material(DRONE_CORE_COLOUR)
 	for i in DRONE_POOL_SIZE:
 		var drone := Node3D.new()
 		drone.name = "Drone%d" % i
-		var hull := MeshInstance3D.new()
-		hull.name = "Hull"
-		hull.mesh = hull_mesh
-		# A prism's point is at its top; turn it to point down, the way it flies.
-		hull.rotation.z = PI
-		hull.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		drone.add_child(hull)
-		var core := MeshInstance3D.new()
-		core.name = "Core"
-		core.mesh = core_mesh
-		core.position = Vector3(0.0, 0.12, 0.2)
-		core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		drone.add_child(core)
+		# Movement and hits stay on the Drone node; the ship is only its looks.
+		var ship := DRONE_VISUAL.instantiate()
+		ship.name = "Ship"
+		drone.add_child(ship)
 		drone.visible = false
 		add_child(drone)
 		_drones.append(drone)

@@ -58,8 +58,9 @@ This is the target layout; folders appear with their milestones. **M2 decision:*
 lives in a `Game` node in `main.tscn`, not in a `game_state.gd` autoload. A node can be reset
 and tested with the scene, it starts and stops with it, and nothing outside the main scene
 needs the score yet. If menus or a second scene ever need it, it can become an autoload then.
-M2 drones and shots are simple meshes built in code; the `enemies/` scenes and models come
-with M3 and M4.
+M2 shots are simple meshes built in code. Drones use the Vesper Scout model
+(`assets/enemies/vesper_scout/`, see `docs/ENEMY_VESPER_SCOUT.md`); the other `enemies/` scenes
+and models come with M3 and M4.
 
 Naming: Godot convention — **files and folders `snake_case`**, **nodes `PascalCase`**,
 **signals `snake_case` past tense** (`enemy_killed`, `run_ended`).
@@ -78,7 +79,7 @@ Main (Node3D)
 ├── TouchJoystick (CanvasLayer) movement stick on touch screens (Web 1)
 ├── Game (Node3D)               the run: guns, drones, hits, score, lives; scripts/game.gd
 │   ├── Shot0..63               pooled shots, built in code
-│   ├── Drone0..23              pooled drones (Hull + Core), built in code
+│   ├── Drone0..23              pooled drones, each one `Ship` child (the Vesper Scout scene); built in code
 │   ├── Burst0..11              pooled hit flashes
 │   └── MuzzleFlash0/1
 ├── FireButton (CanvasLayer)    hold-to-fire button on touch screens (M2)

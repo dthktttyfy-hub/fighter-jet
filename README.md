@@ -76,6 +76,7 @@ not a mouse).
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How work moves from issue to merge, and how to test it |
 | [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) | Core loop, player, touch controls, hits and game over, the five enemy types, waves, scoring, game feel, asset manifest, non-goals |
 | [docs/TECHNICAL_DESIGN.md](docs/TECHNICAL_DESIGN.md) | Engine and renderer choice, scene tree, how hits are checked, pooling, input map, Blender→Godot asset pipeline, tests, export |
+| [docs/ENEMY_VESPER_SCOUT.md](docs/ENEMY_VESPER_SCOUT.md) | The Vesper Scout alien model every drone uses: files, wiring, how to add the next enemy |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Milestones M0–M6 and Web 1 with acceptance criteria |
 | [docs/WEB.md](docs/WEB.md) | The browser version: how to build it, test it and what a web host must do |
 | [docs/HOSTING.md](docs/HOSTING.md) | Where the browser version is hosted, and how to upload a tested build |

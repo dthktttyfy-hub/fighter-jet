@@ -128,9 +128,8 @@ async function main() {
 		}
 		await waitFor(events, from, /^RUN over/, 1000);
 		await page.waitForTimeout(1200);
+		await restartRun(input, events);
 		from = events.length;
-		await input.restart();
-		await waitFor(events, from, /^RUN start$/, 5000);
 	}
 	await shot('fight');
 
@@ -146,11 +145,9 @@ async function main() {
 	// 3. Restart after the lockout, the way a player would.
 	await page.waitForTimeout(1500);
 	await shot('game-over');
-	from = events.length;
-	await input.restart();
-	const restarted = await waitFor(events, from, /^RUN start$/, 5000).catch(() => null);
-	result.steps.restart = { how: input.restartName, restarted: Boolean(restarted) };
-	if (!restarted) problems.push(`${input.restartName} did not restart the run`);
+	const restart = await restartRun(input, events);
+	result.steps.restart = { how: input.restartName, restarted: Boolean(restart.started), presses: restart.presses };
+	if (!restart.started) problems.push(`${restart.presses} presses of ${input.restartName} did not restart the run`);
 
 	// 4. The new run starts from zero: its first kill scores 10.
 	from = events.length;
@@ -170,6 +167,20 @@ async function main() {
 	await browser.close();
 	if (server) server.close();
 	process.exit(problems.length ? 1 : 0);
+}
+
+// Restart from the game-over panel the way a player would: press, and press again if the
+// run has not started. The 0.7 s lockout counts game time, and a browser without a graphics
+// card can run the game at a third of real speed right after game over (all drones on screen),
+// so one press at a fixed moment can still come too early there. Four presses cover about 7 s.
+async function restartRun(input, events, limit = 4) {
+	for (let presses = 1; presses <= limit; presses++) {
+		const from = events.length;
+		await input.restart();
+		const started = await waitFor(events, from, /^RUN start$/, 1500).catch(() => null);
+		if (started) return { started, presses };
+	}
+	return { started: null, presses: limit };
 }
 
 // Fire while sweeping from side to side until `done` is true for the events since `from`.
