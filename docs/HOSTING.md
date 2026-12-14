@@ -9,8 +9,8 @@ How to build and test that folder is in [WEB.md](WEB.md).
 
 | Address | What it is |
 |---|---|
-| <https://web1-review.nighthawk-flight.pages.dev> | **Review build**, for testing Web 1 before it is merged. Built from commit `d694cea`, which combines PRs #17, #18 and #19. It can be replaced by a newer review upload at any time. |
-| `https://nighthawk-flight.pages.dev` | The main (public) address. It has no release yet; see [Going public](#going-public). |
+| [Play the production game](https://nighthawk-flight.pages.dev/) | The public arcade release. Its [build manifest](https://nighthawk-flight.pages.dev/build.json) identifies the deployed commit. |
+| [Web 1 flight preview](https://web1-review.nighthawk-flight.pages.dev/) | The earlier flight-only build, published to test touch steering. |
 
 The review build is not a release. It is uploaded to the `web1-review` branch of the project,
 which Cloudflare serves at its own address and keeps apart from the main address.

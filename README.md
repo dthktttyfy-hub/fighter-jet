@@ -16,12 +16,12 @@ hold `Space` (or the gamepad's `A`) to fire, and close the window to quit.
 On another machine, install [Godot 4.7.2](https://godotengine.org/download/archive/4.7.2-stable/),
 import `project.godot` and press F5.
 
-**In a browser or on an iPhone:** a **review build** is at
-<https://web1-review.nighthawk-flight.pages.dev>. It is for testing Web 1 before merging, not a
-release, and it can change; [docs/HOSTING.md](docs/HOSTING.md) says what it holds. The main
-public address comes after the owner approves a release. To run it yourself, build with
-`bash tools/build_web.sh` and serve `build/web/`; [docs/WEB.md](docs/WEB.md) has the steps and
-the browser tests. On a phone, steer with your left thumb and fire with your right (see [Controls](#controls)).
+**[Play Fighter Jet in your browser](https://nighthawk-flight.pages.dev/)**. On iPhone,
+drag the lower-left stick to steer and hold FIRE with your right thumb. On a keyboard,
+steer with WASD or the arrows and hold Space to fire. Each drone is worth 10 points.
+After losing all three lives, tap the game-over screen or press R to start again.
+
+[Web build instructions](docs/WEB.md) · [Hosting and release verification](docs/HOSTING.md)
 
 ## Work on it
 
