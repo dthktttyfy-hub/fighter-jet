@@ -49,7 +49,7 @@ event in the game and it must never cost the player more than one keypress.
 | Lives | 3 | |
 | Invulnerability | 1.2s after a hit | flicker at 10Hz; ramming an enemy still damages it |
 
-Movement is instantaneous in all four directions with a short accel ramp (~0.06s) so the
+Movement is instantaneous in all four directions with a short accel ramp (~0.05s) so the
 jet feels weighty without feeling sluggish. Rotation is cosmetic: the jet banks toward
 horizontal motion and pitches slightly forward while firing.
 

@@ -92,7 +92,7 @@ new default page and carry over fixes.
    must serve `index.wasm.gz` as it is, not unpacked or re-packed.
 2. **The page owns the screen edges.** The canvas is the largest 9:16 rectangle that fits
    inside the iPhone's safe area (clear of the notch, the rounded corners and the home bar),
-   centred, with the sky colour around it. So the whole 720 × 1280 game view is always safe,
+   centred, with the sky colour (#6194d1, the same as `web/shell.html`) around it. So the whole 720 × 1280 game view is always safe,
    and the game itself does not need to know about safe areas. The canvas size is a whole
    number of 9 × 16 screen-pixel steps, so Godot adds no black lines.
 3. **The page does not move.** No scrolling, zooming, pull-to-refresh, text selection or

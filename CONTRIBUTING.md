@@ -73,7 +73,7 @@ On Windows, use the file ending in `_console.exe` for checks; the other one prin
 | All automated checks | `bash tools/check.sh` | Before every push |
 | Browser version | `bash tools/build_web.sh`, then `node tools/web_check.cjs build/web` ([docs/WEB.md](docs/WEB.md)) | Changes to `web/`, the export, rendering, materials or input |
 | Play it | `play.cmd`, or F5 in the editor | Any change you can see or feel |
-| Save a picture | `"$GODOT" --path . -- --shot=C:/somewhere/shot.png` | Any visual change; add it to the PR |
+| Save a picture | `"$GODOT" --path . -- --shot=C:/somewhere/shot.png` (add `--hold=move_left` to hold a move action for 0.4 s first, to capture a banked jet) | Any visual change; add it to the PR |
 | Frame rate | `"$GODOT" --path . --print-fps --quit-after 900` | Any change that adds models, effects or lights |
 
 A slow frame rate can come from the laptop rather than the game. A nearly flat battery or a
