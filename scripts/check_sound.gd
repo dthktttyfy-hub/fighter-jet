@@ -86,11 +86,28 @@ func check_files() -> void:
 			wanted.size(), total, SoundFx.VOICES, SoundFx.RESERVED])
 
 
+## A browser with no Web Audio (some embedded WebKit builds) cannot play anything: the
+## sound stays quiet, nothing is counted and nothing breaks. The checks that need real
+## playback are skipped there, and this one runs instead.
+func check_unavailable() -> void:
+	await _t._reset_run()
+	await _press_key(NEUTRAL_KEY)
+	var before := _all_plays()
+	_t._expect(not _sound.play("player_hit") and not _sound.play("shot") and _all_plays() == before and _sound.voices_busy() == 0,
+			"with no Web Audio nothing plays and nothing is counted")
+	_t._game.ship_destroyed.emit()
+	_t._expect(_all_plays() == before, "with no Web Audio a game event starts nothing")
+	print("SOUND skipped the playback checks: this browser has no Web Audio")
+
+
 # --- First input ----------------------------------------------------------------
 
 
 ## A fresh SoundFx plays nothing and queues nothing until the first press.
 func check_first_input() -> void:
+	if not _sound.is_available():
+		await check_unavailable()
+		return
 	await _t._reset_run()
 	var fresh := SoundFx.new()
 	fresh.name = "SoundFxFresh"
@@ -128,6 +145,9 @@ func _expect_once(label: String, sound: String, trigger: Callable, others := Pac
 
 
 func check_events() -> void:
+	if not _sound.is_available():
+		await check_unavailable()
+		return
 	await _press_key(NEUTRAL_KEY)
 	await _t._ticks(2)
 	_t._expect(_sound.is_unlocked() and not _sound.muted, "sound is unlocked and on for the event checks")
@@ -209,6 +229,9 @@ func check_events() -> void:
 
 
 func check_voices() -> void:
+	if not _sound.is_available():
+		await check_unavailable()
+		return
 	await _t._reset_run()
 	var nodes: int = _t.get_tree().get_node_count()
 	var children := _sound.get_child_count()
@@ -247,6 +270,9 @@ func check_voices() -> void:
 
 
 func check_hidden_and_mute() -> void:
+	if not _sound.is_available():
+		await check_unavailable()
+		return
 	await _t._reset_run()
 	_sound.stop_all()
 	_sound.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)

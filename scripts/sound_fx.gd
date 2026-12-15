@@ -147,6 +147,11 @@ func voices_busy() -> int:
 	return busy
 
 
+## False when the browser has no Web Audio at all (see _has_audio).
+func is_available() -> bool:
+	return _available
+
+
 func is_unlocked() -> bool:
 	return _unlocked
 
