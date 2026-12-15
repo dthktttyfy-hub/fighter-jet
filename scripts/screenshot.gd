@@ -44,7 +44,10 @@ func _requested_path() -> String:
 
 
 ## Optional "--combat": a fixed fight, with the guns firing and one drone about
-## to break up. Optional "--game-over": the end-of-run panel.
+## to break up. Optional "--game-over": the end-of-run panel. Mission pictures:
+## "--wave=1|2|3" (a wave a moment after it appears), "--crystal" (a marked carrier
+## and a crystal), "--twin" (twin shots firing), "--boss-warning", "--boss-open"
+## and "--victory". The jet gets many lives so the picture is not cut short.
 func _stage_combat() -> void:
 	var args := OS.get_cmdline_user_args()
 	var game := get_parent().get_node_or_null("Game") as Game
@@ -64,3 +67,51 @@ func _stage_combat() -> void:
 		var player := get_parent().get_node("Playfield/Player") as Node3D
 		game.spawn_drone(Vector2(player.position.x, player.position.y + 0.5))
 		await get_tree().create_timer(Game.RESTART_LOCKOUT + 0.3).timeout
+	elif args.has("--wave=1") or args.has("--wave=2") or args.has("--wave=3"):
+		var number := 1 if args.has("--wave=1") else (2 if args.has("--wave=2") else 3)
+		game.lives = 1000
+		game.skip_to_wave(number)
+		await get_tree().create_timer(1.1).timeout
+	elif args.has("--crystal"):
+		game.set_spawning(false)
+		game.clear_field()
+		game.spawn_drone(Vector2(-2.5, 5.0), 0.0, true)
+		game.spawn_drone(Vector2(2.0, 6.0))
+		game.spawn_drone(Vector2(0.0, 8.5), 0.0, true)
+		await get_tree().create_timer(0.1).timeout
+	elif args.has("--twin"):
+		game.set_spawning(false)
+		game.clear_field()
+		game.lives = 1000
+		game._set_twin(Game.TWIN_TIME)
+		Input.action_press("fire")
+		await get_tree().create_timer(0.4).timeout
+	elif args.has("--boss-warning"):
+		game.lives = 1000
+		game.skip_to_wave(4)
+		await _until(func() -> bool: return game.boss.phase == Boss.Phase.WARNING \
+				and game.boss.phase_time() > 0.7)
+	elif args.has("--boss-open"):
+		game.lives = 1000
+		game.skip_to_wave(4)
+		await _until(func() -> bool: return game.boss.phase == Boss.Phase.EXPOSED \
+				and game.boss.phase_time() > 0.4)
+	elif args.has("--victory"):
+		game.lives = 1000
+		game.skip_to_wave(4)
+		await _until(func() -> bool: return game.boss.phase == Boss.Phase.EXPOSED)
+		game.boss.health = 1
+		var player := get_parent().get_node("Playfield/Player") as Node3D
+		player.position.x = game.boss.position.x
+		Input.action_press("fire")
+		await _until(func() -> bool: return game.state == Game.State.VICTORY)
+		Input.action_release("fire")
+		await get_tree().create_timer(Game.RESTART_LOCKOUT + 0.3).timeout
+
+
+## Waits for `done` to be true, up to 30 seconds.
+func _until(done: Callable) -> void:
+	var waited := 0.0
+	while not done.call() and waited < 30.0:
+		await get_tree().process_frame
+		waited += get_process_delta_time()
