@@ -150,7 +150,7 @@ async function main() {
 	const hits = events.slice(from).filter((event) => /^RUN hit/.test(event.text)).map((event) => event.text);
 	result.steps.game_over = { reached: Boolean(over), hits, line: over && over.text };
 	if (!over) problems.push('the run did not end within 180 s');
-	if (over && !hits.some((text) => text === 'RUN hit lives=0')) problems.push('the run ended without losing the last life');
+	if (over && !hits.some((text) => /^RUN hit lives=0( |$)/.test(text))) problems.push('the run ended without losing the last life');
 
 	// 3. Restart after the lockout, the way a player would.
 	await page.waitForTimeout(1500);
@@ -164,7 +164,7 @@ async function main() {
 	await fightUntil(page, input, events, from, (list) => count(list, /^RUN kill/) >= 1 || count(list, /^RUN over/) > 0, 60000);
 	const firstKill = events.slice(from).find((event) => /^RUN kill/.test(event.text));
 	result.steps.after_restart = { first_kill: firstKill ? firstKill.text : null };
-	if (!firstKill || firstKill.text !== 'RUN kill score=10') problems.push(`the first kill after restart was ${firstKill ? firstKill.text : 'missing'}`);
+	if (!firstKill || !/^RUN kill score=10 points=10 base=10 mult=1 chain=1$/.test(firstKill.text)) problems.push(`the first kill after restart was ${firstKill ? firstKill.text : 'missing'}`);
 	const lastOver = events.map((event) => event.text).lastIndexOf(over ? over.text : 'RUN over');
 	const stages = events.slice(lastOver + 1).map((event) => event.text).filter((text) => /^RUN stage=/.test(text));
 	result.steps.after_restart.stages = stages.slice(0, 3);

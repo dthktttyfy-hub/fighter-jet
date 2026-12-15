@@ -38,6 +38,7 @@ fighter-jet/
 │   ├── game.gd                   # the run: score, lives, order of a tick, hit decisions, restart
 │   ├── enemies.gd, enemy.gd, scout.gd, diver.gd   # pooled ships: shared state, the Scout, the Diver, the pools
 │   ├── guns.gd, shot.gd          # the jet's guns, twin shots, the shot pool
+│   ├── score_chain.gd            # the chain steps and points, plain data (#38)
 │   ├── crystals.gd, effects.gd   # pick-up pool; burst pool
 │   ├── flat_material.gd          # the one plain unlit colour
 │   ├── mission.gd, boss.gd       # the waves; the eye boss

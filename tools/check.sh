@@ -29,4 +29,6 @@ run() {
 run "Import" --import
 run "Self-test" -- --selftest
 grep -q '^SELFTEST .* -> PASS' "$LOG" || { echo "FAILED: no PASS line"; exit 1; }
+# The score every run reported must equal the score replayed from its own RUN lines.
+python3 tools/run_total.py "$LOG" 2>/dev/null || python tools/run_total.py "$LOG" || { echo "FAILED: run totals differ"; exit 1; }
 echo "All checks passed."

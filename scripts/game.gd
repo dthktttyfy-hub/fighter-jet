@@ -23,7 +23,9 @@ extends Node3D
 ## shot, ship and crystal moves; then shots are resolved (ships, then the boss,
 ## which may win the run); then, only if the run is still going, the jet's
 ## contacts (crystals, ships, pulses, boss body). So when a shot that defeats the
-## boss lands in the same tick as a fatal contact, victory wins.
+## boss lands in the same tick as a fatal contact, victory wins. For the same reason
+## a kill and a hit in one tick are scored in that order: the kill counts at the
+## chain it had, then the hit ends the chain.
 ##
 ## Every run event is also printed on one "RUN ..." line, which the browser play
 ## test (tools/play_check.cjs) reads.
@@ -38,6 +40,11 @@ signal run_ended(score: int)
 signal victory(score: int)
 ## Twin shots turned on (a crystal was collected) or off (the time ran out).
 signal twin_changed(active: bool)
+## The chain changed: `chain` kills in a row, at `multiplier`, and the chain length
+## `next_at` where the next step starts (0 at the top step).
+signal chain_changed(chain: int, multiplier: int, next_at: int)
+## A hit ended a chain of `length` kills (only sent when it was more than 0).
+signal chain_lost(length: int)
 ## The mission moved on: "GET READY", "WAVE 2", "WAVE 2 CLEAR" or "BOSS".
 signal stage_changed(text: String)
 
@@ -74,6 +81,8 @@ var enemies := Enemies.new()
 var guns := Guns.new()
 var crystals := Crystals.new()
 var effects := Effects.new()
+## The scoring chain (scripts/score_chain.gd): the rules for the points of a kill.
+var chain := ScoreChain.new()
 
 var _player: Player
 var _player_radius := 0.22
@@ -145,6 +154,7 @@ func restart() -> void:
 	ships_skipped = 0
 	mission.reset()
 	guns.reset()
+	chain.reset()
 	_protection = 0.0
 	_over_time = 0.0
 	_touch_restart = false
@@ -159,6 +169,7 @@ func restart() -> void:
 	_announce_stage()
 	score_changed.emit(score)
 	lives_changed.emit(lives)
+	_emit_chain()
 
 
 ## Removes every shot, ship, crystal, pulse and effect, leaving the run state alone.
@@ -239,6 +250,10 @@ func _announce_stage() -> void:
 	stage_changed.emit(mission.status_text())
 
 
+func _emit_chain() -> void:
+	chain_changed.emit(chain.chain, chain.multiplier(), chain.next_step_at())
+
+
 func _on_boss_called() -> void:
 	boss.start()
 	_announce_stage()
@@ -296,26 +311,32 @@ func _win(boss_at: Vector2) -> void:
 	_over_time = 0.0
 	_protection = 0.0
 	_player.visible = true
-	score += BOSS_SCORE
+	var bonus := chain.scaled(BOSS_SCORE)
+	score += bonus
 	best_score = maxi(best_score, score)
 	guns.set_twin_time(0.0)
 	effects.start(boss_at, 3.0)
-	print("RUN victory score=%d" % score)
+	print("RUN victory score=%d bonus=%d base=%d mult=%d longest=%d" % [
+			score, bonus, BOSS_SCORE, chain.multiplier(), chain.longest])
 	victory.emit(score)
 	score_changed.emit(score)
 
 
-## A ship shot down: it is worth its points and a carrier drops its crystal.
+## A ship shot down: it is worth its points at the chain's multiplier and a carrier
+## drops its crystal.
 func _kill_ship(ship: Enemy) -> void:
 	ship.remove()
 	if ship.drops_crystal and crystals.drop(ship.at()):
 		print("RUN crystal dropped")
 	kills += 1
-	score += ship.points
+	var gained := chain.kill(ship.points)
+	score += gained
 	best_score = maxi(best_score, score)
 	effects.start(ship.at(), 1.0)
-	print("RUN kill score=%d" % score)
+	print("RUN kill score=%d points=%d base=%d mult=%d chain=%d" % [
+			score, gained, ship.points, chain.multiplier(), chain.chain])
 	score_changed.emit(score)
+	_emit_chain()
 
 
 func _resolve_contacts() -> void:
@@ -342,9 +363,13 @@ func _resolve_contacts() -> void:
 
 func _lose_life() -> void:
 	lives -= 1
-	print("RUN hit lives=%d" % lives)
+	var lost := chain.hit()
+	print("RUN hit lives=%d chain_lost=%d" % [lives, lost])
 	player_hit.emit(lives)
 	lives_changed.emit(lives)
+	_emit_chain()
+	if lost > 0:
+		chain_lost.emit(lost)
 	if lives <= 0:
 		_end_run()
 		return
@@ -361,7 +386,7 @@ func _end_run() -> void:
 	_player.visible = false
 	_player.velocity = Vector2.ZERO
 	_player.set_physics_process(false)
-	print("RUN over score=%d" % score)
+	print("RUN over score=%d longest=%d" % [score, chain.longest])
 	run_ended.emit(score)
 
 

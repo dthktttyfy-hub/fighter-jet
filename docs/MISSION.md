@@ -21,6 +21,7 @@ GET READY -> WAVE 1 -> breather -> WAVE 2 -> breather -> WAVE 3 -> breather -> B
 | Guns and twin shots | `scripts/guns.gd` | `Guns.TWIN_TIME`, `Guns.FIRE_INTERVAL`, the muzzles |
 | Crystals | `scripts/crystals.gd` | `Crystals.SPEED`, `Crystals.RADIUS` |
 | Top and bottom edges of the field | `scripts/playfield.gd` | `Playfield.TOP_Y`, `Playfield.BOTTOM_Y` |
+| Chain steps (kills in a row and the multiplier at each) | `scripts/score_chain.gd` | the `ScoreChain.STEPS` table, one row per step |
 | Win, loss, lives, score rules | `scripts/game.gd` | `START_LIVES`, `PROTECTION_TIME`, `BOSS_SCORE` |
 | Wave banner, twin timer, boss bar, victory panel | `scripts/hud.gd` | |
 | Checks | `scripts/self_test.gd`, `scripts/mission_trace.gd`, `tools/play_check.cjs` | |
@@ -94,6 +95,39 @@ Scout; the model kit is described in `docs/ENEMY_VESPER_DIVER.md`). A fixed pool
 - At most 4 Divers are alive at once in the mission data; a fifth launch is refused (`ships_skipped`).
 - Phone-size pictures: [aiming](art/diver-aim.png), [locked](art/diver-lock.png), [diving](art/diver-dive.png).
 
+## Scoring chain (#38)
+
+Kills in a row without losing a life multiply the points. The steps live in one table, `ScoreChain.STEPS` in
+`scripts/score_chain.gd`; change a row there and the game, the screen and the tests' step table (the numbers in
+`scripts/check_chain.gd` `DOCUMENTED` and `_expected`, and `tools/run_total.py` `STEPS`) are the only other places to
+update, on purpose, because they are the independent copy.
+
+| Kills in a row | Multiplier |
+|---|---|
+| 1 to 9 | x1 |
+| 10 to 24 | x2 |
+| 25 and more | x3 |
+
+- Scout (10) and Diver (35) each add 1. The kill that reaches 10 or 25 already counts at the new step.
+- The boss bonus (`BOSS_SCORE` 250) is multiplied by the chain at that moment. Hits on the boss add nothing.
+- A lost life sets the chain to 0. A ship that breaks up on the jet scores nothing and adds nothing. A ship that gets past
+  is no hit and no kill. A new run starts at 0.
+- **Same tick:** the shots are resolved first, then contacts. A kill and a hit in one tick therefore count the kill at the
+  chain it had, and then the hit ends the chain (pinned in `CheckChain.check_same_tick`, written in the `game.gd` header).
+- Where it lives: `ScoreChain` is plain data. `Game` asks it for points and tells it about kills, hits and restarts; it
+  emits `chain_changed(chain, multiplier, next_at)` and `chain_lost(length)`. The HUD only listens.
+- On screen: under the score, `x2` or `x3` in gold with a short pop (nothing at x1), and the progress (`7/10`, `25 MAX`).
+  A lost chain shows `CHAIN LOST` in a calm blue-white for a moment (`Hud.CHAIN_LOST_NOTE_TIME`), no screen effect. The
+  game-over and victory panels show `LONGEST CHAIN n`. The readout sits at x 32, y 98 (`Hud.CHAIN_TOP`) and a check
+  proves it clears score, lives, wave text, twin timer and the boss bar at 720x1280 with a 4-digit score.
+- `RUN` lines: `RUN kill score=S points=P base=B mult=M chain=N`, `RUN hit lives=L chain_lost=N`,
+  `RUN victory score=S bonus=P base=B mult=M longest=N`, `RUN over score=S longest=N`. The script
+  `python tools/run_total.py LOG` replays them with its own copy of the steps and fails when a score differs;
+  `tools/check.sh` runs it on the self-test log (22 runs, 2 of them with a lost chain).
+
+Pictures: [4 kills](art/chain-4.png), [x2](art/chain-10.png), [x3](art/chain-25.png), [chain lost](art/chain-lost.png)
+(the start hint and the wave banner in them come from the staging, not from the chain).
+
 ## Crystal carrier and twin shots (#28)
 
 - One Scout in wave 1 and one in wave 3 carries a marked crystal: a gold ring and gem on the ship.
@@ -139,7 +173,7 @@ the screen. Replay starts a fresh run from `GET READY`.
 
 ```
 export GODOT="$HOME/Apps/Godot/Godot_v4.7.2-stable_win64_console.exe"
-bash tools/check.sh                       # import + self-test, 611 checks
+bash tools/check.sh                       # import + self-test, 675 checks
 bash tools/build_web.sh                   # build/web
 bash tools/build_web.sh --debug           # build/web-debug (self-test hook)
 node tools/web_check.cjs build/web-debug --selftest
@@ -158,8 +192,9 @@ then fights until `RUN stage=WAVE 2`. It stops as wave 2 starts, so it does not 
 reach the boss. The normal build itself can be played to victory with real key and touch events;
 only this script stops early.
 
-Console lines used by the browser check: `RUN start`, `RUN stage=<text>`, `RUN kill score=N`,
-`RUN hit lives=N`, `RUN over score=N`, `RUN victory score=N`, `RUN twin on|off`,
+Console lines used by the browser check: `RUN start`, `RUN stage=<text>`, `RUN kill score=N ...`,
+`RUN hit lives=N ...`, `RUN over score=N ...`, `RUN victory score=N ...` (the fields after the first are in the
+chain section above), `RUN twin on|off`,
 `RUN crystal dropped|collected`, `RUN boss <phase>`.
 
 ## Pictures
@@ -168,7 +203,7 @@ Console lines used by the browser check: `RUN start`, `RUN stage=<text>`, `RUN k
 "$HOME/Apps/Godot/Godot_v4.7.2-stable_win64.exe" --path . --resolution 720x1280 -- --shot=out.png --wave=2
 ```
 
-Stages: `--wave=1|2|3`, `--diver-aim`, `--diver-lock`, `--diver-dive`, `--crystal`, `--twin`, `--boss-warning`, `--boss-open`, `--victory`.
+Stages: `--wave=1|2|3`, `--diver-aim`, `--diver-lock`, `--diver-dive`, `--chain=4|10|25`, `--chain-lost`, `--crystal`, `--twin`, `--boss-warning`, `--boss-open`, `--victory`.
 The debug hook `Game.skip_to_wave(n)` (n above 3 calls the boss) exists for these and for tests.
 
 Phone-size (720x1280) pictures from those stages: [wave 1](art/mission-wave1.png), [wave 2](art/mission-wave2.png), [wave 3](art/mission-wave3.png),

@@ -46,7 +46,8 @@ func _requested_path() -> String:
 ## Optional "--combat": a fixed fight, with the guns firing and one drone about
 ## to break up. Optional "--game-over": the end-of-run panel. Mission pictures:
 ## "--wave=1|2|3" (a wave a moment after it appears), "--diver-aim", "--diver-lock",
-## "--diver-dive" (a Diver in that phase, aimed at the jet), "--crystal" (a marked carrier
+## "--diver-dive" (a Diver in that phase, aimed at the jet), "--chain=4|10|25" (that many
+## kills in a row) and "--chain-lost" (12, then a hit), "--crystal" (a marked carrier
 ## and a crystal), "--twin" (twin shots firing), "--boss-warning", "--boss-open"
 ## and "--victory". The jet gets many lives so the picture is not cut short.
 func _stage_combat() -> void:
@@ -84,6 +85,23 @@ func _stage_combat() -> void:
 				else (Diver.Phase.LOCK if args.has("--diver-lock") else Diver.Phase.DIVE)
 		await _until(func() -> bool: return diver.phase == wanted)
 		await get_tree().create_timer(0.3 if wanted == Diver.Phase.DIVE else 0.1).timeout
+	elif args.has("--chain=4") or args.has("--chain=10") or args.has("--chain=25") or args.has("--chain-lost"):
+		game.set_spawning(false)
+		game.clear_field()
+		game.lives = 1000
+		var kills := 25 if args.has("--chain=25") else (10 if args.has("--chain=10") else 4)
+		kills = 12 if args.has("--chain-lost") else kills
+		for number in kills:
+			var target := game.enemies.launch_scout(Vector2(-3.0 + 0.5 * (number % 13), 3.0))
+			game.guns.fire_shot(target.at(), false)
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+		for at in COMBAT_DRONES:
+			game.enemies.launch_scout(at)
+		if args.has("--chain-lost"):
+			var jet := get_parent().get_node("Playfield/Player") as Node3D
+			game.enemies.launch_scout(Vector2(jet.position.x, jet.position.y + 0.3))
+		await get_tree().create_timer(0.15).timeout
 	elif args.has("--crystal"):
 		game.set_spawning(false)
 		game.clear_field()
