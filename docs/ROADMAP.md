@@ -61,6 +61,12 @@ emulated browsers and from a real iPhone are reported separately.
 
 **Done when:** you can shoot drones, drones can kill you, and the score is correct.
 
+## Vesper mission (done, issues #27 #28 #29)
+
+A small approved slice that stands in for part of M3: three Scout waves with breathers, crystal
+carrier and eight-second twin shots, the alien eye boss with victory, defeat and replay. Timings,
+tests and limits are in [MISSION.md](MISSION.md). It replaced the random drone spawner.
+
 ## M3 — The five enemies and the run loop
 
 - Weaver, Diver, Gunship with their distinct behaviours (per GAME_DESIGN §5)

@@ -3,10 +3,12 @@
 A top-down arcade shooter. One jet, four directions of movement, escalating waves of
 simple enemies. Galaga's shape, but rendered in 3D with real lighting instead of sprites.
 
-> **Status: M2, shoot and be shot.** Fly an F-117A Nighthawk over scrolling clouds, shoot
-> down the drones that fall toward you, and keep your three lives. The other four enemy types
-> and the waves come next; see [ROADMAP.md](docs/ROADMAP.md) for the build order. The game also
-> plays in a browser, including Safari on iPhone (Web 1).
+> **Status: the small Vesper mission.** Fly an F-117A Nighthawk over scrolling clouds through
+> three waves of Vesper Scouts in V and row formations, grab the crystal a marked carrier drops
+> for eight seconds of twin shots, and beat the alien eye boss. About two minutes, three lives,
+> victory or game over, then replay. See [docs/MISSION.md](docs/MISSION.md). The larger plan in
+> [ROADMAP.md](docs/ROADMAP.md) is still ahead. The game also plays in a browser, including
+> Safari on iPhone (Web 1).
 
 ## Play it
 
@@ -49,10 +51,13 @@ Move, fire and restart work today. Pause arrives with M5.
 The mouse does not fire: on a phone, taps also arrive as clicks, and they would fire from the
 steering thumb.
 
-**How a run goes.** Drones fall from the top, more often as the first minute goes on. A shot
-that hits one scores 10. A drone that touches the jet costs a life; the jet then blinks for
-just over a second while drones pass through it. After the third life the game shows your
-score and the best of this session; restart and the new run starts from zero.
+**How a run goes.** Three waves of Scouts arrive in formations, with a short breather after
+each. A shot that hits a Scout scores 10. The Scout with the gold ring drops a crystal when shot;
+fly into it for 8 s of twin shots. After wave 3 the alien eye boss arrives: dodge its pulse fan
+through the green gap, then shoot the eye while it is open. A Scout or pulse that touches the jet
+costs a life; the jet then blinks for just over a second. Beating the boss shows MISSION COMPLETE;
+losing the third life shows the score and the best of this session. Restart and the new run starts
+from zero. Details and timings: [docs/MISSION.md](docs/MISSION.md).
 [docs/art/combat-21.jpg](docs/art/combat-21.jpg) shows a fight on desktop, on a phone, and the
 game over panel.
 
@@ -74,6 +79,7 @@ not a mouse).
 | Document | What it decides |
 |---|---|
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How work moves from issue to merge, and how to test it |
+| [docs/MISSION.md](docs/MISSION.md) | The approved small mission: waves, crystal and twin shots, the eye boss, actual timings, tuning places and tests |
 | [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) | Core loop, player, touch controls, hits and game over, the five enemy types, waves, scoring, game feel, asset manifest, non-goals |
 | [docs/TECHNICAL_DESIGN.md](docs/TECHNICAL_DESIGN.md) | Engine and renderer choice, scene tree, how hits are checked, pooling, input map, Blender→Godot asset pipeline, tests, export |
 | [docs/ENEMY_VESPER_SCOUT.md](docs/ENEMY_VESPER_SCOUT.md) | The Vesper Scout alien model every drone uses: files, wiring, how to add the next enemy |
