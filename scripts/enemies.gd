@@ -26,10 +26,10 @@ func build(parent: Node3D) -> void:
 
 
 ## Launches a scout at `at`, or returns null when all are flying.
-func launch_scout(at: Vector2, drift := 0.0, carrier := false) -> Scout:
+func launch_scout(at: Vector2, sway := 0.0, carrier := false, sway_period := 1.0) -> Scout:
 	for scout in _scouts:
 		if not scout.is_alive():
-			scout.launch_scout(at, drift, carrier)
+			scout.launch_scout(at, sway, carrier, sway_period)
 			return scout
 	return null
 

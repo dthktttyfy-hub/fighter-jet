@@ -124,7 +124,11 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = 240
 	Engine.time_scale = 4.0
 	_check_mission_data()
+	var sides := CheckSides.new(self)
+	sides.check_data()
 	await _check_row_gap_passable()
+	await sides.check_edges()
+	await sides.check_whole_mission()
 	await _check_mission_flow()
 	await _check_restart_during_breather()
 	await _check_crystal_reaches_boss()
@@ -994,10 +998,12 @@ func _check_row_geometry(formation: Dictionary, scouts: Array[Dictionary]) -> vo
 		var left := 1000.0
 		var right := -1000.0
 		for scout in scouts:
-			var x: float = scout["at"].x + float(formation["drift"]) * seconds
+			var x: float = scout["at"].x + Scout.sway_offset(scout["sway"], Mission.ROW_SWAY_PERIOD, seconds)
 			left = minf(left, x)
 			right = maxf(right, x)
-		_expect(left < -reachable - 0.2 and right > reachable + 0.2,
+		# The end scouts' edges reach past what the jet can reach, so there is no
+		# lane beside the row (CheckSides also flies a jet against each edge).
+		_expect(left - Scout.RADIUS < -reachable and right + Scout.RADIUS > reachable,
 				"a row covers the whole reachable width at y %.0f" % y)
 
 

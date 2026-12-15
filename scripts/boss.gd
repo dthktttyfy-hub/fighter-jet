@@ -55,6 +55,9 @@ const PULSE_RADIUS := 0.35
 const PULSE_POOL_SIZE := 12
 ## Pulses leave under Playfield.BOTTOM_Y, or through a side at this x.
 const LEAVE_SIDE := 9.0
+## Radius of the shield dome: the widest the boss is drawn. At its furthest x the
+## dome must still be inside the sides (checked by the self-test).
+const SHIELD_RADIUS := 1.9
 
 const SCOUT_VISUAL := preload("res://assets/enemies/vesper_scout/vesper_scout_visual.tscn")
 ## The boss is the Scout scaled up; its own eye is replaced by the overlay below,
@@ -369,8 +372,8 @@ func _build() -> void:
 	_ship.add_child(_pupil)
 
 	var dome := SphereMesh.new()
-	dome.radius = 1.9
-	dome.height = 3.8
+	dome.radius = SHIELD_RADIUS
+	dome.height = SHIELD_RADIUS * 2.0
 	dome.radial_segments = 6
 	dome.rings = 3
 	_shield_material = _flat(SHIELD_COLOUR)

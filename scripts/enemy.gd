@@ -11,6 +11,9 @@ extends Node3D
 var from := Vector2.ZERO
 ## Radius of the circle used for every hit.
 var radius := 0.0
+## Half of the width that is drawn, ring or wings included. Playfield.side_limit()
+## uses it to keep the whole ship inside the sides.
+var half_width := 0.0
 ## Score for shooting it down. A ship that breaks up on the jet scores nothing.
 var points := 0
 ## True when destroying it drops a crystal.

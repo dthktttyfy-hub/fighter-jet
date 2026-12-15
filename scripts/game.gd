@@ -223,8 +223,8 @@ func _on_twin_changed(active: bool) -> void:
 	twin_changed.emit(active)
 
 
-func _on_scout_requested(at: Vector2, drift: float, carrier: bool) -> void:
-	if enemies.launch_scout(at, drift, carrier) == null:
+func _on_scout_requested(at: Vector2, sway: float, carrier: bool, sway_period: float) -> void:
+	if enemies.launch_scout(at, sway, carrier, sway_period) == null:
 		scouts_skipped += 1
 
 

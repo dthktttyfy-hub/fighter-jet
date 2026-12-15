@@ -24,7 +24,7 @@ GET READY -> WAVE 1 -> breather -> WAVE 2 -> breather -> WAVE 3 -> breather -> B
 | Wave banner, twin timer, boss bar, victory panel | `scripts/hud.gd` | |
 | Checks | `scripts/self_test.gd`, `scripts/mission_trace.gd`, `tools/play_check.cjs` | |
 
-`Mission` knows nothing about nodes. It only emits `scout_requested(at, drift, carrier)`,
+`Mission` knows nothing about nodes. It only emits `scout_requested(at, sway, carrier, sway_period)`,
 `wave_started`, `breather_started` and `boss_called`, and `Game` launches the ships from the `Enemies` pool.
 
 ## Waves (#27)
@@ -33,11 +33,22 @@ All enemies are the existing Vesper Scout. A formation is a V of five (point lea
 straight row with one gap the jet can fly through (the gap is at least 1.9 wide, checked by a
 self-test that parks the jet in the gap and then one column off it).
 
+**Every ship stays inside the sides (#36).** The camera is 11.25 wide, so the sides are at x +-5.625.
+`Playfield.side_limit(half_width)` is the one place that gives the limit for a ship's centre: half the
+view, minus half the drawn width, minus a 0.1 margin. That is about 4.91 for a Scout (drawn half
+width 0.61) and about 4.66 for a carrier (its ring reaches 0.86). A row has 7 slots (x -4.5 to 4.5,
+spacing 1.5) with one empty, and moves as one piece, swaying `ROW_SWAY` 0.4 with `sin` over
+`ROW_SWAY_PERIOD` 2.4 s, with a starting direction (the formation's `sway` sign). Nothing bounces
+and nothing is clamped at run time; `Mission.side_room(formation)` and the self-test fail a
+formation that would leave a side. A V's point is at x -2.25, 0 or 2.25 (its outer wings reach 2.6
+further out). The boss and its shield dome (`Boss.SHIELD_RADIUS` 1.9) stay inside as well. Shots and
+pulses may leave through the sides.
+
 | Wave | Formations (delay after wave start) |
 |---|---|
-| 1 | V at x -2.5 (0 s), V at x 2.5 with the crystal carrier (2.0 s), V at x 0 (4.0 s) |
-| 2 | Row with a 4-column gap, drifting right (0 s), row with an 8-column gap, drifting left (3.5 s) |
-| 3 | V (0 s), row (2.6 s), V (5.2 s), row (7.8 s), V with the carrier (10.4 s) |
+| 1 | V at x -2.25 (0 s), V at x 2.25 with the crystal carrier (2.0 s), V at x 0 (4.0 s) |
+| 2 | Row with slot 1 empty, swaying right first (0 s), row with slot 5 empty, swaying left first (3.5 s) |
+| 3 | V at x 0 (0 s), row gap 3 (2.6 s), V at x -2.25 (5.2 s), row gap 2 (7.8 s), V at x 2.25 with the carrier (10.4 s) |
 
 A wave ends when its last formation has spawned and no Scout is alive (killed or escaped).
 Then a breather runs with no hazards: 3.0 s after waves 1 and 2, 2.0 s before the boss. The
@@ -97,7 +108,7 @@ the screen. Replay starts a fresh run from `GET READY`.
 
 ```
 export GODOT="$HOME/Apps/Godot/Godot_v4.7.2-stable_win64_console.exe"
-bash tools/check.sh                       # import + self-test, 454 checks
+bash tools/check.sh                       # import + self-test, 485 checks
 bash tools/build_web.sh                   # build/web
 bash tools/build_web.sh --debug           # build/web-debug (self-test hook)
 node tools/web_check.cjs build/web-debug --selftest
@@ -129,7 +140,7 @@ Console lines used by the browser check: `RUN start`, `RUN stage=<text>`, `RUN k
 Stages: `--wave=1|2|3`, `--crystal`, `--twin`, `--boss-warning`, `--boss-open`, `--victory`.
 The debug hook `Game.skip_to_wave(n)` (n above 3 calls the boss) exists for these and for tests.
 
-Phone-size (720x1280) pictures from those stages: [wave 2](art/mission-wave2.png),
+Phone-size (720x1280) pictures from those stages: [wave 1](art/mission-wave1.png), [wave 2](art/mission-wave2.png), [wave 3](art/mission-wave3.png),
 [marked carriers](art/mission-crystal.png), [twin shots](art/mission-twin.png),
 [boss warning](art/mission-boss-warning.png), [boss eye open](art/mission-boss-open.png),
 [victory](art/mission-victory.png).

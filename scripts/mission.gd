@@ -2,7 +2,7 @@ class_name Mission
 extends RefCounted
 ## The first mission: three short waves of Vesper Scouts, each followed by a
 ## breather, then the boss. This file holds every formation and every wave
-## timing, so a designer can change an interval, a gap or a drift here without
+## timing, so a designer can change an interval, a gap or a sway here without
 ## touching combat, input or the HUD.
 ##
 ## Game owns one Mission and calls update() every physics tick while the jet is
@@ -11,9 +11,9 @@ extends RefCounted
 ## Scouts enter at Playfield.TOP_Y, and their hit circle is Scout.RADIUS.
 ## docs/MISSION.md has the timeline and the rationale.
 
-## One scout to put on screen: where, how fast it drifts sideways, and whether
-## it carries the crystal.
-signal scout_requested(at: Vector2, drift: float, carrier: bool)
+## One scout to put on screen: where, how far it sways each way (0 flies
+## straight), whether it carries the crystal, and the seconds of one sway.
+signal scout_requested(at: Vector2, sway: float, carrier: bool, sway_period: float)
 signal wave_started(number: int)
 ## A hazard-free pause began. `next_wave` is 0 when the boss comes next.
 signal breather_started(next_wave: int)
@@ -30,44 +30,50 @@ const BREATHER_TIME := 3.0
 const BOSS_BREATHER_TIME := 2.0
 
 ## A V of five scouts, offsets from the point scout. The point is lowest, so it
-## arrives first and is the one to shoot.
+## arrives first and is the one to shoot. A V's point scout stays at |x| <= 2.25 so
+## the outer wings (2.6 further out) stay inside the sides (Playfield.side_limit).
 const V_OFFSETS: Array[Vector2] = [
 	Vector2(0.0, 0.0), Vector2(-1.3, 1.1), Vector2(1.3, 1.1),
 	Vector2(-2.6, 2.2), Vector2(2.6, 2.2)]
 
-## A sweeping row: ROW_SLOTS scouts ROW_SPACING apart, centred on x 0, with one
-## slot left empty (the gap) and the whole row drifting sideways as it falls.
-## 13 slots reach x +-9, so the drift never uncovers the playable width (+-4.6).
+## A sweeping row: ROW_SLOTS scouts ROW_SPACING apart, centred on x 0 (x +-4.5),
+## with one slot left empty (the gap). The row moves as ONE piece: it falls and
+## sways left and right, ROW_SWAY units each way, one full sway every
+## ROW_SWAY_PERIOD seconds, so it turns around smoothly and never leaves the sides
+## (the outer scouts reach 4.5 + 0.4 = 4.9, the limit for a scout is 4.915). The
+## outer slots are never the gap, so there is no free lane beside the row.
 const ROW_SPACING := 1.5
-const ROW_SLOTS := 13
+const ROW_SLOTS := 7
+const ROW_SWAY := 0.4
+const ROW_SWAY_PERIOD := 2.4
 
 ## Every wave is a list of formations. Keys:
 ##   kind     "v" or "row"
 ##   delay    seconds after the wave starts
 ##   x        v: x of the point scout
-##   gap      row: slot left empty, 0 .. ROW_SLOTS - 1 (6 is the middle)
-##   drift    row: sideways speed in units a second
+##   gap      row: slot left empty, 1 .. ROW_SLOTS - 2 (3 is the middle)
+##   sway     row: 1.0 starts the sway to the right, -1.0 to the left
 ##   carrier  true: the point scout (v) carries the crystal
 ## A wave ends when all its formations have appeared and none is left on screen.
 const WAVES: Array = [
 	# Wave 1: three Vs. The second V's point scout carries the crystal.
 	[
-		{"kind": "v", "delay": 0.0, "x": -2.5},
-		{"kind": "v", "delay": 2.0, "x": 2.5, "carrier": true},
+		{"kind": "v", "delay": 0.0, "x": -2.25},
+		{"kind": "v", "delay": 2.0, "x": 2.25, "carrier": true},
 		{"kind": "v", "delay": 4.0, "x": 0.0},
 	],
-	# Wave 2: two sweeping rows, drifting in opposite directions.
+	# Wave 2: two swaying rows, starting in opposite directions.
 	[
-		{"kind": "row", "delay": 0.0, "gap": 4, "drift": 0.8},
-		{"kind": "row", "delay": 3.5, "gap": 8, "drift": -0.8},
+		{"kind": "row", "delay": 0.0, "gap": 1, "sway": 1.0},
+		{"kind": "row", "delay": 3.5, "gap": 5, "sway": -1.0},
 	],
 	# Wave 3: V, row, V, row. The last V's point scout carries a crystal for the boss.
 	[
 		{"kind": "v", "delay": 0.0, "x": 0.0},
-		{"kind": "row", "delay": 2.6, "gap": 6, "drift": 0.8},
-		{"kind": "v", "delay": 5.2, "x": -2.5},
-		{"kind": "row", "delay": 7.8, "gap": 5, "drift": -0.8},
-		{"kind": "v", "delay": 10.4, "x": 2.5, "carrier": true},
+		{"kind": "row", "delay": 2.6, "gap": 3, "sway": 1.0},
+		{"kind": "v", "delay": 5.2, "x": -2.25},
+		{"kind": "row", "delay": 7.8, "gap": 2, "sway": -1.0},
+		{"kind": "v", "delay": 10.4, "x": 2.25, "carrier": true},
 	],
 ]
 
@@ -144,14 +150,15 @@ func status_text() -> String:
 			return "BOSS"
 
 
-## Where every scout of a formation starts, as {"at", "drift", "carrier"} entries.
+## Where every scout of a formation starts, as {"at", "sway", "carrier"} entries.
+## "sway" is how far it sways each way (0 for a V); a row sways as one piece.
 static func layout(formation: Dictionary) -> Array[Dictionary]:
 	var scouts: Array[Dictionary] = []
 	if formation["kind"] == "v":
 		for i in V_OFFSETS.size():
 			scouts.append({
 				"at": Vector2(float(formation["x"]) + V_OFFSETS[i].x, Playfield.TOP_Y + V_OFFSETS[i].y),
-				"drift": 0.0,
+				"sway": 0.0,
 				"carrier": i == 0 and bool(formation.get("carrier", false)),
 			})
 	else:
@@ -160,7 +167,7 @@ static func layout(formation: Dictionary) -> Array[Dictionary]:
 				continue
 			scouts.append({
 				"at": Vector2(row_slot_x(slot), Playfield.TOP_Y),
-				"drift": float(formation["drift"]),
+				"sway": float(formation["sway"]) * ROW_SWAY,
 				"carrier": false,
 			})
 	return scouts
@@ -177,7 +184,21 @@ static func row_gap_clear_width() -> float:
 
 ## Where a row's gap is `seconds` after the row appeared.
 static func row_gap_x(formation: Dictionary, seconds: float) -> float:
-	return row_slot_x(int(formation["gap"])) + float(formation["drift"]) * seconds
+	return row_slot_x(int(formation["gap"])) \
+			+ Scout.sway_offset(float(formation["sway"]) * ROW_SWAY, ROW_SWAY_PERIOD, seconds)
+
+
+## How much room is left between the sides and the furthest any ship of this
+## formation ever gets: the smallest distance from a scout's furthest centre
+## (its start x plus its whole sway) to Playfield.side_limit() for that ship. A
+## formation fits by design when this is not negative; the self-test fails the
+## mission data when it is.
+static func side_room(formation: Dictionary) -> float:
+	var room := INF
+	for scout in layout(formation):
+		var furthest := absf(scout["at"].x) + absf(scout["sway"])
+		room = minf(room, Playfield.side_limit(Scout.drawn_half_width(scout["carrier"])) - furthest)
+	return room
 
 
 func _start_wave(number: int) -> void:
@@ -205,4 +226,4 @@ func _call_boss() -> void:
 
 func _spawn_formation(formation: Dictionary) -> void:
 	for scout in layout(formation):
-		scout_requested.emit(scout["at"], scout["drift"], scout["carrier"])
+		scout_requested.emit(scout["at"], scout["sway"], scout["carrier"], ROW_SWAY_PERIOD)

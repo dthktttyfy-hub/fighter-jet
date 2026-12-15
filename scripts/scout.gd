@@ -1,8 +1,10 @@
 class_name Scout
 extends Enemy
 ## The Vesper Scout (docs/ENEMY_VESPER_SCOUT.md): flies straight down the screen,
-## drifting sideways if its formation says so. Worth 10 points. A carrier wears a
-## gold ring and diamond, and drops a crystal when it is shot down.
+## swaying from side to side if its formation says so (a row sways as one piece:
+## every scout of it has the same age, so they all sway together). Worth 10
+## points. A carrier wears a gold ring and diamond, and drops a crystal when it is
+## shot down.
 
 const RADIUS := 0.55
 const POINTS := 10
@@ -10,11 +12,20 @@ const POINTS := 10
 const SPEED := 7.0
 const VISUAL := preload("res://assets/enemies/vesper_scout/vesper_scout_visual.tscn")
 const CARRIER_COLOUR := Color(1.0, 0.85, 0.2)
+## Half the drawn width of the ship (the model is 1.22 wide), and of a carrier,
+## whose gold ring is wider. Playfield.side_limit() turns these into x limits.
+const DRAWN_HALF_WIDTH := 0.61
+const CARRIER_RING_OUTER := 0.86
+const CARRIER_HALF_WIDTH := CARRIER_RING_OUTER
 
-## Sideways speed in units a second.
-var drift := 0.0
+## How far the ship sways each way, and the seconds one full sway takes. Zero
+## amplitude flies straight down. A negative amplitude starts the sway to the left.
+var sway := 0.0
+var sway_period := 1.0
 
 var _mark: Node3D
+var _centre_x := 0.0
+var _age := 0.0
 
 
 func _init() -> void:
@@ -30,17 +41,34 @@ func _init() -> void:
 
 
 ## Launches the scout at `start`. A `carrier` is marked and drops a crystal.
-func launch_scout(start: Vector2, sideways: float, carrier: bool) -> void:
+## `amplitude` and `period` give the sway (see above).
+func launch_scout(start: Vector2, amplitude: float, carrier: bool, period: float) -> void:
 	launch(start)
-	drift = sideways
+	sway = amplitude
+	sway_period = period
+	_centre_x = start.x
+	_age = 0.0
 	drops_crystal = carrier
+	half_width = drawn_half_width(carrier)
 	_mark.visible = carrier
+
+
+## Half the width drawn for a scout, with the carrier ring when it has one.
+static func drawn_half_width(carrier: bool) -> float:
+	return CARRIER_HALF_WIDTH if carrier else DRAWN_HALF_WIDTH
+
+
+## How far to the side of its centre line a sway puts a scout `age` seconds after
+## it appeared. The one formula: the ship and the checks both use it.
+static func sway_offset(amplitude: float, period: float, age: float) -> float:
+	return amplitude * sin(TAU * age / period)
 
 
 func step(delta: float) -> void:
 	from = at()
 	position.y -= SPEED * delta
-	position.x += drift * delta
+	_age += delta
+	position.x = _centre_x + sway_offset(sway, sway_period, _age)
 	# A scout that gets past costs nothing; it just leaves, and a carrier that
 	# gets away takes its crystal with it.
 	if position.y < Playfield.BOTTOM_Y:
@@ -55,7 +83,7 @@ func _build_carrier_mark() -> Node3D:
 	var ring := MeshInstance3D.new()
 	var ring_mesh := TorusMesh.new()
 	ring_mesh.inner_radius = 0.72
-	ring_mesh.outer_radius = 0.86
+	ring_mesh.outer_radius = CARRIER_RING_OUTER
 	ring_mesh.rings = 20
 	ring_mesh.ring_segments = 6
 	ring_mesh.material = FlatMaterial.make(CARRIER_COLOUR)
