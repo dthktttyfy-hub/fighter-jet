@@ -125,6 +125,10 @@ func _run() -> void:
 	# 4 x the rate, so the game still sees the usual 1/60 s steps, 60 to a game second.
 	Engine.physics_ticks_per_second = 240
 	Engine.time_scale = 4.0
+	# A browser without a graphics card draws about 10 pictures a second. With the usual
+	# 8 steps per picture it could not reach the 240 steps a second asked for here.
+	var usual_steps := Engine.max_physics_steps_per_frame
+	Engine.max_physics_steps_per_frame = 32
 	_check_mission_data()
 	var sides := CheckSides.new(self)
 	sides.check_data()
@@ -171,6 +175,7 @@ func _run() -> void:
 	await _check_repeated_runs()
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = 60
+	Engine.max_physics_steps_per_frame = usual_steps
 	_check_clouds()
 	_finish()
 
@@ -1334,7 +1339,7 @@ func _check_crystal() -> void:
 	_expect(_game.guns.twin_active(), "twin shots last until the end of the 8 s")
 	await _ticks(10)
 	_expect(not _game.guns.twin_active() and twin_events == [true, false], "twin shots end by themselves")
-	await _ticks(3)
+	await _settle()
 	_expect(_hud.twin_text() == "TWIN SHOT ENDED", "the HUD says when twin shots end (%s)" % _hud.twin_text())
 	_expect(await _volley_size() == 2, "fire goes back to two shots")
 	_game.twin_changed.disconnect(on_twin)
@@ -1358,7 +1363,7 @@ func _check_crystal() -> void:
 	_game.guns.set_twin_time(5.0)
 	_expect(not _game.crystals.active().is_empty() and _game.guns.twin_active(), "a crystal and twin shots are in play")
 	_game.restart()
-	await _ticks(2)
+	await _settle()
 	_expect(_game.crystals.active().is_empty() and not _game.guns.twin_active() and _hud.twin_text() == "",
 			"restart clears crystals and twin shots")
 	_game.guns.set_twin_time(5.0)

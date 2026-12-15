@@ -257,12 +257,15 @@ func check_readout() -> void:
 	_t._expect(_t._hud.multiplier_text() == "×3" and _t._hud.chain_text() == "25 MAX",
 			"25 kills show x3 and 25 MAX (%s, %s)" % [_t._hud.multiplier_text(), _t._hud.chain_text()])
 	await _check_layout()
+	# The flash is short, so it is read at the hit: a slow browser may not draw it in time.
+	var glow: Array[float] = []
+	_t._game.player_hit.connect(func(_lives: int) -> void: glow.append(_t._hud.hit_glow()), CONNECT_ONE_SHOT)
 	_t._game.enemies.launch_scout(_t._player_position())
 	await _t._ticks(2)
 	await _t._settle()
 	_t._expect(_t._hud.multiplier_text() == "" and _t._hud.chain_text() == "CHAIN LOST",
 			"a lost chain shows a calm note (%s)" % _t._hud.chain_text())
-	_t._expect(_t._hud.hit_glow() > 0.0, "the existing hit flash is the only extra effect")
+	_t._expect(glow.size() == 1 and glow[0] > 0.0, "the existing hit flash is the only extra effect")
 	await _t._ticks(int((Hud.CHAIN_LOST_NOTE_TIME + 0.5) * 60.0))
 	await _t._settle()
 	_t._expect(_t._hud.chain_text() == "", "the note is gone after a moment (%s)" % _t._hud.chain_text())
