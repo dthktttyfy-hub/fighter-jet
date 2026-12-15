@@ -28,12 +28,16 @@ const FINGERS = [STICK_FINGER, FIRE_FINGER, SPARE_FINGER];
 const AT_SIDE = 4.2;
 // How long the game may take to show a change; a computer without a graphics card is slow.
 const PATIENCE_MS = 6000;
+// A broken build would go on for ever: stop after this many problems, or tries of an order.
+const MAX_PROBLEMS = 3;
+const MAX_TRIES = 100;
 
 // Reads one screenshot: where the jet is (null while it blinks after a hit), whether its
 // shots are in the air in front of it, and whether the mute button shows "muted".
-async function look(page) {
+// `reader` is an empty page of its own, so hundreds of pictures do not fill the game's memory.
+async function lookWith(reader, page) {
 	const png = await page.locator('#canvas').screenshot();
-	return page.evaluate(async ({ data, button }) => {
+	return reader.evaluate(async ({ data, button }) => {
 		const image = new Image();
 		image.src = `data:image/png;base64,${data}`;
 		await image.decode();
@@ -71,6 +75,8 @@ async function main() {
 	const options = readOptions(process.argv.slice(2), { gpu: false, iphone: true });
 	const game = await openGame(options);
 	const { page, input, events, problems } = game;
+	const reader = await (await page.context().browser().newContext()).newPage();
+	const look = () => lookWith(reader, page);
 	const result = { url: game.url, browser: options.browser, input: 'three fingers (emulated iPhone 13)' };
 
 	// Waits until a look at the game passes, and reports `what` when none does in time.
@@ -78,7 +84,7 @@ async function main() {
 		const end = Date.now() + PATIENCE_MS;
 		let seen;
 		do {
-			seen = await look(page);
+			seen = await look();
 			if (passes(seen)) return true;
 		} while (Date.now() < end);
 		problems.push(`${what}: ${JSON.stringify(seen)}`);
@@ -88,7 +94,7 @@ async function main() {
 		const end = Date.now() + PATIENCE_MS;
 		let before = null;
 		while (Date.now() < end) {
-			const seen = await look(page);
+			const seen = await look();
 			if (before !== null && seen.jet !== null && Math.abs(seen.jet - before) < 0.05) return;
 			before = seen.jet;
 			await page.waitForTimeout(100);
@@ -102,7 +108,7 @@ async function main() {
 
 	// 1. The very first touch of the page.
 	const atStart = events.length;
-	const start = await look(page);
+	const start = await look();
 	await input.mute();
 	await expect('mute as the first touch', (seen) => seen.muted && !seen.firing && Math.abs(seen.jet - start.jet) < 0.05);
 	await input.mute();
@@ -117,7 +123,7 @@ async function main() {
 		const from = events.length;
 		if (over()) return false;
 		const name = `down ${down.map((i) => NAMES[i]).join(', ')}; up ${up.map((i) => NAMES[i]).join(', ')}`;
-		const before = await look(page);
+		const before = await look();
 		const side = (before.jet || 0) > 0 ? -1 : 1;
 		const places = [[STICK[0] + side * STICK_REACH, STICK[1]], FIRE, MUTE];
 		const fingers = {};
@@ -146,19 +152,22 @@ async function main() {
 		passed += problems.length === problemsBefore ? 1 : 0;
 		return true;
 	};
+	let tries = 0;
 	for (const down of ORDERS) {
 		for (const up of ORDERS) {
-			for (let finished = false; !finished;) {
+			for (let finished = false; !finished && tries < MAX_TRIES && problems.length < MAX_PROBLEMS;) {
+				tries++;
 				if (over()) {
 					await page.waitForTimeout(800);
 					await restartRun(game);
 				}
-				muted = (await look(page)).muted;
+				muted = (await look()).muted;
 				finished = await tryOrder(down, up);
 			}
 		}
 	}
 	result.orders = `${passed} of ${ORDERS.length * ORDERS.length}`;
+	if (passed < ORDERS.length ** 2) problems.push(`only ${result.orders} orders passed, after ${tries} tries`);
 
 	// 3. Focus lost with both thumbs down.
 	if (over()) await restartRun(game);
@@ -182,7 +191,7 @@ async function main() {
 	await input.release();
 	await page.waitForTimeout(1500);
 	const ended = events.length;
-	const panel = await look(page);
+	const panel = await look();
 	await input.mute();
 	await expect('mute on the panel', (seen) => seen.muted !== panel.muted);
 	const started = await waitFor(events, ended, /^RUN start/, 1500).catch(() => null);

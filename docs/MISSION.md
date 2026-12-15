@@ -215,7 +215,7 @@ Phone-size (720x1280) pictures from those stages: [wave 1](art/mission-wave1.png
 
 ## Known limits
 
-- The browser self-test takes about 8.5 minutes (it was about 6 before); CI's job limit is 25.
+- The browser self-test takes about 5 minutes in Chromium and 3 in WebKit on GitHub, where the whole browser job takes about 11 of its 25 minutes.
 - Boss health, the 3 s window and the fan gaps are untested on a real phone; they are values to tune.
 - `play_check` stops as wave 2 starts; `mission_check` flies on through the boss. GitHub runs neither: its computers have no graphics card and draw too slowly to play on.
 - The five-wave plan, the other enemy types and the cruiser in `GAME_DESIGN.md` are future work.

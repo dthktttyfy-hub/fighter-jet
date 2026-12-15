@@ -7,9 +7,8 @@ extends Node
 ## also counts as a failure. To add a check, write a _check_* function and call it
 ## from _run().
 
-## A hang guard, not a check. The test grew from 455 to 900+ checks (Divers, chain, sound)
-## and a browser without a graphics card runs it at about half speed, so 440 s was no longer
-## enough there (898 of 911 checks done); the headless run needs about 3 minutes.
+## A hang guard, not a check: far above the 3 to 7 minutes a run takes, with or without
+## a window, also in a browser on a computer without a graphics card.
 const TIMEOUT_SECONDS := 900.0
 ## The scene must stay lean for phones: it was 337 nodes after the Vesper mission.
 const NODE_BUDGET := 400
