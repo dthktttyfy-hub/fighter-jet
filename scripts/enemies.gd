@@ -5,14 +5,20 @@ extends RefCounted
 ##
 ## Game owns one Enemies. It asks for a launch (Mission says when), steps every
 ## ship once a tick, and loops over `ships` for hit tests. Each ship type decides
-## its own motion (scout.gd); Game decides what a hit means.
+## its own motion (scout.gd, diver.gd); Game decides what a hit means.
+
+## A Diver locked on to the jet.
+signal diver_locked
 
 const SCOUT_POOL_SIZE := 24
+## At most this many Divers are alive at once; Mission's data is checked against it.
+const DIVER_POOL_SIZE := 4
 
 ## Every pooled ship, alive or not, in a fixed order.
 var ships: Array[Enemy] = []
 
 var _scouts: Array[Scout] = []
+var _divers: Array[Diver] = []
 
 
 ## Builds the pools as children of `parent`.
@@ -23,22 +29,38 @@ func build(parent: Node3D) -> void:
 		parent.add_child(scout)
 		_scouts.append(scout)
 		ships.append(scout)
+	for i in DIVER_POOL_SIZE:
+		var diver := Diver.new()
+		diver.name = "Diver%d" % i
+		diver.locked.connect(diver_locked.emit)
+		parent.add_child(diver)
+		_divers.append(diver)
+		ships.append(diver)
 
 
 ## Launches a scout at `at`, or returns null when all are flying.
-func launch_scout(at: Vector2, drift := 0.0, carrier := false) -> Scout:
+func launch_scout(at: Vector2, sway := 0.0, carrier := false) -> Scout:
 	for scout in _scouts:
 		if not scout.is_alive():
-			scout.launch_scout(at, drift, carrier)
+			scout.launch_scout(at, sway, carrier)
 			return scout
 	return null
 
 
+## Launches a diver above the top edge at `x`, or returns null when all are flying.
+func launch_diver(x: float) -> Diver:
+	for diver in _divers:
+		if not diver.is_alive():
+			diver.launch_diver(x)
+			return diver
+	return null
+
+
 ## Moves every flying ship for one physics tick.
-func step(delta: float) -> void:
+func step(delta: float, jet_at: Vector2) -> void:
 	for ship in ships:
 		if ship.is_alive():
-			ship.step(delta)
+			ship.step(delta, jet_at)
 
 
 func alive_count() -> int:
@@ -60,6 +82,10 @@ func alive() -> Array[Enemy]:
 
 func scout_pool_size() -> int:
 	return _scouts.size()
+
+
+func diver_pool_size() -> int:
+	return _divers.size()
 
 
 ## Puts every ship away.

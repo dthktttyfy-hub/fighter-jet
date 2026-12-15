@@ -23,7 +23,9 @@ extends Node3D
 ## shot, ship and crystal moves; then shots are resolved (ships, then the boss,
 ## which may win the run); then, only if the run is still going, the jet's
 ## contacts (crystals, ships, pulses, boss body). So when a shot that defeats the
-## boss lands in the same tick as a fatal contact, victory wins.
+## boss lands in the same tick as a fatal contact, victory wins. For the same reason
+## a kill and a hit in one tick are scored in that order: the kill counts at the
+## chain it had, then the hit ends the chain.
 ##
 ## Every run event is also printed on one "RUN ..." line, which the browser play
 ## test (tools/play_check.cjs) reads.
@@ -38,6 +40,19 @@ signal run_ended(score: int)
 signal victory(score: int)
 ## Twin shots turned on (a crystal was collected) or off (the time ran out).
 signal twin_changed(active: bool)
+## The guns fired a volley (one signal for the whole volley, twin or not).
+signal volley_fired(twin: bool)
+## A ship was shot down.
+signal ship_destroyed
+## A Diver locked on to the jet.
+signal diver_locked
+## The jet picked up a crystal.
+signal crystal_collected
+## The chain changed: `chain` kills in a row, at `multiplier`, and the chain length
+## `next_at` where the next step starts (0 at the top step).
+signal chain_changed(chain: int, multiplier: int, next_at: int)
+## A hit ended a chain of `length` kills (only sent when it was more than 0).
+signal chain_lost(length: int)
 ## The mission moved on: "GET READY", "WAVE 2", "WAVE 2 CLEAR" or "BOSS".
 signal stage_changed(text: String)
 
@@ -64,8 +79,8 @@ var kills := 0
 var best_score := 0
 ## Seconds since the current run started.
 var run_time := 0.0
-## Scouts the mission wanted but the pool had no room for. Always 0 in a good run.
-var scouts_skipped := 0
+## Ships the mission wanted but the pool had no room for. Always 0 in a good run.
+var ships_skipped := 0
 ## The parts. Mission is plain data and timers; the boss is a child node; the rest
 ## build their pooled nodes as children of this one.
 var mission := Mission.new()
@@ -74,6 +89,8 @@ var enemies := Enemies.new()
 var guns := Guns.new()
 var crystals := Crystals.new()
 var effects := Effects.new()
+## The scoring chain (scripts/score_chain.gd): the rules for the points of a kill.
+var chain := ScoreChain.new()
 
 var _player: Player
 var _player_radius := 0.22
@@ -97,11 +114,14 @@ func _ready() -> void:
 	boss.name = "Boss"
 	add_child(boss)
 	mission.scout_requested.connect(_on_scout_requested)
+	mission.diver_requested.connect(_on_diver_requested)
 	mission.wave_started.connect(func(_n: int) -> void: _announce_stage())
 	mission.breather_started.connect(func(_n: int) -> void: _announce_stage())
 	mission.boss_called.connect(_on_boss_called)
 	boss.phase_changed.connect(_on_boss_phase_changed)
 	guns.twin_changed.connect(_on_twin_changed)
+	guns.volley_fired.connect(volley_fired.emit)
+	enemies.diver_locked.connect(_on_diver_locked)
 	restart()
 
 
@@ -122,7 +142,7 @@ func _physics_process(delta: float) -> void:
 		_over_time += delta
 		_check_restart()
 	guns.move(delta)
-	enemies.step(delta)
+	enemies.step(delta, _player_position())
 	crystals.step(delta)
 	_resolve_shot_hits()
 	_resolve_boss_hits()
@@ -141,9 +161,10 @@ func restart() -> void:
 	lives = START_LIVES
 	kills = 0
 	run_time = 0.0
-	scouts_skipped = 0
+	ships_skipped = 0
 	mission.reset()
 	guns.reset()
+	chain.reset()
 	_protection = 0.0
 	_over_time = 0.0
 	_touch_restart = false
@@ -158,6 +179,7 @@ func restart() -> void:
 	_announce_stage()
 	score_changed.emit(score)
 	lives_changed.emit(lives)
+	_emit_chain()
 
 
 ## Removes every shot, ship, crystal, pulse and effect, leaving the run state alone.
@@ -223,14 +245,29 @@ func _on_twin_changed(active: bool) -> void:
 	twin_changed.emit(active)
 
 
-func _on_scout_requested(at: Vector2, drift: float, carrier: bool) -> void:
-	if enemies.launch_scout(at, drift, carrier) == null:
-		scouts_skipped += 1
+func _on_scout_requested(at: Vector2, sway: float, carrier: bool) -> void:
+	if enemies.launch_scout(at, sway, carrier) == null:
+		ships_skipped += 1
+
+
+func _on_diver_requested(x: float) -> void:
+	if enemies.launch_diver(x) == null:
+		ships_skipped += 1
+
+
+## Ships fly on behind the game-over panel; a lock there warns nobody.
+func _on_diver_locked() -> void:
+	if state == State.PLAYING:
+		diver_locked.emit()
 
 
 func _announce_stage() -> void:
 	print("RUN stage=%s" % mission.status_text())
 	stage_changed.emit(mission.status_text())
+
+
+func _emit_chain() -> void:
+	chain_changed.emit(chain.chain, chain.multiplier(), chain.next_step_at())
 
 
 func _on_boss_called() -> void:
@@ -290,26 +327,36 @@ func _win(boss_at: Vector2) -> void:
 	_over_time = 0.0
 	_protection = 0.0
 	_player.visible = true
-	score += BOSS_SCORE
+	var bonus := chain.scaled(BOSS_SCORE)
+	score += bonus
 	best_score = maxi(best_score, score)
 	guns.set_twin_time(0.0)
 	effects.start(boss_at, 3.0)
-	print("RUN victory score=%d" % score)
+	print("RUN victory score=%d bonus=%d base=%d mult=%d longest=%d" % [
+			score, bonus, BOSS_SCORE, chain.multiplier(), chain.longest])
 	victory.emit(score)
 	score_changed.emit(score)
 
 
-## A ship shot down: it is worth its points and a carrier drops its crystal.
+## A ship shot down: it is worth its points at the chain's multiplier and a carrier
+## drops its crystal. A shot still in the air when the run ends breaks the ship, but
+## the score on the panel is final.
 func _kill_ship(ship: Enemy) -> void:
 	ship.remove()
+	effects.start(ship.at(), 1.0)
+	if state != State.PLAYING:
+		return
 	if ship.drops_crystal and crystals.drop(ship.at()):
 		print("RUN crystal dropped")
 	kills += 1
-	score += ship.points
+	var gained := chain.kill(ship.points)
+	score += gained
 	best_score = maxi(best_score, score)
-	effects.start(ship.at(), 1.0)
-	print("RUN kill score=%d" % score)
+	print("RUN kill score=%d points=%d base=%d mult=%d chain=%d" % [
+			score, gained, ship.points, chain.multiplier(), chain.chain])
 	score_changed.emit(score)
+	_emit_chain()
+	ship_destroyed.emit()
 
 
 func _resolve_contacts() -> void:
@@ -317,6 +364,7 @@ func _resolve_contacts() -> void:
 	for i in crystals.collect(player_at, _player_radius):
 		guns.start_twin()
 		print("RUN crystal collected")
+		crystal_collected.emit()
 	# A hit leaves the jet immune for a moment; it takes nothing and spends nothing.
 	if is_protected():
 		return
@@ -336,9 +384,13 @@ func _resolve_contacts() -> void:
 
 func _lose_life() -> void:
 	lives -= 1
-	print("RUN hit lives=%d" % lives)
+	var lost := chain.hit()
+	print("RUN hit lives=%d chain_lost=%d" % [lives, lost])
 	player_hit.emit(lives)
 	lives_changed.emit(lives)
+	_emit_chain()
+	if lost > 0:
+		chain_lost.emit(lost)
 	if lives <= 0:
 		_end_run()
 		return
@@ -355,7 +407,7 @@ func _end_run() -> void:
 	_player.visible = false
 	_player.velocity = Vector2.ZERO
 	_player.set_physics_process(false)
-	print("RUN over score=%d" % score)
+	print("RUN over score=%d longest=%d" % [score, chain.longest])
 	run_ended.emit(score)
 
 

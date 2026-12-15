@@ -96,7 +96,7 @@ fighter-jet/
 ├── project.godot
 ├── scenes/          main, player, enemies/, fx/, ui/
 ├── scripts/         gameplay code and the self-test
-├── tools/           check.sh, the checks GitHub also runs; build_web.sh and web_check.cjs
+├── tools/           check.sh, the checks GitHub also runs; build_web.sh; the browser checks (docs/WEB.md)
 ├── web/             shell.html, the page that hosts the browser version
 ├── resources/       enemy stats + wave definitions as .tres
 ├── assets/models/   .glb exported from Blender

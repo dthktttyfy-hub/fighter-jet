@@ -18,12 +18,22 @@ const TWIN_END_NOTE_TIME := 1.2
 ## Below this many seconds the twin-shot timer blinks.
 const TWIN_WARN_TIME := 2.0
 const BOSS_BAR_SIZE := Vector2(420.0, 20.0)
+## The chain readout sits under the score: the multiplier pops when it goes up, and
+## a calm note shows for a moment when a hit ends the chain.
+const CHAIN_TOP := 98.0
+const POP_TIME := 0.3
+const POP_SCALE := 0.4
+const CHAIN_LOST_NOTE_TIME := 1.5
 
 @export var game_path := NodePath("../Game")
 
 var _game: Game
 var _score: Label
 var _lives: Label
+var _chain_box: Control
+var _multiplier: Label
+var _progress: Label
+var _over_chain: Label
 var _hint: Label
 var _over_panel: Control
 var _over_score: Label
@@ -43,6 +53,11 @@ var _hint_left := HINT_TIME
 var _glow_left := 0.0
 var _banner_left := 0.0
 var _twin_note_left := 0.0
+var _pop_left := 0.0
+var _chain_lost_left := 0.0
+var _chain_length := 0
+var _chain_multiplier := 1
+var _chain_next := 0
 
 
 func _ready() -> void:
@@ -56,10 +71,13 @@ func _ready() -> void:
 	_game.victory.connect(_on_victory)
 	_game.stage_changed.connect(_on_stage_changed)
 	_game.twin_changed.connect(_on_twin_changed)
+	_game.chain_changed.connect(_on_chain_changed)
+	_game.chain_lost.connect(_on_chain_lost)
 	_on_score_changed(_game.score)
 	_on_lives_changed(_game.lives)
 	_over_panel.visible = _game.state == Game.State.GAME_OVER
 	_on_stage_changed(_game.mission.status_text())
+	_on_chain_changed(_game.chain.chain, _game.chain.multiplier(), _game.chain.next_step_at())
 
 
 func _process(delta: float) -> void:
@@ -73,6 +91,28 @@ func _process(delta: float) -> void:
 		_glow.queue_redraw()
 	if _over_panel.visible:
 		_over_prompt.visible = _game.restart_unlocked()
+	_update_chain_display(delta)
+
+
+## The multiplier (with a short pop when it goes up), the progress towards the next
+## step, and the note after a lost chain. Hidden at x1 with no chain.
+func _update_chain_display(delta: float) -> void:
+	_pop_left = maxf(_pop_left - delta, 0.0)
+	_chain_lost_left = maxf(_chain_lost_left - delta, 0.0)
+	var scale_now := 1.0 + POP_SCALE * _pop_left / POP_TIME
+	_multiplier.scale = Vector2(scale_now, scale_now)
+	_multiplier.visible = _chain_multiplier > 1
+	_multiplier.text = "×%d" % _chain_multiplier
+	if _chain_lost_left > 0.0:
+		_progress.text = "CHAIN LOST"
+		_progress.modulate = Color(0.75, 0.85, 1.0, clampf(_chain_lost_left, 0.0, 1.0))
+		_progress.visible = true
+	elif _chain_length > 0:
+		_progress.text = "%d/%d" % [_chain_length, _chain_next] if _chain_next > 0 else "%d MAX" % _chain_length
+		_progress.modulate = Color.WHITE
+		_progress.visible = true
+	else:
+		_progress.visible = false
 
 
 ## The wave banner, twin-shot timer, boss warning and health bar, read from Game.
@@ -121,12 +161,31 @@ func lives_text() -> String:
 	return _lives.text
 
 
+## The multiplier shown ("x2") or "" at x1.
+func multiplier_text() -> String:
+	return _multiplier.text if _multiplier.visible else ""
+
+
+## The chain progress ("7/10", "26 MAX"), the note "CHAIN LOST", or "".
+func chain_text() -> String:
+	return _progress.text if _progress.visible else ""
+
+
+## The readout's screen rectangle, for the layout check.
+func chain_rect() -> Rect2:
+	return _chain_box.get_global_rect()
+
+
+func longest_chain_text() -> String:
+	return _over_chain.text
+
+
 func is_game_over_shown() -> bool:
 	return _over_panel.visible
 
 
 func game_over_text() -> String:
-	return "%s %s %s" % [_over_score.text, _over_best.text, _over_prompt.text]
+	return "%s %s %s %s" % [_over_score.text, _over_chain.text, _over_best.text, _over_prompt.text]
 
 
 func is_victory_shown() -> bool:
@@ -182,8 +241,24 @@ func _on_run_started() -> void:
 	_victory = false
 	_banner_left = 0.0
 	_twin_note_left = 0.0
+	_chain_lost_left = 0.0
+	_pop_left = 0.0
 	_glow_left = 0.0
 	_glow.queue_redraw()
+
+
+func _on_chain_changed(length: int, multiplier: int, next_at: int) -> void:
+	if multiplier > _chain_multiplier:
+		_pop_left = POP_TIME
+	_chain_length = length
+	_chain_multiplier = multiplier
+	_chain_next = next_at
+	if length > 0:
+		_chain_lost_left = 0.0
+
+
+func _on_chain_lost(_length: int) -> void:
+	_chain_lost_left = CHAIN_LOST_NOTE_TIME
 
 
 func _on_stage_changed(text: String) -> void:
@@ -203,6 +278,7 @@ func _on_victory(score: int) -> void:
 	_over_title.text = "MISSION\nCOMPLETE"
 	_over_score.text = "SCORE %d" % score
 	_over_best.text = "BEST %d" % _game.best_score
+	_over_chain.text = "LONGEST CHAIN %d" % _game.chain.longest
 	_over_prompt.visible = false
 	_over_panel.visible = true
 
@@ -213,6 +289,7 @@ func _on_run_ended(score: int) -> void:
 	_over_title.text = "GAME OVER"
 	_over_score.text = "SCORE %d" % score
 	_over_best.text = "BEST %d" % _game.best_score
+	_over_chain.text = "LONGEST CHAIN %d" % _game.chain.longest
 	_over_prompt.visible = false
 	_over_panel.visible = true
 
@@ -247,6 +324,20 @@ func _build() -> void:
 	_lives.offset_right = -MARGIN
 	_lives.offset_top = MARGIN
 	root.add_child(_lives)
+
+	_chain_box = HBoxContainer.new()
+	_chain_box.name = "Chain"
+	_chain_box.position = Vector2(MARGIN, CHAIN_TOP)
+	_chain_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chain_box.add_theme_constant_override("separation", 14)
+	root.add_child(_chain_box)
+	_multiplier = _label("Multiplier", 44)
+	_multiplier.modulate = Color(1.0, 0.85, 0.2)
+	_multiplier.pivot_offset = Vector2(0.0, 24.0)
+	_chain_box.add_child(_multiplier)
+	_progress = _label("Progress", 28)
+	_progress.size_flags_vertical = Control.SIZE_SHRINK_END
+	_chain_box.add_child(_progress)
 
 	_stage = _label("Stage", 32)
 	_stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -334,13 +425,15 @@ func _build() -> void:
 	column.add_child(title)
 	_over_score = _label("FinalScore", 48)
 	column.add_child(_over_score)
+	_over_chain = _label("LongestChain", 36)
+	column.add_child(_over_chain)
 	_over_best = _label("Best", 36)
 	column.add_child(_over_best)
 	_over_prompt = _label("Prompt", 32)
 	_over_prompt.text = ("Tap to fly again" if _touch_controls()
 			else "Press R, Fire or Start\nto fly again")
 	column.add_child(_over_prompt)
-	for label: Label in [title, _over_score, _over_best, _over_prompt]:
+	for label: Label in [title, _over_score, _over_chain, _over_best, _over_prompt]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_over_panel.visible = false
 

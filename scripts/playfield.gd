@@ -15,3 +15,16 @@ const PLAYER_BOUNDS := Rect2(-4.6, -8.7, 9.2, 14.2)
 ## crystals are put away at the same lines.
 const TOP_Y := 11.0
 const BOTTOM_Y := -11.0
+
+## Half the width the camera shows: the sides of the picture are at x = +-HALF_VIEW_X.
+const HALF_VIEW_X := VIEW_SIZE.x / 2.0
+## Air between a ship's drawn edge and the side of the picture.
+const SIDE_MARGIN := 0.1
+
+
+## How far from the middle the CENTRE of an enemy ship may ever be, so that the
+## whole drawn ship, from its top entry to its exit under the bottom, stays inside
+## the sides. `half_width` is half of what is drawn, ring or shield included.
+## Shots and boss pulses may leave through a side; ships may not.
+static func side_limit(half_width: float) -> float:
+	return HALF_VIEW_X - half_width - SIDE_MARGIN

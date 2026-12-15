@@ -9,6 +9,8 @@ extends RefCounted
 
 ## Twin shots turned on (a crystal was picked up) or off (the time ran out).
 signal twin_changed(active: bool)
+## One volley left the guns (`twin` when the twin muzzles fired too), however many shots it holds.
+signal volley_fired(twin: bool)
 
 ## Seconds between volleys while fire is held: 8 volleys a second.
 const FIRE_INTERVAL := 0.125
@@ -102,6 +104,7 @@ func update(delta: float, centre: Vector2, firing: bool) -> void:
 		for muzzle in TWIN_MUZZLES:
 			fire_shot(centre + muzzle, true)
 	_flash_time = MUZZLE_FLASH_TIME
+	volley_fired.emit(twin_active())
 
 
 ## Counts the twin shot time down.

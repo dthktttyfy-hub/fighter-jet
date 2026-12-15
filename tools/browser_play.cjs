@@ -1,0 +1,245 @@
+// What the browser checks share: a local web server, one way to open the game, and a
+// keyboard and a pair of thumbs that press it the way a player does. Not a check itself:
+// web_check, play_check, mission_check, touch_check and sound_check use it.
+//
+// Needs the playwright package and its browsers, see docs/WEB.md.
+'use strict';
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const playwright = require('playwright');
+
+const TYPES = {
+	'.html': 'text/html',
+	'.js': 'text/javascript',
+	'.wasm': 'application/wasm',
+	'.gz': 'application/gzip',
+	'.pck': 'application/octet-stream',
+	'.png': 'image/png',
+	'.json': 'application/json',
+};
+// Touch layout in view units (720 x 1280), from scripts/touch_joystick.gd, fire_button.gd
+// and mute_button.gd.
+const STICK = [136, 1144];
+const STICK_REACH = 100;
+const FIRE = [584, 1144];
+const MUTE = [640, 148];
+const MIDDLE = [360, 640];
+// Which finger is which: one for the stick, one for FIRE, one for everything else.
+const STICK_FINGER = 1;
+const FIRE_FINGER = 2;
+const SPARE_FINGER = 3;
+
+// Reads a command line: one build folder or https address, then options. An option whose
+// default is true or false is a switch; any other takes the next word as its value.
+function readOptions(argv, defaults = {}) {
+	const options = { target: null, browser: 'chromium', iphone: false, headed: false, ...defaults };
+	for (let i = 0; i < argv.length; i++) {
+		const name = argv[i].replace(/^--/, '');
+		if (name === argv[i] && !options.target) options.target = argv[i];
+		else if (name === argv[i] || name === 'target' || !(name in options)) throw new Error(`Unknown option: ${argv[i]}`);
+		else options[name] = typeof options[name] === 'boolean' ? true : argv[++i];
+	}
+	if (!options.target) throw new Error('Give the build folder or https address, for example build/web');
+	return options;
+}
+
+// A plain static server, like the one a web host provides. It does not compress anything.
+function serve(dir) {
+	const root = path.resolve(dir);
+	const server = http.createServer((request, response) => {
+		const name = decodeURIComponent(new URL(request.url, 'http://x').pathname);
+		const file = path.join(root, name === '/' ? 'index.html' : name);
+		if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+			response.writeHead(404);
+			response.end('Not found');
+			return;
+		}
+		response.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+		fs.createReadStream(file).pipe(response);
+	});
+	return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+// Chromium draws with a software renderer, as on GitHub's computers, unless `gpu` asks for
+// the real graphics card (needed to play at full speed or to time frames).
+function launchOptions({ browser, headed, gpu }) {
+	const launch = { headless: !headed };
+	if (browser !== 'chromium') return launch;
+	launch.args = ['--ignore-gpu-blocklist'];
+	if (!gpu) launch.args.push('--use-angle=swiftshader', '--enable-unsafe-swiftshader');
+	else launch.args.push('--enable-gpu', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []));
+	return launch;
+}
+
+// Opens the build in `target` (a folder or an https address) and waits until the first run
+// has started. `before` is an optional function that runs in the page before the game.
+// `events` fills with the "RUN ..." lines the game prints, `problems` with every error.
+async function openGame({ target, browser = 'chromium', iphone = false, headed = false, gpu = false }, before) {
+	const remote = /^https?:\/\//.test(target);
+	const server = remote ? null : await serve(target);
+	const base = remote ? target.replace(/\/(index\.html)?$/, '') : `http://127.0.0.1:${server.address().port}`;
+	const url = `${base}/index.html${iphone ? '?safe-area=47,0,34,0' : ''}`;
+	const engine = await playwright[browser].launch(launchOptions({ browser, headed, gpu }));
+	const context = await engine.newContext(iphone
+		? { ...playwright.devices['iPhone 13'], defaultBrowserType: undefined }
+		: { viewport: { width: 450, height: 800 } });
+	if (before) await context.addInitScript(before);
+	const page = await context.newPage();
+
+	const events = [];
+	const problems = [];
+	const started = Date.now();
+	page.on('console', (message) => {
+		const text = message.text();
+		if (text.startsWith('RUN ')) events.push({ at: (Date.now() - started) / 1000, text });
+		if (message.type() === 'error' || /(^|[^A-Z])(ERROR|WARNING|SCRIPT ERROR):/.test(text)) problems.push(text);
+	});
+	page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
+	page.on('requestfailed', (request) => problems.push(`failed to load ${request.url()}`));
+
+	await page.goto(url);
+	await page.waitForFunction(() => !document.getElementById('status'), null, { timeout: 120000 });
+	await waitFor(events, 0, /^RUN start$/, 20000);
+	const input = iphone ? touchInput(page) : keyboardInput(page);
+	const close = async () => {
+		await engine.close();
+		if (server) server.close();
+	};
+	return { page, input, events, problems, url, close };
+}
+
+// Both inputs steer with a number from -1 (left) to 1 (right). The keyboard knows only
+// left, straight and right.
+function keyboardInput(page) {
+	let held = [];
+	const hold = async (keys) => {
+		for (const key of held) if (!keys.includes(key)) await page.keyboard.up(key);
+		for (const key of keys) if (!held.includes(key)) await page.keyboard.down(key);
+		held = keys;
+	};
+	const steering = (direction) => {
+		if (Math.abs(direction) < 0.2) return [];
+		return [direction < 0 ? 'ArrowLeft' : 'ArrowRight'];
+	};
+	return {
+		name: 'keyboard: arrows to steer, Space to fire, M to mute',
+		restartName: 'Space (fire)',
+		focus: () => page.locator('#canvas').click({ position: { x: 5, y: 5 } }),
+		steer: (direction, fire) => hold([...(fire ? ['Space'] : []), ...steering(direction)]),
+		release: () => hold([]),
+		mute: () => page.keyboard.press('KeyM'),
+		restart: async () => {
+			await hold([]);
+			await page.keyboard.down('Space');
+			await page.waitForTimeout(150);
+			await page.keyboard.up('Space');
+		},
+	};
+}
+
+// Real touch events on the game canvas. This WebKit has no Touch constructor, so the
+// page builds plain events that carry the same touch lists a phone sends.
+// `place` sets which fingers are down, by number, and where.
+function touchInput(page) {
+	let held = {};
+	const send = (fingers) => page.evaluate(({ fingers }) => {
+		const canvas = document.getElementById('canvas');
+		const box = canvas.getBoundingClientRect();
+		const held = window.__fingers || {};
+		const toTouch = (id, [vx, vy]) => {
+			const x = box.left + (vx / 720) * box.width;
+			const y = box.top + (vy / 1280) * box.height;
+			return { identifier: Number(id), target: canvas, clientX: x, clientY: y, pageX: x, pageY: y, screenX: x, screenY: y };
+		};
+		const next = {};
+		for (const [id, at] of Object.entries(fingers)) next[id] = toTouch(id, at);
+		// `current` is what the screen holds after each event, as a phone reports it.
+		const current = { ...held };
+		const send = (kind, changed) => {
+			if (!changed.length) return;
+			const touches = Object.values(current);
+			const event = new Event(kind, { bubbles: true, cancelable: true });
+			const list = (items) => Object.assign(items.slice(), { item: (i) => items[i] });
+			Object.defineProperty(event, 'touches', { value: list(touches) });
+			Object.defineProperty(event, 'targetTouches', { value: list(touches) });
+			Object.defineProperty(event, 'changedTouches', { value: list(changed) });
+			canvas.dispatchEvent(event);
+		};
+		for (const id of Object.keys(held).filter((key) => !next[key])) {
+			delete current[id];
+			send('touchend', [held[id]]);
+		}
+		for (const id of Object.keys(next).filter((key) => !held[key])) {
+			current[id] = next[id];
+			send('touchstart', [next[id]]);
+		}
+		const moved = Object.keys(next).filter((id) => held[id]
+			&& (held[id].clientX !== next[id].clientX || held[id].clientY !== next[id].clientY));
+		for (const id of moved) current[id] = next[id];
+		send('touchmove', moved.map((id) => next[id]));
+		window.__fingers = next;
+	}, { fingers });
+	const place = (fingers) => {
+		held = fingers;
+		return send(fingers);
+	};
+	const tap = async (at) => {
+		const resting = held;
+		await place({ ...resting, [SPARE_FINGER]: at });
+		await page.waitForTimeout(150);
+		await place(resting);
+	};
+	return {
+		name: 'touch: left thumb on the stick, right thumb on FIRE, at the same time',
+		restartName: 'a tap on the screen',
+		focus: async () => {},
+		place,
+		steer: (direction, fire) => place({
+			[STICK_FINGER]: [STICK[0] + direction * STICK_REACH, STICK[1]],
+			...(fire ? { [FIRE_FINGER]: FIRE } : {}),
+		}),
+		release: () => place({}),
+		mute: () => tap(MUTE),
+		restart: async () => {
+			await place({});
+			await tap(MIDDLE);
+		},
+	};
+}
+
+// Restart from a final panel the way a player would: press, and press again if the run has
+// not started. The 0.7 s lockout counts game time, and a browser without a graphics card can
+// run the game at a third of real speed right after game over (every ship on screen), so one
+// press at a fixed moment can still come too early there. Four presses cover about 7 s.
+async function restartRun({ input, events }, limit = 4) {
+	for (let presses = 1; presses <= limit; presses++) {
+		const from = events.length;
+		await input.restart();
+		const started = await waitFor(events, from, /^RUN start$/, 1500).catch(() => null);
+		if (started) return { started, presses };
+	}
+	return { started: null, presses: limit };
+}
+
+function count(list, pattern) {
+	return list.filter((event) => pattern.test(event.text)).length;
+}
+
+function waitFor(events, from, pattern, timeout) {
+	const end = Date.now() + timeout;
+	return new Promise((resolve, reject) => {
+		(function look() {
+			const found = events.slice(from).find((event) => pattern.test(event.text));
+			if (found) resolve(found);
+			else if (Date.now() > end) reject(new Error(`Timed out waiting for ${pattern}`));
+			else setTimeout(look, 100);
+		}());
+	});
+}
+
+module.exports = {
+	readOptions, serve, launchOptions, openGame, restartRun, count, waitFor,
+	STICK, STICK_REACH, FIRE, MUTE, STICK_FINGER, FIRE_FINGER, SPARE_FINGER,
+};

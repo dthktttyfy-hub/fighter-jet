@@ -7,8 +7,9 @@ extends Node
 ## also counts as a failure. To add a check, write a _check_* function and call it
 ## from _run().
 
-## Generous: a browser without a graphics card runs the test at about half speed.
-const TIMEOUT_SECONDS := 440.0
+## A hang guard, not a check: far above the 3 to 7 minutes a run takes, with or without
+## a window, also in a browser on a computer without a graphics card.
+const TIMEOUT_SECONDS := 900.0
 ## The scene must stay lean for phones: it was 337 nodes after the Vesper mission.
 const NODE_BUDGET := 400
 ## Seconds of twin shot the wave 3 crystal must leave for the first 3 s eye opening.
@@ -123,8 +124,45 @@ func _run() -> void:
 	# 4 x the rate, so the game still sees the usual 1/60 s steps, 60 to a game second.
 	Engine.physics_ticks_per_second = 240
 	Engine.time_scale = 4.0
+	# A browser without a graphics card draws about 10 pictures a second. With the usual
+	# 8 steps per picture it could not reach the 240 steps a second asked for here.
+	var usual_steps := Engine.max_physics_steps_per_frame
+	Engine.max_physics_steps_per_frame = 32
 	_check_mission_data()
+	var sides := CheckSides.new(self)
+	sides.check_data()
 	await _check_row_gap_passable()
+	await sides.check_edges()
+	await sides.check_drawn_widths()
+	await sides.check_whole_mission()
+	await sides.check_wave_3_is_fair()
+	var diver := CheckDiver.new(self)
+	diver.check_data()
+	diver.check_plan()
+	await diver.check_phases()
+	await diver.check_lock_and_dive()
+	await diver.check_sides()
+	await diver.check_shots()
+	await diver.check_lock_after_game_over()
+	await diver.check_pool()
+	await diver.check_cleanup()
+	var chain := CheckChain.new(self)
+	chain.check_data()
+	await chain.check_points()
+	await chain.check_mixed()
+	await chain.check_not_counted()
+	await chain.check_same_tick()
+	await chain.check_boss_bonus()
+	await chain.check_game_over_and_restart()
+	await chain.check_readout()
+	var sound := CheckSound.new(self)
+	sound.check_files()
+	await sound.check_first_input()
+	await sound.check_events()
+	await sound.check_voices()
+	await sound.check_hidden_and_mute()
+	await sound.check_mute_button()
+	await sound.check_layout()
 	await _check_mission_flow()
 	await _check_restart_during_breather()
 	await _check_crystal_reaches_boss()
@@ -136,6 +174,7 @@ func _run() -> void:
 	await _check_repeated_runs()
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = 60
+	Engine.max_physics_steps_per_frame = usual_steps
 	_check_clouds()
 	_finish()
 
@@ -925,8 +964,9 @@ func _check_mission_data() -> void:
 			wave_kinds.append(formation["kind"])
 		kinds.append(wave_kinds)
 	_expect(kinds[0] == ["v", "v", "v"], "wave 1 is Vs of scouts")
-	_expect(kinds[1] == ["row", "row"], "wave 2 is sweeping rows")
-	_expect(kinds[2] == ["v", "row", "v", "row", "v"], "wave 3 alternates Vs and rows")
+	_expect(kinds[1] == ["row", "row", "diver", "diver"], "wave 2 is sweeping rows, then two Divers")
+	_expect(kinds[2] == ["v", "row", "diver", "diver", "v", "row", "v"],
+			"wave 3 alternates Vs and rows, with two Divers in the first quiet")
 
 	var lifetime := (Playfield.TOP_Y - Playfield.BOTTOM_Y + 1.1) / Scout.SPEED
 	for number in waves.size():
@@ -945,9 +985,11 @@ func _check_mission_data() -> void:
 				for scout in scouts:
 					lowest = lowest and scouts[0]["at"].y <= scout["at"].y
 				_expect(lowest, "the point of a V leads")
-			else:
+			elif formation["kind"] == "row":
 				_expect(scouts.size() == Mission.ROW_SLOTS - 1, "a row is every slot but one")
 				_check_row_geometry(formation, scouts)
+			else:
+				_expect(scouts.is_empty(), "a Diver formation brings no scouts")
 			var carriers := 0
 			for scout in scouts:
 				if scout["carrier"]:
@@ -994,10 +1036,12 @@ func _check_row_geometry(formation: Dictionary, scouts: Array[Dictionary]) -> vo
 		var left := 1000.0
 		var right := -1000.0
 		for scout in scouts:
-			var x: float = scout["at"].x + float(formation["drift"]) * seconds
+			var x: float = scout["at"].x + Scout.sway_offset(scout["sway"], seconds)
 			left = minf(left, x)
 			right = maxf(right, x)
-		_expect(left < -reachable - 0.2 and right > reachable + 0.2,
+		# The end scouts' edges reach past what the jet can reach, so there is no
+		# lane beside the row (CheckSides also flies a jet against each edge).
+		_expect(left - Scout.RADIUS < -reachable and right + Scout.RADIUS > reachable,
 				"a row covers the whole reachable width at y %.0f" % y)
 
 
@@ -1083,7 +1127,7 @@ func _check_mission_flow() -> void:
 	_expect(banner_seen, "the HUD announces the wave")
 	_expect(most >= Mission.ROW_SLOTS - 1 and most <= _game.enemies.scout_pool_size(),
 			"scouts stay within the pool (most at once %d of %d)" % [most, _game.enemies.scout_pool_size()])
-	_expect(_game.scouts_skipped == 0, "no scout was refused for lack of room")
+	_expect(_game.ships_skipped == 0, "no ship was refused for lack of room")
 	_expect(_game.kills >= 20, "the bot could shoot scouts down (%d)" % _game.kills)
 	_expect(_game.get_child_count() == nodes and _game.boss.get_child_count() == boss_nodes,
 			"a whole mission creates no new nodes")
@@ -1164,6 +1208,7 @@ func _check_restart_during_breather() -> void:
 
 func _connection_count() -> int:
 	return _game.mission.scout_requested.get_connections().size() \
+			+ _game.mission.diver_requested.get_connections().size() \
 			+ _game.mission.wave_started.get_connections().size() \
 			+ _game.mission.breather_started.get_connections().size() \
 			+ _game.mission.boss_called.get_connections().size() \
@@ -1293,7 +1338,7 @@ func _check_crystal() -> void:
 	_expect(_game.guns.twin_active(), "twin shots last until the end of the 8 s")
 	await _ticks(10)
 	_expect(not _game.guns.twin_active() and twin_events == [true, false], "twin shots end by themselves")
-	await _ticks(3)
+	await _settle()
 	_expect(_hud.twin_text() == "TWIN SHOT ENDED", "the HUD says when twin shots end (%s)" % _hud.twin_text())
 	_expect(await _volley_size() == 2, "fire goes back to two shots")
 	_game.twin_changed.disconnect(on_twin)
@@ -1317,7 +1362,7 @@ func _check_crystal() -> void:
 	_game.guns.set_twin_time(5.0)
 	_expect(not _game.crystals.active().is_empty() and _game.guns.twin_active(), "a crystal and twin shots are in play")
 	_game.restart()
-	await _ticks(2)
+	await _settle()
 	_expect(_game.crystals.active().is_empty() and not _game.guns.twin_active() and _hud.twin_text() == "",
 			"restart clears crystals and twin shots")
 	_game.guns.set_twin_time(5.0)
@@ -1731,4 +1776,7 @@ func _finish() -> void:
 			_checks, _failures.size(), "FAIL" if _failures else "PASS"])
 	# Quitting in a browser only shuts the engine down, which prints its own messages.
 	if not OS.has_feature("web"):
+		# The audio server lets go of a stopped voice on its next mix; give it that before quitting.
+		_main.get_node("SoundFx").stop_all()
+		await get_tree().create_timer(0.2, true, false, true).timeout
 		get_tree().quit(1 if _failures else 0)
