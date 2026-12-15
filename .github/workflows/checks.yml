@@ -115,6 +115,13 @@ jobs:
             --shot build/shots/webkit-iphone.png
           node tools/web_check.cjs build/web-debug --browser webkit --iphone --selftest
 
+      # Measures the audio signal inside the page: silent before the first input, a real signal
+      # after firing, silent when muted or hidden. A browser with no Web Audio is reported, not failed.
+      - name: Sound in Chromium and WebKit
+        run: |
+          node tools/sound_check.cjs build/web
+          node tools/sound_check.cjs build/web --browser webkit --iphone
+
       - name: Upload the site
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

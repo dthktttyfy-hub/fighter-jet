@@ -322,7 +322,12 @@ function waitFor(events, from, pattern, timeout) {
 	});
 }
 
-main().catch((error) => {
-	console.error(error);
-	process.exit(1);
-});
+// tools/sound_check.cjs reuses the server and the two kinds of input.
+module.exports = { serve, keyboardInput, touchInput, STICK, FIRE };
+
+if (require.main === module) {
+	main().catch((error) => {
+		console.error(error);
+		process.exit(1);
+	});
+}

@@ -180,6 +180,7 @@ bash tools/build_web.sh --debug           # build/web-debug (self-test hook)
 node tools/web_check.cjs build/web-debug --selftest
 node tools/play_check.cjs build/web --shots ev/shots
 node tools/play_check.cjs build/web --browser webkit --iphone --shots ev/shots
+node tools/sound_check.cjs build/web      # the audio signal in the page
 ```
 
 The self-test covers formation data, the top edge, a passable row gap, the full wave flow, restart in a breather,

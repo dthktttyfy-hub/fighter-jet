@@ -55,6 +55,8 @@ var _plays: Dictionary = {}
 var _dropped: Dictionary = {}
 var _unlocked := false
 var _hidden := false
+## False in a browser with no Web Audio: the engine then warns on every sample it is asked to play.
+var _available := true
 ## Browser page listeners; kept here so the callbacks stay alive.
 var _page_callback: JavaScriptObject
 
@@ -74,7 +76,15 @@ func _ready() -> void:
 	var game := get_node_or_null(game_path) as Game
 	if game != null:
 		_listen_to(game)
+	_available = _has_audio()
 	_listen_for_page_hidden()
+
+
+## Browsers that offer no Web Audio (some embedded WebKit builds) cannot play sound; stay quiet there.
+func _has_audio() -> bool:
+	if not OS.has_feature("web"):
+		return true
+	return bool(JavaScriptBridge.eval("typeof AudioContext !== 'undefined' || typeof webkitAudioContext !== 'undefined'", true))
 
 
 ## The first real press (key, touch, click or pad) lets sound start.
@@ -144,7 +154,7 @@ func is_unlocked() -> bool:
 ## Starts `sound` if sound is allowed and a voice is free or may be taken. Returns
 ## whether it started.
 func play(sound: String) -> bool:
-	if muted or _hidden or not _unlocked:
+	if muted or _hidden or not _unlocked or not _available:
 		return false
 	var info: Dictionary = SOUNDS[sound]
 	var voice := _free_voice(sound, info)
