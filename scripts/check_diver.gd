@@ -284,6 +284,24 @@ func check_shots() -> void:
 		_t._expect(_t._game.lives == 1000, "a shot Diver costs no life")
 	await _t._reset_run()
 
+## Ships fly on behind the game-over panel, but a lock there is no cue for anybody.
+func check_lock_after_game_over() -> void:
+	var locks := [0]
+	var count := func() -> void: locks[0] += 1
+	_t._game.diver_locked.connect(count)
+	for ends in [false, true]:
+		locks[0] = 0
+		var diver: Diver = await _start(0.0, Vector2(3.0, -6.0), 1)
+		if ends:
+			_t._game.enemies.launch_scout(_t._player_position())
+		await _tick_until(func() -> bool: return diver.phase == Diver.Phase.LOCK)
+		await _t._ticks(1)
+		_t._expect((_t._game.state == Game.State.GAME_OVER) == ends and locks[0] == (0 if ends else 1),
+				"a lock is announced only during a run (%s: %d)" % ["game over" if ends else "playing", locks[0]])
+	_t._game.diver_locked.disconnect(count)
+	await _t._reset_run()
+
+
 
 ## The pool is exactly four and a fifth launch is refused, not created.
 func check_pool() -> void:

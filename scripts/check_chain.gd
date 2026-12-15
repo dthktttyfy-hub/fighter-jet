@@ -211,6 +211,13 @@ func check_game_over_and_restart() -> void:
 	_t._expect(_t._hud.longest_chain_text() == "LONGEST CHAIN 12" and _t._hud.game_over_text().contains("LONGEST CHAIN 12"),
 			"the game-over panel shows the longest chain, 12, not the last (%s)" % _t._hud.longest_chain_text())
 	_check_panel_fits("game over")
+	# A shot still in the air when the run ended: the ship breaks, the total is final.
+	var score: int = _t._game.score
+	var late: Scout = _t._game.enemies.launch_scout(Vector2(3.0, 3.0))
+	_t._game.guns.fire_shot(Vector2(3.0, 2.9), false)
+	await _t._ticks(2)
+	_t._expect(not late.is_alive() and _t._game.score == score and _t._game.chain.chain == 0,
+			"a shot that lands after the run ended changes no score (%d, was %d)" % [_t._game.score, score])
 	_t._game.restart()
 	await _t._ticks(1)
 	await _t._settle()

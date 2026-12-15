@@ -121,7 +121,7 @@ func _ready() -> void:
 	boss.phase_changed.connect(_on_boss_phase_changed)
 	guns.twin_changed.connect(_on_twin_changed)
 	guns.volley_fired.connect(volley_fired.emit)
-	enemies.diver_locked.connect(diver_locked.emit)
+	enemies.diver_locked.connect(_on_diver_locked)
 	restart()
 
 
@@ -255,6 +255,12 @@ func _on_diver_requested(x: float) -> void:
 		ships_skipped += 1
 
 
+## Ships fly on behind the game-over panel; a lock there warns nobody.
+func _on_diver_locked() -> void:
+	if state == State.PLAYING:
+		diver_locked.emit()
+
+
 func _announce_stage() -> void:
 	print("RUN stage=%s" % mission.status_text())
 	stage_changed.emit(mission.status_text())
@@ -333,16 +339,19 @@ func _win(boss_at: Vector2) -> void:
 
 
 ## A ship shot down: it is worth its points at the chain's multiplier and a carrier
-## drops its crystal.
+## drops its crystal. A shot still in the air when the run ends breaks the ship, but
+## the score on the panel is final.
 func _kill_ship(ship: Enemy) -> void:
 	ship.remove()
+	effects.start(ship.at(), 1.0)
+	if state != State.PLAYING:
+		return
 	if ship.drops_crystal and crystals.drop(ship.at()):
 		print("RUN crystal dropped")
 	kills += 1
 	var gained := chain.kill(ship.points)
 	score += gained
 	best_score = maxi(best_score, score)
-	effects.start(ship.at(), 1.0)
 	print("RUN kill score=%d points=%d base=%d mult=%d chain=%d" % [
 			score, gained, ship.points, chain.multiplier(), chain.chain])
 	score_changed.emit(score)

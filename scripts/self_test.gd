@@ -140,6 +140,7 @@ func _run() -> void:
 	await diver.check_shots()
 	await diver.check_pool()
 	await diver.check_cleanup()
+	await diver.check_lock_after_game_over()
 	var chain := CheckChain.new(self)
 	chain.check_data()
 	await chain.check_points()
