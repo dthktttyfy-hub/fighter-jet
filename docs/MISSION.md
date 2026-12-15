@@ -25,15 +25,15 @@ GET READY -> WAVE 1 -> breather -> WAVE 2 -> breather -> WAVE 3 -> breather -> B
 | Sound volumes, importance, voices; the sounds; the mute button | `scripts/sound_fx.gd`, `tools/make_sounds.py`, `scripts/mute_button.gd` | the `SoundFx.SOUNDS` table; see [SOUND.md](SOUND.md) |
 | Win, loss, lives, score rules | `scripts/game.gd` | `START_LIVES`, `PROTECTION_TIME`, `BOSS_SCORE` |
 | Wave banner, twin timer, boss bar, victory panel | `scripts/hud.gd` | |
-| Checks | `scripts/self_test.gd`, `tools/play_check.cjs` | |
+| Checks | `scripts/self_test.gd` and its parts `check_sides.gd`, `check_diver.gd`, `check_chain.gd`, `check_sound.gd`; in a browser `tools/play_check.cjs` and `tools/mission_check.cjs` | |
 
-`Mission` knows nothing about nodes. It only emits `scout_requested(at, sway, carrier, sway_period)`, `diver_requested(x)`,
+`Mission` knows nothing about nodes. It only emits `scout_requested(at, sway, carrier)`, `diver_requested(x)`,
 `wave_started`, `breather_started` and `boss_called`, and `Game` launches the ships from the `Enemies` pool.
 
 ## Waves (#27)
 
-All enemies are the existing Vesper Scout. A formation is a V of five (point leads) or a
-straight row with one gap the jet can fly through (the gap is at least 1.9 wide, checked by a
+The enemies are the Vesper Scout and the Vesper Diver (next section). Scouts come in formations: a V of five
+(point leads) or a straight row with one gap the jet can fly through (the gap is at least 1.9 wide, checked by a
 self-test that parks the jet in the gap and then one column off it).
 
 **Every ship stays inside the sides (#36).** The camera is 11.25 wide, so the sides are at x +-5.625.
@@ -41,7 +41,7 @@ self-test that parks the jet in the gap and then one column off it).
 view, minus half the drawn width, minus a 0.1 margin. That is about 4.91 for a Scout (drawn half
 width 0.61) and about 4.66 for a carrier (its ring reaches 0.86). A row has 7 slots (x -4.5 to 4.5,
 spacing 1.5) with one empty, and moves as one piece, swaying `ROW_SWAY` 0.4 with `sin` over
-`ROW_SWAY_PERIOD` 2.4 s, with a starting direction (the formation's `sway` sign). Nothing bounces
+`Scout.SWAY_PERIOD` 2.4 s, with a starting direction (the formation's `sway` sign). Nothing bounces
 and nothing is clamped at run time; `Mission.side_room(formation)` and the self-test fail a
 formation that would leave a side. A V's point is at x -2.25, 0 or 2.25 (its outer wings reach 2.6
 further out). The boss and its shield dome (`Boss.SHIELD_RADIUS` 1.9) stay inside as well. Shots and
@@ -53,7 +53,7 @@ pulses may leave through the sides.
 | 2 | Row with slot 1 empty, swaying right first (0 s), row with slot 5 empty, swaying left first (3.5 s), Diver at x -3 (6.0 s), Diver at x 3 (6.9 s) |
 | 3 | V at x 0 (0 s), row gap 3 (2.6 s), Diver at x 3 (4.0 s), Diver at x -3 (4.7 s), V at x -2.25 (5.2 s), row gap 2 (7.8 s), V at x 2.25 with the carrier (10.4 s) |
 
-A wave ends when its last formation has spawned and no Scout is alive (killed or escaped).
+A wave ends when its last formation has spawned and no enemy ship is left (killed or escaped).
 Then a breather runs with no hazards: 3.0 s after waves 1 and 2, 2.0 s before the boss. The
 opening delay is 1.5 s. Restarting during a breather starts a clean run.
 
@@ -64,7 +64,7 @@ WAVE 1 1.53 | WAVE 1 CLEAR 7.38 | WAVE 2 10.40 | WAVE 2 CLEAR 17.07
 WAVE 3 20.08 | WAVE 3 CLEAR 32.47 | BOSS 34.48
 ```
 
-A human who misses shots takes longer, because a wave waits for its Scouts to die or leave.
+A human who misses shots takes longer, because a wave waits for its ships to die or leave.
 
 ## Divers (#37)
 
@@ -81,7 +81,7 @@ Scout; the model kit is described in `docs/ENEMY_VESPER_DIVER.md`). A fixed pool
 - It stays inside the sides for the whole dive. When the straight line through the jet would leave through
   a side (`Diver.plan_dive`), the dive is made steeper, ending at the side limit. The model turns, so its
   drawn half width is half its diagonal, 0.74 (`Diver.DRAWN_HALF_WIDTH`); while aiming the ring is the widest
-  part (0.85).
+  part: radius 0.85, pulsing up to 1.2 times that, so 1.02 (`Diver.AIM_HALF_WIDTH`).
 - One shot destroys it for 35 points. It drops no crystal. Getting past costs nothing. Touching the jet costs
   one life and breaks it up, as with a Scout, and the blink protection after a hit works the same.
 - The warning is shape and movement as well as colour (a pulsing ring, a shaking ship, then a thin lane), and
@@ -124,7 +124,7 @@ update, on purpose, because they are the independent copy.
 - `RUN` lines: `RUN kill score=S points=P base=B mult=M chain=N`, `RUN hit lives=L chain_lost=N`,
   `RUN victory score=S bonus=P base=B mult=M longest=N`, `RUN over score=S longest=N`. The script
   `python tools/run_total.py LOG` replays them with its own copy of the steps and fails when a score differs;
-  `tools/check.sh` runs it on the self-test log (22 runs, 2 of them with a lost chain).
+  `tools/check.sh` runs it on the self-test log, which must hold runs with and without a lost chain.
 
 Pictures: [4 kills](art/chain-4.png), [x2](art/chain-10.png), [x3](art/chain-25.png), [chain lost](art/chain-lost.png)
 (the start hint and the wave banner in them come from the staging, not from the chain).
@@ -217,5 +217,5 @@ Phone-size (720x1280) pictures from those stages: [wave 1](art/mission-wave1.png
 
 - The browser self-test takes about 8.5 minutes (it was about 6 before); CI's job limit is 25.
 - Boss health, the 3 s window and the fan gaps are untested on a real phone; they are values to tune.
-- `play_check` stops as wave 2 starts. The self-test and the picture stages reach the crystal and the boss directly.
-- The five-wave plan, other enemy types and the cruiser in `GAME_DESIGN.md` are future work.
+- `play_check` stops as wave 2 starts; `mission_check` flies on through the boss. GitHub runs neither: its computers have no graphics card and draw too slowly to play on.
+- The five-wave plan, the other enemy types and the cruiser in `GAME_DESIGN.md` are future work.

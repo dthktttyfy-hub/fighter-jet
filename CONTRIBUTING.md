@@ -95,7 +95,8 @@ with simulated input and compares the result with the design numbers. It must en
 
 ### Which test scripts ship with the game
 
-A test that needs the engine is a script in `scripts/` (`self_test.gd`, `screenshot.gd`). A test
+A test that needs the engine is a script in `scripts/` (`self_test.gd` and its
+`check_*.gd` parts, `screenshot.gd`). A test
 that plays the finished build from outside is a script in `tools/`, which is never exported.
 
 The engine scripts are all in both web packages, because both come from the one export preset

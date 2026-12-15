@@ -29,11 +29,11 @@ Rejected alternative: author in Blender, render sprite sheets, build a 2D scene.
 fighter-jet/
 ├── project.godot
 ├── scenes/
-│   ├── main.tscn                 # root: camera, background, player, spawner, HUD
+│   ├── main.tscn                 # root: camera, background, player, game, HUD, sound
 │   ├── player/player.tscn
 │   ├── enemies/{drone,weaver,diver,gunship,cruiser}.tscn
 │   ├── fx/{explosion,muzzle_flash}.tscn
-│   └── ui/{touch_joystick,fire_button}.tscn
+│   └── ui/{touch_joystick,fire_button,mute_button}.tscn
 ├── scripts/
 │   ├── game.gd                   # the run: score, lives, order of a tick, hit decisions, restart
 │   ├── enemies.gd, enemy.gd, scout.gd, diver.gd   # pooled ships: shared state, the Scout, the Diver, the pools
@@ -46,15 +46,8 @@ fighter-jet/
 │   ├── hud.gd                    # score, lives, hint, game over; built in code (M2)
 │   ├── touch_joystick.gd, fire_button.gd
 │   ├── player.gd
-│   ├── enemy_base.gd             # shared HP / death / scoring
-│   ├── enemies/{drone,weaver,diver,gunship,cruiser}.gd
-│   ├── bullet_pool.gd
-│   ├── wave_director.gd
 │   ├── camera_shake.gd
-│   └── self_test.gd              # debug-only, see §9
-├── resources/
-│   ├── enemies/*.tres            # EnemyStats
-│   └── waves/*.tres              # WaveDef
+│   └── self_test.gd, check_*.gd, screenshot.gd   # debug-only, see §9
 ├── assets/
 │   ├── models/*.glb
 │   └── materials/*.tres
@@ -86,15 +79,18 @@ Main (Node3D)
 ├── TouchJoystick (CanvasLayer) movement stick on touch screens (Web 1)
 ├── Game (Node3D)               the run: hits, score, lives, tick order; scripts/game.gd
 │   ├── Scout0..23              pooled Scouts (scripts/enemies.gd), each with a `Ship` child (the Vesper Scout scene)
+│   ├── Diver0..3               pooled Divers (scripts/enemies.gd), each with its ring and lane
 │   ├── Shot0..63, MuzzleFlash0/1   pooled shots and flashes (scripts/guns.gd)
 │   ├── Crystal0..3             pooled crystals (scripts/crystals.gd)
 │   ├── Burst0..11              pooled hit flashes (scripts/effects.gd)
 │   └── Boss                    the eye and its pulses (scripts/boss.gd)
 ├── FireButton (CanvasLayer)    hold-to-fire button on touch screens (M2)
-└── Hud (CanvasLayer)           score, lives, hint, game over; scripts/hud.gd
+├── Hud (CanvasLayer)           score, lives, chain, hint, end panels; scripts/hud.gd
+├── SoundFx (Node)              8 voices, listens to Game and Boss; scripts/sound_fx.gd
+└── MuteButton (CanvasLayer)    sound on/off; last, so it sees a touch before the stick and FIRE
 ```
 
-`WaveDirector` and `CameraShake` arrive in M3. **Node order matters twice.** `Game` comes
+`CameraShake` comes later. **Node order matters twice.** `Game` comes
 after `Playfield`, so it reads the player's position after the player has moved in the same
 physics frame. `FireButton` comes after `TouchJoystick` because Godot hands input to later
 nodes first: the button sees every new touch before the stick, so it can tell a steering
@@ -180,24 +176,16 @@ score and lives, and it tells the HUD through signals (`score_changed`, `lives_c
 
 ## 6. Spawning, waves, and pooling
 
-**Waves are resources**, so tuning never touches code:
-
-```gdscript
-class_name WaveDef extends Resource
-@export var entries: Array[WaveEntry]    # type, count, x, delay, spacing
-@export var is_boss: bool
-```
-
-`WaveDirector` walks the entry list with a `Timer`, spawns from the matching scene, and
-emits `wave_cleared` when `get_tree().get_nodes_in_group("enemies")` is empty.
+**Waves are data in one script.** `scripts/mission.gd` (a `RefCounted`, no nodes) holds the wave
+table, `Mission.WAVES`, and says when and where a ship appears; `Game` launches it from the
+`Enemies` pools. [MISSION.md](MISSION.md) lists the waves. Resource files for waves can come with
+a second mission.
 
 **Bullets are pooled**: 64 player + 128 enemy preallocated up front, recycled on a hit or
 when leaving bounds. M2 builds the 64 player shots, 24 drones, 12 hit flashes and 2 muzzle
 flashes when `Game` starts; a run never adds or frees a node, and the self-test checks that.
 A free slot is simply a hidden node. If every slot is busy, the gun skips that shot or the
-spawner skips that drone instead of growing the pool. The random drone timer is gone: `scripts/mission.gd` (a `RefCounted`, no nodes) holds the
-wave table and emits `scout_requested`, `wave_started`, `breather_started` and `boss_called`, and
-`Game` spawns from the pool. `scripts/boss.gd` owns the eye boss and its 12-pulse pool; the crystal
+spawner skips that drone instead of growing the pool. `scripts/boss.gd` owns the eye boss and its 12-pulse pool; the crystal
 pool holds 4. See [MISSION.md](MISSION.md). Rationale is not micro-optimisation — it removes
 allocation spikes and, more importantly, makes bullet lifetime a single explicit code
 path instead of scattered `queue_free()` calls.
@@ -212,6 +200,7 @@ support come free):
 | `move_left/right/up/down` | `A`/`D`/`W`/`S`, arrow keys, left stick, D-pad | M1 |
 | `fire` | `Space`, `A`, `RT` | M2 |
 | `restart` | `R`, `Enter`, `Start` | M2 |
+| `mute` | `M` | M3 |
 | `pause` | `Escape`, `Start` (hold) | M5 |
 
 `Input.get_vector()` handles deadzones and normalisation for both stick and keys — no
@@ -332,7 +321,7 @@ node count and the node names are what they were) and never call back into it:
 | `Effects` (`effects.gd`) | the burst pool | nothing (pure looks) |
 | `Mission`, `Boss` | the waves; the eye and its pulses | signals |
 
-A shared ship type exists because there are two kinds of ship (the Diver is next); nothing else has
+A shared ship type exists because there are two kinds of ship (Scout and Diver); nothing else has
 a base class. Anything that moves keeps `from`, where it was at the start of the tick, and
 `Game.sweep_hits` is the one swept test. `Playfield` owns the top and bottom lines of the field, and
 `Scout` owns its radius, so nothing has to be kept equal by hand.

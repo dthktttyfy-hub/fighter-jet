@@ -14,7 +14,7 @@ extends Enemy
 ## side, so the whole ship stays inside the sides for the whole dive (#36). It is
 ## worth 35 points, drops no crystal, and breaks up on the jet like a Scout.
 
-## The Diver locked on: the cue to move (sound and nothing else listens today).
+## The Diver locked on: the cue to move. SoundFx plays its warning on this.
 signal locked
 
 enum Phase { IDLE, ENTER, AIM, LOCK, DIVE }
@@ -36,11 +36,14 @@ const LOCK_TIME := 0.5
 const DIVE_SPEED := 14.0
 const VISUAL := preload("res://assets/enemies/vesper_diver/vesper_diver_visual.tscn")
 const WARNING_COLOUR := Color(1.0, 0.25, 0.2)
-## The aim ring: radius, and how fast it pulses (movement, not just colour).
+## The aim ring: its radius, how far it shrinks and grows as it pulses, and how
+## fast (movement, not just colour).
 const RING_RADIUS := 0.85
-## While it aims, the ring is the widest thing drawn.
-const AIM_HALF_WIDTH := RING_RADIUS
+const RING_PULSE_MIN := 0.8
+const RING_PULSE_MAX := 1.2
 const RING_PULSE_HZ := 3.0
+## While it aims, the ring at its largest is the widest thing drawn.
+const AIM_HALF_WIDTH := RING_RADIUS * RING_PULSE_MAX
 ## How far the model shakes sideways while aiming, and how fast.
 const SHAKE_AMOUNT := 0.05
 const SHAKE_HZ := 18.0
@@ -156,7 +159,7 @@ func _set_phase(next: Phase) -> void:
 ## The aim warning moves: the ring pulses in size and the ship shakes.
 func _animate_warning() -> void:
 	var pulse := 0.5 + 0.5 * sin(TAU * RING_PULSE_HZ * _phase_time)
-	_ring.scale = Vector3.ONE * (0.8 + 0.4 * pulse)
+	_ring.scale = Vector3.ONE * lerpf(RING_PULSE_MIN, RING_PULSE_MAX, pulse)
 	_ship.position.x = SHAKE_AMOUNT * sin(TAU * SHAKE_HZ * _phase_time)
 
 

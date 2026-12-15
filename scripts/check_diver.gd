@@ -7,7 +7,6 @@ extends RefCounted
 ## How far apart in seconds two phase changes may be from the documented time. One
 ## tick is 1/60 s, and the enter ends on the first tick past hover height.
 const TIME_TOLERANCE := 0.04
-## The jet's corners are taken from Playfield.PLAYER_BOUNDS.
 ## Seconds kept between the end of a dive and a row coming into the jet's area.
 const ROW_MARGIN := 0.15
 
@@ -82,9 +81,7 @@ func _divers(wave: Array) -> Array:
 func _worst_dive_end(diver: Dictionary) -> float:
 	var enter := (Playfield.TOP_Y - Diver.HOVER_Y) / Diver.ENTER_SPEED
 	var longest := Diver.straight_dive_time()
-	var bounds := Playfield.PLAYER_BOUNDS
-	for corner in [bounds.position, bounds.end, Vector2(bounds.position.x, bounds.end.y),
-			Vector2(bounds.end.x, bounds.position.y)]:
+	for corner in _corners():
 		var direction := Diver.plan_dive(Vector2(float(diver["x"]), Diver.HOVER_Y), corner)
 		longest = maxf(longest, (Diver.HOVER_Y - Playfield.BOTTOM_Y) / (-direction.y * Diver.DIVE_SPEED))
 	return float(diver["delay"]) + enter + Diver.HOVER_TIME + longest
@@ -231,14 +228,15 @@ func check_plan() -> void:
 	_t._expect(steep.y < -0.8, "a dive that would leave through a side is made steeper (%s)" % steep)
 
 
+## The corners of the area where the jet can be.
 func _corners() -> Array[Vector2]:
 	var bounds := Playfield.PLAYER_BOUNDS
 	return [bounds.position, bounds.end, Vector2(bounds.position.x, bounds.end.y),
 			Vector2(bounds.end.x, bounds.position.y)]
 
 
-## The jet in every corner of its area, the Diver at its furthest x: the whole ship
-## stays inside the sides from the top until it leaves.
+## The jet in every corner of its area, the Diver at its furthest x: everything drawn,
+## pulsing ring and shaking ship included, stays inside the sides until it leaves.
 func check_sides() -> void:
 	var limit := Playfield.side_limit(Diver.AIM_HALF_WIDTH)
 	var furthest := 0.0
@@ -255,7 +253,8 @@ func check_sides() -> void:
 					_t._player.position = Vector3(0.0, -6.0, 0.0)
 				if diver.is_alive():
 					seen += 1
-					furthest = maxf(furthest, absf(diver.position.x) + diver.half_width)
+					var lane := diver.get_node("LockLane") as Node3D
+					furthest = maxf(furthest, CheckSides.furthest_drawn_x(diver, 0.0, lane))
 	print("DIVER furthest drawn point over %d tick-looks: %.3f of %.3f" % [seen, furthest, Playfield.HALF_VIEW_X])
 	_t._expect(seen > 1000, "every tick of every dive was looked at (%d)" % seen)
 	_t._expect(furthest <= Playfield.HALF_VIEW_X - Playfield.SIDE_MARGIN + 0.0001,
@@ -284,6 +283,7 @@ func check_shots() -> void:
 		_t._expect(_t._game.lives == 1000, "a shot Diver costs no life")
 	await _t._reset_run()
 
+
 ## Ships fly on behind the game-over panel, but a lock there is no cue for anybody.
 func check_lock_after_game_over() -> void:
 	var locks := [0]
@@ -300,7 +300,6 @@ func check_lock_after_game_over() -> void:
 				"a lock is announced only during a run (%s: %d)" % ["game over" if ends else "playing", locks[0]])
 	_t._game.diver_locked.disconnect(count)
 	await _t._reset_run()
-
 
 
 ## The pool is exactly four and a fifth launch is refused, not created.
@@ -339,10 +338,7 @@ func check_cleanup() -> void:
 					_t._expect(_t._game.state == Game.State.VICTORY, "the run is won during the %s" % name)
 					_t._game.restart()
 			await _t._ticks(2)
-			var left := 0
-			for d in _t._game.enemies.alive():
-				left += 1
-			_t._expect(left == 0 and diver.phase == Diver.Phase.IDLE and not diver.get_node("AimRing").visible
+			_t._expect(_t._game.enemies.alive_count() == 0 and diver.phase == Diver.Phase.IDLE and not diver.get_node("AimRing").visible
 					and not diver.get_node("LockLane").visible,
 					"%s during the %s leaves no Diver and no warning" % [how, name])
 	await _t._reset_run()

@@ -10,6 +10,8 @@ const RADIUS := 0.55
 const POINTS := 10
 ## Units a second down the screen.
 const SPEED := 7.0
+## Seconds one full sway takes, from side to side and back.
+const SWAY_PERIOD := 2.4
 const VISUAL := preload("res://assets/enemies/vesper_scout/vesper_scout_visual.tscn")
 const CARRIER_COLOUR := Color(1.0, 0.85, 0.2)
 ## Half the drawn width of the ship (the model is 1.22 wide), and of a carrier,
@@ -18,10 +20,9 @@ const DRAWN_HALF_WIDTH := 0.61
 const CARRIER_RING_OUTER := 0.86
 const CARRIER_HALF_WIDTH := CARRIER_RING_OUTER
 
-## How far the ship sways each way, and the seconds one full sway takes. Zero
-## amplitude flies straight down. A negative amplitude starts the sway to the left.
+## How far the ship sways each way. Zero flies straight down; a negative number
+## starts the sway to the left.
 var sway := 0.0
-var sway_period := 1.0
 
 var _mark: Node3D
 var _centre_x := 0.0
@@ -41,11 +42,10 @@ func _init() -> void:
 
 
 ## Launches the scout at `start`. A `carrier` is marked and drops a crystal.
-## `amplitude` and `period` give the sway (see above).
-func launch_scout(start: Vector2, amplitude: float, carrier: bool, period: float) -> void:
+## `amplitude` is its sway (see above).
+func launch_scout(start: Vector2, amplitude: float, carrier: bool) -> void:
 	launch(start)
 	sway = amplitude
-	sway_period = period
 	_centre_x = start.x
 	_age = 0.0
 	drops_crystal = carrier
@@ -60,15 +60,15 @@ static func drawn_half_width(carrier: bool) -> float:
 
 ## How far to the side of its centre line a sway puts a scout `age` seconds after
 ## it appeared. The one formula: the ship and the checks both use it.
-static func sway_offset(amplitude: float, period: float, age: float) -> float:
-	return amplitude * sin(TAU * age / period)
+static func sway_offset(amplitude: float, age: float) -> float:
+	return amplitude * sin(TAU * age / SWAY_PERIOD)
 
 
 func step(delta: float, _jet_at: Vector2) -> void:
 	from = at()
 	position.y -= SPEED * delta
 	_age += delta
-	position.x = _centre_x + sway_offset(sway, sway_period, _age)
+	position.x = _centre_x + sway_offset(sway, _age)
 	# A scout that gets past costs nothing; it just leaves, and a carrier that
 	# gets away takes its crystal with it.
 	if position.y < Playfield.BOTTOM_Y:

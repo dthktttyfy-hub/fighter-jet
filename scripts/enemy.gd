@@ -2,7 +2,7 @@ class_name Enemy
 extends Node3D
 ## What every pooled enemy ship has in common: where it is and was, the size of
 ## its hit circle, what it is worth and whether it carries a crystal. Each type
-## (Scout today, the Diver next) adds its own look, launch and motion; Game never
+## (Scout, Diver) adds its own look, launch and motion; Game never
 ## moves a ship, it only asks whether one was hit and what that is worth.
 ##
 ## Ships are built once by Enemies and reused: launch() shows one, remove() hides it.

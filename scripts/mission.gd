@@ -1,19 +1,19 @@
 class_name Mission
 extends RefCounted
-## The first mission: three short waves of Vesper Scouts, each followed by a
-## breather, then the boss. This file holds every formation and every wave
+## The first mission: three short waves of Scouts and Divers, each followed
+## by a breather, then the boss. This file holds every formation and every wave
 ## timing, so a designer can change an interval, a gap or a sway here without
 ## touching combat, input or the HUD.
 ##
 ## Game owns one Mission and calls update() every physics tick while the jet is
-## flying. The Mission only decides WHEN and WHERE scouts appear (through
-## scout_requested); Game launches them from the Enemies pool and does all hit tests.
+## flying. The Mission only decides WHEN and WHERE ships appear (through
+## scout_requested and diver_requested); Game launches them from the Enemies pool and does all hit tests.
 ## Scouts enter at Playfield.TOP_Y, and their hit circle is Scout.RADIUS.
 ## docs/MISSION.md has the timeline and the rationale.
 
 ## One scout to put on screen: where, how far it sways each way (0 flies
-## straight), whether it carries the crystal, and the seconds of one sway.
-signal scout_requested(at: Vector2, sway: float, carrier: bool, sway_period: float)
+## straight) and whether it carries the crystal.
+signal scout_requested(at: Vector2, sway: float, carrier: bool)
 ## One Diver to put on screen: it comes in above the top edge at `x`.
 signal diver_requested(x: float)
 signal wave_started(number: int)
@@ -41,13 +41,12 @@ const V_OFFSETS: Array[Vector2] = [
 ## A sweeping row: ROW_SLOTS scouts ROW_SPACING apart, centred on x 0 (x +-4.5),
 ## with one slot left empty (the gap). The row moves as ONE piece: it falls and
 ## sways left and right, ROW_SWAY units each way, one full sway every
-## ROW_SWAY_PERIOD seconds, so it turns around smoothly and never leaves the sides
+## Scout.SWAY_PERIOD seconds, so it turns around smoothly and never leaves the sides
 ## (the outer scouts reach 4.5 + 0.4 = 4.9, the limit for a scout is 4.915). The
 ## outer slots are never the gap, so there is no free lane beside the row.
 const ROW_SPACING := 1.5
 const ROW_SLOTS := 7
 const ROW_SWAY := 0.4
-const ROW_SWAY_PERIOD := 2.4
 
 ## Every wave is a list of formations. Keys:
 ##   kind     "v", "row" or "diver"
@@ -115,8 +114,8 @@ func skip_to(number: int) -> void:
 		_start_wave(number)
 
 
-## Advances the mission. `scouts_alive` is how many scouts are still flying.
-func update(delta: float, scouts_alive: int) -> void:
+## Advances the mission. `ships_alive` is how many enemy ships are still flying.
+func update(delta: float, ships_alive: int) -> void:
 	match phase:
 		Phase.OPENING:
 			_timer -= delta
@@ -131,9 +130,9 @@ func update(delta: float, scouts_alive: int) -> void:
 				_spawn_formation(formations[_next_formation])
 				_next_formation += 1
 				spawned = true
-			# `scouts_alive` was counted before this tick's spawns, so it only
+			# `ships_alive` was counted before this tick's spawns, so it only
 			# counts as "none left" on a tick that spawned nothing.
-			if not spawned and _next_formation >= formations.size() and scouts_alive == 0:
+			if not spawned and _next_formation >= formations.size() and ships_alive == 0:
 				_start_breather()
 		Phase.BREATHER:
 			_timer -= delta
@@ -196,7 +195,7 @@ static func row_gap_clear_width() -> float:
 ## Where a row's gap is `seconds` after the row appeared.
 static func row_gap_x(formation: Dictionary, seconds: float) -> float:
 	return row_slot_x(int(formation["gap"])) \
-			+ Scout.sway_offset(float(formation["sway"]) * ROW_SWAY, ROW_SWAY_PERIOD, seconds)
+			+ Scout.sway_offset(float(formation["sway"]) * ROW_SWAY, seconds)
 
 
 ## How much room is left between the sides and the furthest any ship of this
@@ -242,4 +241,4 @@ func _spawn_formation(formation: Dictionary) -> void:
 		diver_requested.emit(float(formation["x"]))
 		return
 	for scout in layout(formation):
-		scout_requested.emit(scout["at"], scout["sway"], scout["carrier"], ROW_SWAY_PERIOD)
+		scout_requested.emit(scout["at"], scout["sway"], scout["carrier"])

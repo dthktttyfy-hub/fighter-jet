@@ -130,7 +130,9 @@ func _run() -> void:
 	sides.check_data()
 	await _check_row_gap_passable()
 	await sides.check_edges()
+	await sides.check_drawn_widths()
 	await sides.check_whole_mission()
+	await sides.check_wave_3_is_fair()
 	var diver := CheckDiver.new(self)
 	diver.check_data()
 	diver.check_plan()
@@ -138,9 +140,9 @@ func _run() -> void:
 	await diver.check_lock_and_dive()
 	await diver.check_sides()
 	await diver.check_shots()
+	await diver.check_lock_after_game_over()
 	await diver.check_pool()
 	await diver.check_cleanup()
-	await diver.check_lock_after_game_over()
 	var chain := CheckChain.new(self)
 	chain.check_data()
 	await chain.check_points()
@@ -1030,7 +1032,7 @@ func _check_row_geometry(formation: Dictionary, scouts: Array[Dictionary]) -> vo
 		var left := 1000.0
 		var right := -1000.0
 		for scout in scouts:
-			var x: float = scout["at"].x + Scout.sway_offset(scout["sway"], Mission.ROW_SWAY_PERIOD, seconds)
+			var x: float = scout["at"].x + Scout.sway_offset(scout["sway"], seconds)
 			left = minf(left, x)
 			right = maxf(right, x)
 		# The end scouts' edges reach past what the jet can reach, so there is no
