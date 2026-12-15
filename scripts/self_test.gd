@@ -129,6 +129,15 @@ func _run() -> void:
 	await _check_row_gap_passable()
 	await sides.check_edges()
 	await sides.check_whole_mission()
+	var diver := CheckDiver.new(self)
+	diver.check_data()
+	diver.check_plan()
+	await diver.check_phases()
+	await diver.check_lock_and_dive()
+	await diver.check_sides()
+	await diver.check_shots()
+	await diver.check_pool()
+	await diver.check_cleanup()
 	await _check_mission_flow()
 	await _check_restart_during_breather()
 	await _check_crystal_reaches_boss()
@@ -929,8 +938,9 @@ func _check_mission_data() -> void:
 			wave_kinds.append(formation["kind"])
 		kinds.append(wave_kinds)
 	_expect(kinds[0] == ["v", "v", "v"], "wave 1 is Vs of scouts")
-	_expect(kinds[1] == ["row", "row"], "wave 2 is sweeping rows")
-	_expect(kinds[2] == ["v", "row", "v", "row", "v"], "wave 3 alternates Vs and rows")
+	_expect(kinds[1] == ["row", "row", "diver", "diver"], "wave 2 is sweeping rows, then two Divers")
+	_expect(kinds[2] == ["v", "row", "diver", "diver", "v", "row", "v"],
+			"wave 3 alternates Vs and rows, with two Divers in the first quiet")
 
 	var lifetime := (Playfield.TOP_Y - Playfield.BOTTOM_Y + 1.1) / Scout.SPEED
 	for number in waves.size():
@@ -949,9 +959,11 @@ func _check_mission_data() -> void:
 				for scout in scouts:
 					lowest = lowest and scouts[0]["at"].y <= scout["at"].y
 				_expect(lowest, "the point of a V leads")
-			else:
+			elif formation["kind"] == "row":
 				_expect(scouts.size() == Mission.ROW_SLOTS - 1, "a row is every slot but one")
 				_check_row_geometry(formation, scouts)
+			else:
+				_expect(scouts.is_empty(), "a Diver formation brings no scouts")
 			var carriers := 0
 			for scout in scouts:
 				if scout["carrier"]:
@@ -1089,7 +1101,7 @@ func _check_mission_flow() -> void:
 	_expect(banner_seen, "the HUD announces the wave")
 	_expect(most >= Mission.ROW_SLOTS - 1 and most <= _game.enemies.scout_pool_size(),
 			"scouts stay within the pool (most at once %d of %d)" % [most, _game.enemies.scout_pool_size()])
-	_expect(_game.scouts_skipped == 0, "no scout was refused for lack of room")
+	_expect(_game.ships_skipped == 0, "no ship was refused for lack of room")
 	_expect(_game.kills >= 20, "the bot could shoot scouts down (%d)" % _game.kills)
 	_expect(_game.get_child_count() == nodes and _game.boss.get_child_count() == boss_nodes,
 			"a whole mission creates no new nodes")
@@ -1170,6 +1182,7 @@ func _check_restart_during_breather() -> void:
 
 func _connection_count() -> int:
 	return _game.mission.scout_requested.get_connections().size() \
+			+ _game.mission.diver_requested.get_connections().size() \
 			+ _game.mission.wave_started.get_connections().size() \
 			+ _game.mission.breather_started.get_connections().size() \
 			+ _game.mission.boss_called.get_connections().size() \

@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="vesper_diver.glb" id="1_ship"]
+
+[node name="VesperDiverVisual" type="Node3D"]
+
+[node name="Ship" parent="." instance=ExtResource("1_ship")]
+rotation = Vector3(1.5707963, 0, 0)

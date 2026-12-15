@@ -180,7 +180,7 @@ and they are cheap. Each item is a few lines of code and belongs in the mileston
 | `fighter_jet.glb` | Blender | 3000 | nose toward −Y, origin at centre |
 | `drone.glb` | Blender | 800 | |
 | `weaver.glb` | Blender | 1000 | |
-| `diver.glb` | Blender | 1200 | |
+| `vesper_diver.glb` | Blender | 2568 (accepted; at most 4 alive, each lighter than a Scout) | `docs/ENEMY_VESPER_DIVER.md` |
 | `gunship.glb` | Blender | 1500 | |
 | `cruiser.glb` | Blender | 6000 | boss |
 | `bullet_player.glb` | Blender or mesh primitive | 40 | capsule, emissive |

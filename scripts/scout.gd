@@ -64,7 +64,7 @@ static func sway_offset(amplitude: float, period: float, age: float) -> float:
 	return amplitude * sin(TAU * age / period)
 
 
-func step(delta: float) -> void:
+func step(delta: float, _jet_at: Vector2) -> void:
 	from = at()
 	position.y -= SPEED * delta
 	_age += delta

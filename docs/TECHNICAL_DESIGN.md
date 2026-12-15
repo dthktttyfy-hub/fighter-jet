@@ -36,7 +36,7 @@ fighter-jet/
 │   └── ui/{touch_joystick,fire_button}.tscn
 ├── scripts/
 │   ├── game.gd                   # the run: score, lives, order of a tick, hit decisions, restart
-│   ├── enemies.gd, enemy.gd, scout.gd   # pooled ships: shared state, the Scout, the pool (M3)
+│   ├── enemies.gd, enemy.gd, scout.gd, diver.gd   # pooled ships: shared state, the Scout, the Diver, the pools
 │   ├── guns.gd, shot.gd          # the jet's guns, twin shots, the shot pool
 │   ├── crystals.gd, effects.gd   # pick-up pool; burst pool
 │   ├── flat_material.gd          # the one plain unlit colour
@@ -325,7 +325,7 @@ node count and the node names are what they were) and never call back into it:
 
 | Part | Owns | Reports to `Game` by |
 |---|---|---|
-| `Enemies` (`enemies.gd`) with `Enemy` and `Scout` | the ship pools, each ship's look, hit circle, points, launch and motion | return values; `Game` loops over `ships` |
+| `Enemies` (`enemies.gd`) with `Enemy`, `Scout` and `Diver` | the ship pools, each ship's look, hit circle, points, launch and motion | return values; `Game` loops over `ships` |
 | `Guns` (`guns.gd`) with `Shot` | the shot pool, rhythm, twin shots and their timer, muzzle flashes | `twin_changed`; `Game` loops over `shots` |
 | `Crystals` (`crystals.gd`) | the crystal pool, drop, fall, pick-up circle | `collect()` returns how many were taken |
 | `Effects` (`effects.gd`) | the burst pool | nothing (pure looks) |

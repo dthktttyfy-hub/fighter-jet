@@ -64,8 +64,8 @@ var kills := 0
 var best_score := 0
 ## Seconds since the current run started.
 var run_time := 0.0
-## Scouts the mission wanted but the pool had no room for. Always 0 in a good run.
-var scouts_skipped := 0
+## Ships the mission wanted but the pool had no room for. Always 0 in a good run.
+var ships_skipped := 0
 ## The parts. Mission is plain data and timers; the boss is a child node; the rest
 ## build their pooled nodes as children of this one.
 var mission := Mission.new()
@@ -97,6 +97,7 @@ func _ready() -> void:
 	boss.name = "Boss"
 	add_child(boss)
 	mission.scout_requested.connect(_on_scout_requested)
+	mission.diver_requested.connect(_on_diver_requested)
 	mission.wave_started.connect(func(_n: int) -> void: _announce_stage())
 	mission.breather_started.connect(func(_n: int) -> void: _announce_stage())
 	mission.boss_called.connect(_on_boss_called)
@@ -122,7 +123,7 @@ func _physics_process(delta: float) -> void:
 		_over_time += delta
 		_check_restart()
 	guns.move(delta)
-	enemies.step(delta)
+	enemies.step(delta, _player_position())
 	crystals.step(delta)
 	_resolve_shot_hits()
 	_resolve_boss_hits()
@@ -141,7 +142,7 @@ func restart() -> void:
 	lives = START_LIVES
 	kills = 0
 	run_time = 0.0
-	scouts_skipped = 0
+	ships_skipped = 0
 	mission.reset()
 	guns.reset()
 	_protection = 0.0
@@ -225,7 +226,12 @@ func _on_twin_changed(active: bool) -> void:
 
 func _on_scout_requested(at: Vector2, sway: float, carrier: bool, sway_period: float) -> void:
 	if enemies.launch_scout(at, sway, carrier, sway_period) == null:
-		scouts_skipped += 1
+		ships_skipped += 1
+
+
+func _on_diver_requested(x: float) -> void:
+	if enemies.launch_diver(x) == null:
+		ships_skipped += 1
 
 
 func _announce_stage() -> void:

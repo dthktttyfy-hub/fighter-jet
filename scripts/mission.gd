@@ -14,6 +14,8 @@ extends RefCounted
 ## One scout to put on screen: where, how far it sways each way (0 flies
 ## straight), whether it carries the crystal, and the seconds of one sway.
 signal scout_requested(at: Vector2, sway: float, carrier: bool, sway_period: float)
+## One Diver to put on screen: it comes in above the top edge at `x`.
+signal diver_requested(x: float)
 signal wave_started(number: int)
 ## A hazard-free pause began. `next_wave` is 0 when the boss comes next.
 signal breather_started(next_wave: int)
@@ -48,9 +50,9 @@ const ROW_SWAY := 0.4
 const ROW_SWAY_PERIOD := 2.4
 
 ## Every wave is a list of formations. Keys:
-##   kind     "v" or "row"
+##   kind     "v", "row" or "diver"
 ##   delay    seconds after the wave starts
-##   x        v: x of the point scout
+##   x        v: x of the point scout; diver: x it comes in at and hovers at
 ##   gap      row: slot left empty, 1 .. ROW_SLOTS - 2 (3 is the middle)
 ##   sway     row: 1.0 starts the sway to the right, -1.0 to the left
 ##   carrier  true: the point scout (v) carries the crystal
@@ -62,15 +64,22 @@ const WAVES: Array = [
 		{"kind": "v", "delay": 2.0, "x": 2.25, "carrier": true},
 		{"kind": "v", "delay": 4.0, "x": 0.0},
 	],
-	# Wave 2: two swaying rows, starting in opposite directions.
+	# Wave 2: two swaying rows, starting in opposite directions, then two Divers.
 	[
 		{"kind": "row", "delay": 0.0, "gap": 1, "sway": 1.0},
 		{"kind": "row", "delay": 3.5, "gap": 5, "sway": -1.0},
+		# Two Divers, one from each side, once the second row has passed the jet.
+		{"kind": "diver", "delay": 6.0, "x": -3.0},
+		{"kind": "diver", "delay": 6.9, "x": 3.0},
 	],
-	# Wave 3: V, row, V, row. The last V's point scout carries a crystal for the boss.
+	# Wave 3: V, row, two Divers, V, row, V. The last V's point scout carries a crystal for the boss.
 	[
 		{"kind": "v", "delay": 0.0, "x": 0.0},
 		{"kind": "row", "delay": 2.6, "gap": 3, "sway": 1.0},
+		# Two Divers between the rows: they dive in the quiet after the first row has
+		# left the jet's area and before the second one reaches it.
+		{"kind": "diver", "delay": 4.0, "x": 3.0},
+		{"kind": "diver", "delay": 4.7, "x": -3.0},
 		{"kind": "v", "delay": 5.2, "x": -2.25},
 		{"kind": "row", "delay": 7.8, "gap": 2, "sway": -1.0},
 		{"kind": "v", "delay": 10.4, "x": 2.25, "carrier": true},
@@ -154,6 +163,8 @@ func status_text() -> String:
 ## "sway" is how far it sways each way (0 for a V); a row sways as one piece.
 static func layout(formation: Dictionary) -> Array[Dictionary]:
 	var scouts: Array[Dictionary] = []
+	if formation["kind"] == "diver":
+		return scouts
 	if formation["kind"] == "v":
 		for i in V_OFFSETS.size():
 			scouts.append({
@@ -195,6 +206,8 @@ static func row_gap_x(formation: Dictionary, seconds: float) -> float:
 ## mission data when it is.
 static func side_room(formation: Dictionary) -> float:
 	var room := INF
+	if formation["kind"] == "diver":
+		return Playfield.side_limit(Diver.AIM_HALF_WIDTH) - absf(float(formation["x"]))
 	for scout in layout(formation):
 		var furthest := absf(scout["at"].x) + absf(scout["sway"])
 		room = minf(room, Playfield.side_limit(Scout.drawn_half_width(scout["carrier"])) - furthest)
@@ -225,5 +238,8 @@ func _call_boss() -> void:
 
 
 func _spawn_formation(formation: Dictionary) -> void:
+	if formation["kind"] == "diver":
+		diver_requested.emit(float(formation["x"]))
+		return
 	for scout in layout(formation):
 		scout_requested.emit(scout["at"], scout["sway"], scout["carrier"], ROW_SWAY_PERIOD)

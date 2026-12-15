@@ -165,7 +165,23 @@ func _dodge_target(number: int, seconds: float) -> float:
 		if formation["kind"] == "row":
 			if age >= crossing - 1.2 and age <= crossing + 0.5:
 				return Mission.row_gap_x(formation, maxf(age, crossing))
-		elif age >= crossing - 0.9 and age <= crossing + 1.0:
+		elif formation["kind"] == "v" and age >= crossing - 0.9 and age <= crossing + 1.0:
 			var point := float(formation["x"])
 			return 4.0 if absf(point) < 1.0 else -signf(point) * 3.0
+	return _away_from_dives(here)
+
+
+## Steps out of the way of a Diver that has locked on: sideways of its path, with
+## room to spare, at the jet's height.
+func _away_from_dives(here: float) -> float:
+	for ship: Enemy in _t._game.enemies.alive():
+		if not ship is Diver:
+			continue
+		var diver := ship as Diver
+		if diver.phase != Diver.Phase.LOCK and diver.phase != Diver.Phase.DIVE:
+			continue
+		var line_x: float = diver.position.x + diver.dive_direction.x \
+				* (diver.position.y - _t._player.position.y) / -diver.dive_direction.y
+		if absf(line_x - here) < 1.6:
+			return clampf(line_x + (1.8 if line_x <= here else -1.8), -JET_REACH, JET_REACH)
 	return here

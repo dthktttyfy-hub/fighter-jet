@@ -40,6 +40,7 @@ func remove() -> void:
 	visible = false
 
 
-## Moves the ship for one physics tick. Each type overrides this.
-func step(_delta: float) -> void:
+## Moves the ship for one physics tick. `jet_at` is where the jet is now; only a
+## ship that reacts to the jet (the Diver) looks at it. Each type overrides this.
+func step(_delta: float, _jet_at: Vector2) -> void:
 	pass

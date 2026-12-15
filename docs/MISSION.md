@@ -17,6 +17,7 @@ GET READY -> WAVE 1 -> breather -> WAVE 2 -> breather -> WAVE 3 -> breather -> B
 | Waves, formations, timing, breathers | `scripts/mission.gd` | the `WAVES` table and the constants at the top |
 | Alien eye boss, pulse fan, phases | `scripts/boss.gd` | the constants at the top |
 | Scout (look, speed, radius, points) and the ship pool | `scripts/scout.gd`, `scripts/enemies.gd` | `Scout.SPEED`, `Scout.RADIUS`, `Scout.POINTS`, `Enemies.SCOUT_POOL_SIZE` |
+| Diver (phases, speeds, hover time, radius, points) | `scripts/diver.gd` | `Diver.HOVER_TIME`, `Diver.LOCK_TIME`, `Diver.DIVE_SPEED`, `Diver.HOVER_Y`, `Enemies.DIVER_POOL_SIZE` |
 | Guns and twin shots | `scripts/guns.gd` | `Guns.TWIN_TIME`, `Guns.FIRE_INTERVAL`, the muzzles |
 | Crystals | `scripts/crystals.gd` | `Crystals.SPEED`, `Crystals.RADIUS` |
 | Top and bottom edges of the field | `scripts/playfield.gd` | `Playfield.TOP_Y`, `Playfield.BOTTOM_Y` |
@@ -24,7 +25,7 @@ GET READY -> WAVE 1 -> breather -> WAVE 2 -> breather -> WAVE 3 -> breather -> B
 | Wave banner, twin timer, boss bar, victory panel | `scripts/hud.gd` | |
 | Checks | `scripts/self_test.gd`, `scripts/mission_trace.gd`, `tools/play_check.cjs` | |
 
-`Mission` knows nothing about nodes. It only emits `scout_requested(at, sway, carrier, sway_period)`,
+`Mission` knows nothing about nodes. It only emits `scout_requested(at, sway, carrier, sway_period)`, `diver_requested(x)`,
 `wave_started`, `breather_started` and `boss_called`, and `Game` launches the ships from the `Enemies` pool.
 
 ## Waves (#27)
@@ -47,8 +48,8 @@ pulses may leave through the sides.
 | Wave | Formations (delay after wave start) |
 |---|---|
 | 1 | V at x -2.25 (0 s), V at x 2.25 with the crystal carrier (2.0 s), V at x 0 (4.0 s) |
-| 2 | Row with slot 1 empty, swaying right first (0 s), row with slot 5 empty, swaying left first (3.5 s) |
-| 3 | V at x 0 (0 s), row gap 3 (2.6 s), V at x -2.25 (5.2 s), row gap 2 (7.8 s), V at x 2.25 with the carrier (10.4 s) |
+| 2 | Row with slot 1 empty, swaying right first (0 s), row with slot 5 empty, swaying left first (3.5 s), Diver at x -3 (6.0 s), Diver at x 3 (6.9 s) |
+| 3 | V at x 0 (0 s), row gap 3 (2.6 s), Diver at x 3 (4.0 s), Diver at x -3 (4.7 s), V at x -2.25 (5.2 s), row gap 2 (7.8 s), V at x 2.25 with the carrier (10.4 s) |
 
 A wave ends when its last formation has spawned and no Scout is alive (killed or escaped).
 Then a breather runs with no hazards: 3.0 s after waves 1 and 2, 2.0 s before the boss. The
@@ -62,6 +63,36 @@ WAVE 3 20.08 | WAVE 3 CLEAR 32.47 | BOSS 34.48
 ```
 
 A human who misses shots takes longer, because a wave waits for its Scouts to die or leave.
+
+## Divers (#37)
+
+The Vesper Diver is the one enemy that reacts to the jet (`scripts/diver.gd`, a pooled `Enemy` like the
+Scout; the model kit is described in `docs/ENEMY_VESPER_DIVER.md`). A fixed pool of 4 is built once.
+
+| Phase | What happens | Value (in `diver.gd`) |
+|---|---|---|
+| Enter | Comes in over the top edge at its x, stops at hover height | 7 units/s, stops at y 7.0 (0.57 s) |
+| Aim | Hovers; a red ring pulses around it and the ship shakes | `HOVER_TIME` 1.5 s in all, minus the lock |
+| Lock | The nose turns to where the jet is **at that moment**; the ring becomes a red lane along the path | `LOCK_TIME` 0.5 s |
+| Dive | Straight along that path, never steering again, then out under the bottom edge | `DIVE_SPEED` 14 units/s |
+
+- It stays inside the sides for the whole dive. When the straight line through the jet would leave through
+  a side (`Diver.plan_dive`), the dive is made steeper, ending at the side limit. The model turns, so its
+  drawn half width is half its diagonal, 0.74 (`Diver.DRAWN_HALF_WIDTH`); while aiming the ring is the widest
+  part (0.85).
+- One shot destroys it for 35 points. It drops no crystal. Getting past costs nothing. Touching the jet costs
+  one life and breaks it up, as with a Scout, and the blink protection after a hit works the same.
+- The warning is shape and movement as well as colour (a pulsing ring, a shaking ship, then a thin lane), and
+  nothing flashes the whole screen.
+- Where they come from is data in `mission.gd`: `{"kind": "diver", "delay": s, "x": x}`. Wave 1 has none. Wave 2
+  has two (x -3 at 6.0 s, x 3 at 6.9 s), after the second row has passed the jet. Wave 3 has two between its
+  rows (x 3 at 4.0 s, x -3 at 4.7 s) and none after the last carrier V (10.4 s), so the crystal still reaches the boss.
+- **A Diver never dives while a row is crossing the jet's area.** The data check measures this for every Diver
+  with the jet at any corner of its area (the line may be steepened, so the longest dive counts): at least 0.15 s
+  must be left, and the final data has 0.30 s. The suggested wave 3 times in the issue (4.0 s and 4.9 s) left
+  0.10 s, so the second Diver comes at 4.7 s.
+- At most 4 Divers are alive at once in the mission data; a fifth launch is refused (`ships_skipped`).
+- Phone-size pictures: [aiming](art/diver-aim.png), [locked](art/diver-lock.png), [diving](art/diver-dive.png).
 
 ## Crystal carrier and twin shots (#28)
 
@@ -108,7 +139,7 @@ the screen. Replay starts a fresh run from `GET READY`.
 
 ```
 export GODOT="$HOME/Apps/Godot/Godot_v4.7.2-stable_win64_console.exe"
-bash tools/check.sh                       # import + self-test, 485 checks
+bash tools/check.sh                       # import + self-test, 611 checks
 bash tools/build_web.sh                   # build/web
 bash tools/build_web.sh --debug           # build/web-debug (self-test hook)
 node tools/web_check.cjs build/web-debug --selftest
@@ -137,7 +168,7 @@ Console lines used by the browser check: `RUN start`, `RUN stage=<text>`, `RUN k
 "$HOME/Apps/Godot/Godot_v4.7.2-stable_win64.exe" --path . --resolution 720x1280 -- --shot=out.png --wave=2
 ```
 
-Stages: `--wave=1|2|3`, `--crystal`, `--twin`, `--boss-warning`, `--boss-open`, `--victory`.
+Stages: `--wave=1|2|3`, `--diver-aim`, `--diver-lock`, `--diver-dive`, `--crystal`, `--twin`, `--boss-warning`, `--boss-open`, `--victory`.
 The debug hook `Game.skip_to_wave(n)` (n above 3 calls the boss) exists for these and for tests.
 
 Phone-size (720x1280) pictures from those stages: [wave 1](art/mission-wave1.png), [wave 2](art/mission-wave2.png), [wave 3](art/mission-wave3.png),

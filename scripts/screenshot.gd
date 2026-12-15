@@ -45,7 +45,8 @@ func _requested_path() -> String:
 
 ## Optional "--combat": a fixed fight, with the guns firing and one drone about
 ## to break up. Optional "--game-over": the end-of-run panel. Mission pictures:
-## "--wave=1|2|3" (a wave a moment after it appears), "--crystal" (a marked carrier
+## "--wave=1|2|3" (a wave a moment after it appears), "--diver-aim", "--diver-lock",
+## "--diver-dive" (a Diver in that phase, aimed at the jet), "--crystal" (a marked carrier
 ## and a crystal), "--twin" (twin shots firing), "--boss-warning", "--boss-open"
 ## and "--victory". The jet gets many lives so the picture is not cut short.
 func _stage_combat() -> void:
@@ -72,6 +73,17 @@ func _stage_combat() -> void:
 		game.lives = 1000
 		game.skip_to_wave(number)
 		await get_tree().create_timer(1.1).timeout
+	elif args.has("--diver-aim") or args.has("--diver-lock") or args.has("--diver-dive"):
+		game.set_spawning(false)
+		game.clear_field()
+		game.lives = 1000
+		var jet := get_parent().get_node("Playfield/Player") as Node3D
+		jet.position = Vector3(-1.5, -5.0, 0.0)
+		var diver := game.enemies.launch_diver(2.0)
+		var wanted := Diver.Phase.AIM if args.has("--diver-aim") \
+				else (Diver.Phase.LOCK if args.has("--diver-lock") else Diver.Phase.DIVE)
+		await _until(func() -> bool: return diver.phase == wanted)
+		await get_tree().create_timer(0.3 if wanted == Diver.Phase.DIVE else 0.1).timeout
 	elif args.has("--crystal"):
 		game.set_spawning(false)
 		game.clear_field()
