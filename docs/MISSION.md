@@ -118,8 +118,14 @@ Console lines used by the browser check: `RUN start`, `RUN stage=<text>`, `RUN k
 Stages: `--wave=1|2|3`, `--crystal`, `--twin`, `--boss-warning`, `--boss-open`, `--victory`.
 The debug hook `Game.skip_to_wave(n)` (n above 3 calls the boss) exists for these and for tests.
 
+Phone-size (720x1280) pictures from those stages: [wave 2](art/mission-wave2.png),
+[marked carriers](art/mission-crystal.png), [twin shots](art/mission-twin.png),
+[boss warning](art/mission-boss-warning.png), [boss eye open](art/mission-boss-open.png),
+[victory](art/mission-victory.png).
+
 ## Known limits
 
+- The browser self-test takes about 8.5 minutes (it was about 6 before); CI's job limit is 25.
 - Boss health, the 3 s window and the fan gaps are untested on a real phone; they are values to tune.
 - The normal build cannot reach the boss without playing through; the self-test and pictures do.
 - The five-wave plan, other enemy types and the cruiser in `GAME_DESIGN.md` are future work.
