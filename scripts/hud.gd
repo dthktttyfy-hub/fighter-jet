@@ -1,6 +1,7 @@
 class_name Hud
 extends CanvasLayer
-## Score, lives, the game-over panel, a short controls hint and a red edge glow
+## Score, lives, the mission stage and twin-shot timer, the boss warning and health
+## bar, the game-over and victory panel, a short controls hint and a red edge glow
 ## when the jet is hit. It only shows what the Game reports; it holds no run state.
 ##
 ## Text is large, white with a dark outline, so it reads on any part of the sky.
@@ -11,6 +12,12 @@ const HINT_TIME := 5.0
 ## How long the red edge glow lasts after a hit, in seconds.
 const HIT_GLOW_TIME := 0.35
 const MARGIN := 32.0
+## How long the big wave banner stays, and the "twin shot ended" note.
+const BANNER_TIME := 2.0
+const TWIN_END_NOTE_TIME := 1.2
+## Below this many seconds the twin-shot timer blinks.
+const TWIN_WARN_TIME := 2.0
+const BOSS_BAR_SIZE := Vector2(420.0, 20.0)
 
 @export var game_path := NodePath("../Game")
 
@@ -22,9 +29,18 @@ var _over_panel: Control
 var _over_score: Label
 var _over_best: Label
 var _over_prompt: Label
+var _over_title: Label
 var _glow: Control
+var _stage: Label
+var _banner: Label
+var _twin: Label
+var _alert: Label
+var _boss_bar: Control
+var _boss_fill: ColorRect
 var _hint_left := HINT_TIME
 var _glow_left := 0.0
+var _banner_left := 0.0
+var _twin_note_left := 0.0
 
 
 func _ready() -> void:
@@ -35,12 +51,17 @@ func _ready() -> void:
 	_game.player_hit.connect(_on_player_hit)
 	_game.run_started.connect(_on_run_started)
 	_game.run_ended.connect(_on_run_ended)
+	_game.victory.connect(_on_victory)
+	_game.stage_changed.connect(_on_stage_changed)
+	_game.twin_changed.connect(_on_twin_changed)
 	_on_score_changed(_game.score)
 	_on_lives_changed(_game.lives)
 	_over_panel.visible = _game.state == Game.State.GAME_OVER
+	_on_stage_changed(_game.mission.status_text())
 
 
 func _process(delta: float) -> void:
+	_update_mission_display(delta)
 	if _hint.visible:
 		_hint_left -= delta
 		_hint.modulate.a = clampf(_hint_left, 0.0, 1.0)
@@ -50,6 +71,44 @@ func _process(delta: float) -> void:
 		_glow.queue_redraw()
 	if _over_panel.visible:
 		_over_prompt.visible = _game.restart_unlocked()
+
+
+## The wave banner, twin-shot timer, boss warning and health bar, read from Game.
+func _update_mission_display(delta: float) -> void:
+	_banner_left = maxf(_banner_left - delta, 0.0)
+	_banner.visible = _banner_left > 0.0
+	_banner.modulate.a = clampf(_banner_left / (BANNER_TIME * 0.5), 0.0, 1.0)
+
+	_twin_note_left = maxf(_twin_note_left - delta, 0.0)
+	if _game.twin_active():
+		var left := _game.twin_time_left()
+		_twin.text = "TWIN SHOT %.1f" % left
+		_twin.visible = left > TWIN_WARN_TIME or fmod(left * 4.0, 1.0) < 0.6
+		_twin.modulate = Color(0.5, 1.0, 1.0)
+	elif _twin_note_left > 0.0:
+		_twin.text = "TWIN SHOT ENDED"
+		_twin.visible = true
+		_twin.modulate = Color(1.0, 0.7, 0.4)
+	else:
+		_twin.text = ""
+		_twin.visible = false
+
+	var boss := _game.boss
+	_boss_bar.visible = boss.is_active()
+	if _boss_bar.visible:
+		_boss_fill.size.x = BOSS_BAR_SIZE.x * boss.health_fraction()
+	var alert := ""
+	if _game.state == Game.State.PLAYING:
+		if boss.phase == Boss.Phase.WARNING:
+			alert = "WARNING!"
+		elif boss.phase == Boss.Phase.EXPOSED:
+			alert = "EYE OPEN: FIRE!"
+	_alert.text = alert
+	_alert.visible = alert != ""
+	if boss.phase == Boss.Phase.WARNING:
+		_alert.modulate = Color(1.0, 0.35, 0.3)
+	else:
+		_alert.modulate = Color(1.0, 0.95, 0.5)
 
 
 func score_text() -> String:
@@ -66,6 +125,33 @@ func is_game_over_shown() -> bool:
 
 func game_over_text() -> String:
 	return "%s %s %s" % [_over_score.text, _over_best.text, _over_prompt.text]
+
+
+func is_victory_shown() -> bool:
+	return _over_panel.visible and _over_title.text.begins_with("MISSION")
+
+
+func stage_text() -> String:
+	return _stage.text
+
+
+## The big "WAVE n" banner, or "" once it has faded.
+func banner_text() -> String:
+	return _banner.text if _banner.visible else ""
+
+
+## "TWIN SHOT n.n" while it runs, a short "ended" note afterwards, else "".
+func twin_text() -> String:
+	return _twin.text if _twin.visible else ""
+
+
+## "WARNING!", "EYE OPEN: FIRE!" or "".
+func alert_text() -> String:
+	return _alert.text if _alert.visible else ""
+
+
+func is_boss_bar_shown() -> bool:
+	return _boss_bar.visible
 
 
 func is_hint_shown() -> bool:
@@ -91,12 +177,35 @@ func _on_player_hit(_lives_left: int) -> void:
 
 func _on_run_started() -> void:
 	_over_panel.visible = false
+	_banner_left = 0.0
+	_twin_note_left = 0.0
 	_glow_left = 0.0
 	_glow.queue_redraw()
 
 
+func _on_stage_changed(text: String) -> void:
+	_stage.text = text
+	_banner.text = text
+	_banner_left = BANNER_TIME
+
+
+func _on_twin_changed(active: bool) -> void:
+	if not active and _game.state == Game.State.PLAYING:
+		_twin_note_left = TWIN_END_NOTE_TIME
+
+
+func _on_victory(score: int) -> void:
+	_hint.visible = false
+	_over_title.text = "MISSION\nCOMPLETE"
+	_over_score.text = "SCORE %d" % score
+	_over_best.text = "BEST %d" % _game.best_score
+	_over_prompt.visible = false
+	_over_panel.visible = true
+
+
 func _on_run_ended(score: int) -> void:
 	_hint.visible = false
+	_over_title.text = "GAME OVER"
 	_over_score.text = "SCORE %d" % score
 	_over_best.text = "BEST %d" % _game.best_score
 	_over_prompt.visible = false
@@ -134,6 +243,61 @@ func _build() -> void:
 	_lives.offset_top = MARGIN
 	root.add_child(_lives)
 
+	_stage = _label("Stage", 32)
+	_stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stage.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_stage.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_stage.offset_top = 92.0
+	root.add_child(_stage)
+
+	_twin = _label("Twin", 32)
+	_twin.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_twin.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_twin.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_twin.offset_top = 134.0
+	_twin.visible = false
+	root.add_child(_twin)
+
+	_boss_bar = Control.new()
+	_boss_bar.name = "BossBar"
+	_boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_boss_bar.offset_left = -BOSS_BAR_SIZE.x / 2.0
+	_boss_bar.offset_right = BOSS_BAR_SIZE.x / 2.0
+	_boss_bar.offset_top = 182.0
+	_boss_bar.offset_bottom = 182.0 + BOSS_BAR_SIZE.y
+	var back := ColorRect.new()
+	back.color = Color(0.02, 0.03, 0.08, 0.8)
+	back.size = BOSS_BAR_SIZE
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_bar.add_child(back)
+	_boss_fill = ColorRect.new()
+	_boss_fill.name = "Fill"
+	_boss_fill.color = Color(1.0, 0.3, 0.3)
+	_boss_fill.size = BOSS_BAR_SIZE
+	_boss_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_bar.add_child(_boss_fill)
+	_boss_bar.visible = false
+	root.add_child(_boss_bar)
+
+	_banner = _label("Banner", 76)
+	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.set_anchors_preset(Control.PRESET_CENTER)
+	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_banner.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_banner.offset_top = -330.0
+	_banner.visible = false
+	root.add_child(_banner)
+
+	_alert = _label("Alert", 60)
+	_alert.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_alert.set_anchors_preset(Control.PRESET_CENTER)
+	_alert.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_alert.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_alert.offset_top = -200.0
+	_alert.visible = false
+	root.add_child(_alert)
+
 	_hint = _label("Hint", 32)
 	_hint.text = ("Left thumb: steer\nRight thumb: hold to fire" if _touch_controls()
 			else "Move: arrows, WASD or stick\nFire: hold Space or A")
@@ -161,6 +325,7 @@ func _build() -> void:
 	_over_panel.add_child(column)
 	var title := _label("Title", 84)
 	title.text = "GAME OVER"
+	_over_title = title
 	column.add_child(title)
 	_over_score = _label("FinalScore", 48)
 	column.add_child(_over_score)
