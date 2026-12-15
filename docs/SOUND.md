@@ -37,15 +37,15 @@ Read them in `SoundFx.SOUNDS`; this document does not repeat them so there is on
 
 ## How it behaves
 
-- **Voices.** A fixed set of 8 players is built once. At most `RESERVED` (2) are ever taken by quiet sounds, so a hit,
-  a Diver lock or the boss warning always has one; if all are busy an important sound takes the quietest, oldest one.
+- **Voices.** A fixed set of 8 players is built once. The last `RESERVED` (2) free ones are only for important sounds, so a hit,
+  a Diver lock or the boss warning finds one; if all are busy an important sound takes the quietest, oldest one.
   Each sound also has its own limit (a shot may use 2 voices). Nothing is created while playing.
 - **First input.** Browsers keep a page silent until the first key or touch. Nothing plays, and nothing is queued, before
   that press, so sounds missed earlier do not all play at once. There is no "sound on" step.
 - **Background.** A hidden page (or lost focus) stops every voice and keeps the game quiet until it is back.
 - **No audio device or a refusing browser.** The players play nothing and nothing is logged as an error.
 - **Mute.** A speaker button at the top right (`scenes/ui/mute_button.tscn`, 96 x 96 touch area at the top right, under
-  the lives text and clear of the stick and fire button) or the `M` key. The icon shows sound waves when on and a
+  the lives text and clear of the stick and fire button) or the `M` key (the `mute` action in `project.godot`). The icon shows sound waves when on and a
   cross when muted ([on](art/mute-on.png), [muted](art/mute-off.png)). It works on any screen, including the final panels,
   never fires, steers or restarts (even with a finger on the stick or fire), never takes keyboard focus, and lasts until the page reloads.
 

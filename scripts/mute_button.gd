@@ -1,6 +1,6 @@
 class_name MuteButton
 extends Control
-## The sound on/off button at the top right (#39) and its keyboard key, M.
+## The sound on/off button at the top right (#39) and its key (the `mute` action, M).
 ##
 ## It only asks SoundFx to mute or unmute and draws the answer: a speaker with
 ## waves when sound is on, the same speaker crossed out when it is off. A press on
@@ -30,11 +30,9 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey:
-		var key := event as InputEventKey
-		if key.pressed and not key.echo and key.physical_keycode == KEY_M:
-			_toggle()
-			get_viewport().set_input_as_handled()
+	if event.is_action_pressed("mute"):
+		_toggle()
+		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed and not touch.canceled:
