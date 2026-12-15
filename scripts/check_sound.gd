@@ -12,6 +12,8 @@ extends RefCounted
 const MAX_SECONDS := 1.6
 const PEAK_LIMIT_DB := -3.0
 const TOTAL_LIMIT_BYTES := 400 * 1024
+## A wave file is its samples plus this header; an export only holds the samples.
+const WAV_HEADER_BYTES := 44
 ## A press on the key that is neither a game key nor M.
 const NEUTRAL_KEY := KEY_F13
 
@@ -45,9 +47,10 @@ func _press_key(code: Key) -> void:
 
 
 func check_files() -> void:
-	var folder := DirAccess.open(SoundFx.SOUND_FOLDER)
+	# ResourceLoader lists the sounds the way the game loads them, so this also works in
+	# an export, where only the imported copies exist.
 	var found: Array[String] = []
-	for file in folder.get_files():
+	for file in ResourceLoader.list_directory(SoundFx.SOUND_FOLDER):
 		if file.ends_with(".wav"):
 			found.append(file.get_basename())
 	found.sort()
@@ -57,11 +60,11 @@ func check_files() -> void:
 	var total := 0
 	for sound: String in SoundFx.SOUNDS:
 		var path := "%s%s.wav" % [SoundFx.SOUND_FOLDER, sound]
-		total += FileAccess.get_file_as_bytes(path).size()
 		var stream := load(path) as AudioStreamWAV
 		_t._expect(stream != null, "%s loads as a wave sound" % sound)
 		if stream == null:
 			continue
+		total += stream.data.size() + WAV_HEADER_BYTES
 		_t._expect(not stream.stereo and stream.format == AudioStreamWAV.FORMAT_16_BITS,
 				"%s is mono and 16-bit" % sound)
 		_t._expect(stream.get_length() > 0.04 and stream.get_length() <= MAX_SECONDS,
