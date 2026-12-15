@@ -22,7 +22,7 @@ GET READY -> WAVE 1 -> breather -> WAVE 2 -> breather -> WAVE 3 -> breather -> B
 | Top and bottom edges of the field | `scripts/playfield.gd` | `Playfield.TOP_Y`, `Playfield.BOTTOM_Y` |
 | Win, loss, lives, score rules | `scripts/game.gd` | `START_LIVES`, `PROTECTION_TIME`, `BOSS_SCORE` |
 | Wave banner, twin timer, boss bar, victory panel | `scripts/hud.gd` | |
-| Checks | `scripts/self_test.gd`, `scripts/mission_trace.gd`, `tools/play_check.cjs` | |
+| Checks | `scripts/self_test.gd`, `tools/play_check.cjs` | |
 
 `Mission` knows nothing about nodes. It only emits `scout_requested(at, drift, carrier)`,
 `wave_started`, `breather_started` and `boss_called`, and `Game` launches the ships from the `Enemies` pool.
