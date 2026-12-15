@@ -4,6 +4,7 @@ extends Node3D
 ##     godot --path . -- --selftest          run the automated checks
 ##     godot --path . -- --shot              save a picture to user://shot.png
 ##     godot --path . -- --shot=C:/pic.png   save it somewhere else
+##     godot --headless --path . -- --trace=C:/out.txt   play one mission and write what happened
 
 
 func _ready() -> void:
@@ -14,14 +15,17 @@ func _ready() -> void:
 			_start_check("res://scripts/self_test.gd")
 		elif argument == "--shot" or argument.begins_with("--shot="):
 			_start_check("res://scripts/screenshot.gd")
+		elif argument.begins_with("--trace="):
+			_start_check("res://scripts/mission_trace.gd").start(argument.trim_prefix("--trace="))
 
 
-func _start_check(script_path: String) -> void:
+func _start_check(script_path: String) -> Node:
 	var script := load(script_path) as GDScript
 	if script == null or not script.can_instantiate():
 		push_error("Cannot run %s" % script_path)
 		get_tree().quit(1)
-		return
+		return null
 	var check := Node.new()
 	check.set_script(script)
 	add_child(check)
+	return check

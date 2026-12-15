@@ -7,7 +7,8 @@ extends RefCounted
 ##
 ## Game owns one Mission and calls update() every physics tick while the jet is
 ## flying. The Mission only decides WHEN and WHERE scouts appear (through
-## scout_requested); Game turns them into pooled drones and does all hit tests.
+## scout_requested); Game launches them from the Enemies pool and does all hit tests.
+## Scouts enter at Playfield.TOP_Y, and their hit circle is Scout.RADIUS.
 ## docs/MISSION.md has the timeline and the rationale.
 
 ## One scout to put on screen: where, how fast it drifts sideways, and whether
@@ -27,9 +28,6 @@ const OPENING_DELAY := 1.5
 const BREATHER_TIME := 3.0
 ## The same pause before the boss, a little shorter so the crystal is still useful.
 const BOSS_BREATHER_TIME := 2.0
-## Scouts appear at this height, the top edge of the field. Keep equal to
-## Game.TOP_Y; the self-test fails if they differ.
-const SPAWN_Y := 11.0
 
 ## A V of five scouts, offsets from the point scout. The point is lowest, so it
 ## arrives first and is the one to shoot.
@@ -42,9 +40,6 @@ const V_OFFSETS: Array[Vector2] = [
 ## 13 slots reach x +-9, so the drift never uncovers the playable width (+-4.6).
 const ROW_SPACING := 1.5
 const ROW_SLOTS := 13
-## Scouts are circles of this radius for hits. Keep equal to Game.DRONE_RADIUS;
-## the self-test fails if they differ.
-const SCOUT_RADIUS := 0.55
 
 ## Every wave is a list of formations. Keys:
 ##   kind     "v" or "row"
@@ -155,7 +150,7 @@ static func layout(formation: Dictionary) -> Array[Dictionary]:
 	if formation["kind"] == "v":
 		for i in V_OFFSETS.size():
 			scouts.append({
-				"at": Vector2(float(formation["x"]) + V_OFFSETS[i].x, SPAWN_Y + V_OFFSETS[i].y),
+				"at": Vector2(float(formation["x"]) + V_OFFSETS[i].x, Playfield.TOP_Y + V_OFFSETS[i].y),
 				"drift": 0.0,
 				"carrier": i == 0 and bool(formation.get("carrier", false)),
 			})
@@ -164,7 +159,7 @@ static func layout(formation: Dictionary) -> Array[Dictionary]:
 			if slot == int(formation["gap"]):
 				continue
 			scouts.append({
-				"at": Vector2(row_slot_x(slot), SPAWN_Y),
+				"at": Vector2(row_slot_x(slot), Playfield.TOP_Y),
 				"drift": float(formation["drift"]),
 				"carrier": false,
 			})
@@ -177,7 +172,7 @@ static func row_slot_x(slot: int) -> float:
 
 ## Free width in the gap of a row, between the edges of the two scouts beside it.
 static func row_gap_clear_width() -> float:
-	return 2.0 * ROW_SPACING - 2.0 * SCOUT_RADIUS
+	return 2.0 * ROW_SPACING - 2.0 * Scout.RADIUS
 
 
 ## Where a row's gap is `seconds` after the row appeared.

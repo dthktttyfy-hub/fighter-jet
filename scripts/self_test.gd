@@ -9,6 +9,8 @@ extends Node
 
 ## Generous: a browser without a graphics card runs the test at about half speed.
 const TIMEOUT_SECONDS := 440.0
+## The scene must stay lean for phones: it was 337 nodes after the Vesper mission.
+const NODE_BUDGET := 400
 ## Seconds of twin shot the wave 3 crystal must leave for the first 3 s eye opening.
 const MIN_TWIN_AT_FIRST_OPENING := 2.0
 const TOLERANCE := 0.001
@@ -634,7 +636,7 @@ func _check_firing() -> void:
 	var home := _player_position()
 	Input.action_press("fire")
 	await _ticks(1)
-	var shots := _game.active_shots()
+	var shots := _game.guns.active_shots()
 	_expect(shots.size() == 2, "one press fires a volley of 2 shots (got %d)" % shots.size())
 	if shots.size() == 2:
 		var xs := [shots[0].position.x - home.x, shots[1].position.x - home.x]
@@ -656,16 +658,16 @@ func _check_firing() -> void:
 	var most := 0
 	for tick in 4 * Engine.physics_ticks_per_second - 6:
 		await _ticks(1)
-		most = maxi(most, _game.active_shots().size())
-	var volleys := _game.shots_fired / 2
+		most = maxi(most, _game.guns.active_shots().size())
+	var volleys := _game.guns.shots_fired / 2
 	_expect(volleys >= 31 and volleys <= 33, "holding fire gives 8 volleys a second (%d in 4 s)" % volleys)
-	_expect(most <= _game.shot_pool_size(), "shots stay within the pool (most %d)" % most)
+	_expect(most <= _game.guns.shots.size(), "shots stay within the pool (most %d)" % most)
 	_expect(_game.get_child_count() == nodes, "firing creates no new nodes")
 	Input.action_release("fire")
-	var fired := _game.shots_fired
+	var fired := _game.guns.shots_fired
 	await _ticks(60)
-	_expect(_game.shots_fired == fired, "releasing fire stops the guns")
-	_expect(_game.active_shots().is_empty(), "shots are recycled after leaving the top")
+	_expect(_game.guns.shots_fired == fired, "releasing fire stops the guns")
+	_expect(_game.guns.active_shots().is_empty(), "shots are recycled after leaving the top")
 
 
 func _check_kills() -> void:
@@ -673,7 +675,7 @@ func _check_kills() -> void:
 	# tick, and it still scores only once.
 	await _reset_run()
 	var ahead := _player_position() + Vector2(0.0, 6.0)
-	_game.spawn_drone(ahead)
+	_game.enemies.launch_scout(ahead)
 	Input.action_press("fire")
 	await _ticks(1)
 	Input.action_release("fire")
@@ -681,28 +683,28 @@ func _check_kills() -> void:
 	for tick in 30:
 		await _ticks(1)
 		if _game.kills > 0 and not burst_shown:
-			burst_shown = _game.active_bursts() > 0
+			burst_shown = _game.effects.active_count() > 0
 	_expect(burst_shown, "a kill shows a burst")
-	_expect(_game.active_bursts() == 0, "the burst fades")
+	_expect(_game.effects.active_count() == 0, "the burst fades")
 	_expect(_game.score == 10, "one kill scores 10 (got %d)" % _game.score)
 	_expect(_game.kills == 1, "a double hit counts one kill (got %d)" % _game.kills)
-	_expect(_game.active_drones().is_empty(), "the hit drone is gone")
+	_expect(_game.enemies.alive().is_empty(), "the hit drone is gone")
 	_expect(_hud.score_text() == "SCORE 10", "the score shows the kill (%s)" % _hud.score_text())
 	_expect(_game.lives == 3, "a kill costs no life")
 
 	# Shots that pass beside a drone do nothing.
 	await _reset_run()
-	_game.spawn_drone(_player_position() + Vector2(3.0, 6.0))
+	_game.enemies.launch_scout(_player_position() + Vector2(3.0, 6.0))
 	Input.action_press("fire")
 	await _ticks(1)
 	Input.action_release("fire")
 	await _ticks(30)
 	_expect(_game.score == 0, "a miss scores nothing")
-	_expect(_game.active_drones().size() == 1, "a missed drone flies on")
+	_expect(_game.enemies.alive().size() == 1, "a missed drone flies on")
 
 	# Steering while firing aims: the jet slides under a drone and kills it.
 	await _reset_run()
-	_game.spawn_drone(_player_position() + Vector2(2.5, 9.0))
+	_game.enemies.launch_scout(_player_position() + Vector2(2.5, 9.0))
 	Input.action_press("fire")
 	Input.action_press("move_right")
 	for tick in 60:
@@ -716,26 +718,26 @@ func _check_kills() -> void:
 
 func _check_escape() -> void:
 	await _reset_run()
-	_game.spawn_drone(Vector2(4.0, -9.5))
+	_game.enemies.launch_scout(Vector2(4.0, -9.5))
 	await _ticks(30)
-	_expect(_game.active_drones().is_empty(), "a drone that gets past leaves the screen")
+	_expect(_game.enemies.alive().is_empty(), "a drone that gets past leaves the screen")
 	_expect(_game.lives == 3 and _game.score == 0, "an escaped drone costs and scores nothing")
 
 
 func _check_contact_and_protection() -> void:
 	await _reset_run()
-	_game.spawn_drone(_player_position() + Vector2(0.0, 1.0))
+	_game.enemies.launch_scout(_player_position() + Vector2(0.0, 1.0))
 	await _ticks(5)
 	_expect(_game.lives == 2, "flying into a drone costs a life (lives %d)" % _game.lives)
 	_expect(_game.score == 0, "a collision scores nothing")
-	_expect(_game.active_drones().is_empty(), "the drone breaks up on contact")
+	_expect(_game.enemies.alive().is_empty(), "the drone breaks up on contact")
 	_expect(_game.is_protected(), "a hit gives brief protection")
 	_expect(_hud.lives_text() == "LIVES 2", "the lives show the hit (%s)" % _hud.lives_text())
 	_expect(_hud.hit_glow() > 0.0, "a hit tints the screen edges")
 
 	# While protected the jet blinks and drones pass through it.
 	var hidden_ticks := 0
-	_game.spawn_drone(_player_position() + Vector2(0.0, 1.0))
+	_game.enemies.launch_scout(_player_position() + Vector2(0.0, 1.0))
 	for tick in 30:
 		await _ticks(1)
 		if not _player.visible:
@@ -746,7 +748,7 @@ func _check_contact_and_protection() -> void:
 	_expect(not _game.is_protected(), "protection ends")
 	_expect(_player.visible, "the jet shows again after protection")
 	_game.clear_field()
-	_game.spawn_drone(_player_position() + Vector2(0.0, 1.0))
+	_game.enemies.launch_scout(_player_position() + Vector2(0.0, 1.0))
 	await _ticks(5)
 	_expect(_game.lives == 1, "after protection a hit costs a life again")
 
@@ -762,22 +764,22 @@ func _check_game_over_and_restart() -> void:
 
 	# Nothing flies, fires or spawns after game over.
 	var at := _player_position()
-	var fired := _game.shots_fired
+	var fired := _game.guns.shots_fired
 	Input.action_press("move_right")
 	Input.action_press("fire")
 	_game.set_spawning(true)
 	await _ticks(10)
 	_expect(_player_position() == at, "the jet does not move at game over")
-	_expect(_game.shots_fired == fired, "the guns do not fire at game over")
+	_expect(_game.guns.shots_fired == fired, "the guns do not fire at game over")
 	_expect(_game.state == Game.State.GAME_OVER, "fire held through the end does not restart")
 	_release_all()
 	Input.action_release("fire")
 	await _ticks(60)
-	_expect(_game.active_drones().is_empty(), "no drones spawn at game over")
+	_expect(_game.enemies.alive().is_empty(), "no drones spawn at game over")
 
 	# A fresh fire press restarts once the short lockout is over.
 	_expect(_game.restart_unlocked(), "fire unlocks after a moment")
-	_game.spawn_drone(Vector2(0.0, 5.0))
+	_game.enemies.launch_scout(Vector2(0.0, 5.0))
 	await _tap_action("fire")
 	_expect(_game.state == Game.State.PLAYING, "fire restarts the run")
 	_expect_fresh_run("fire")
@@ -828,14 +830,14 @@ func _check_touch_combat() -> void:
 	await _ticks(10)
 	_expect(_joystick.is_active() and _fire_button.is_held(), "steering and firing at once")
 	_expect(_player_position().x > home.x + 1.0, "the jet steers while firing")
-	_expect(_game.shots_fired >= 4, "the guns fire while steering (%d)" % _game.shots_fired)
+	_expect(_game.guns.shots_fired >= 4, "the guns fire while steering (%d)" % _game.guns.shots_fired)
 
 	# Lifting the fire finger stops the guns; the stick keeps steering.
 	_touch_event(1, button, false)
 	await _settle()
-	var fired := _game.shots_fired
+	var fired := _game.guns.shots_fired
 	await _ticks(20)
-	_expect(not _fire_button.is_held() and _game.shots_fired == fired, "lifting the finger stops firing")
+	_expect(not _fire_button.is_held() and _game.guns.shots_fired == fired, "lifting the finger stops firing")
 	_expect(_joystick.is_active(), "lifting the fire finger leaves the stick held")
 	_touch_event(0, stick, false)
 	await _settle()
@@ -870,7 +872,7 @@ func _check_touch_combat() -> void:
 ## Every drone is the alien Vesper Scout, and it fits the hit circle's footprint.
 func _check_drone_look() -> void:
 	await _reset_run()
-	var drone := _game.spawn_drone(Vector2(0.0, 5.0))
+	var drone := _game.enemies.launch_scout(Vector2(0.0, 5.0))
 	var box := AABB()
 	var meshes := 0
 	var emissive := false
@@ -912,10 +914,10 @@ func _check_drone_look() -> void:
 func _check_mission_data() -> void:
 	var waves: Array = Mission.WAVES
 	_expect(waves.size() == 3, "the mission has three waves")
-	# Values that two files must agree on, kept equal by hand in the scripts.
-	_expect(Mission.SCOUT_RADIUS == Game.DRONE_RADIUS, "the mission and the game agree on the scout radius")
-	_expect(Mission.SPAWN_Y == Game.TOP_Y, "scouts appear exactly at the top edge of the field")
-	_expect(Boss.LEAVE_BOTTOM == Game.BOTTOM_Y, "boss pulses leave at the same bottom edge as scouts")
+	# The top and bottom edges, the scout radius and the pulse exit each have one
+	# owner now (Playfield, Scout, Boss), so there is nothing left to keep equal.
+	var point: Dictionary = Mission.layout(waves[0][0])[0]
+	_expect(point["at"].y == Playfield.TOP_Y, "scouts appear exactly at the top edge of the field")
 	var kinds: Array = []
 	for wave: Array in waves:
 		var wave_kinds: Array = []
@@ -926,7 +928,7 @@ func _check_mission_data() -> void:
 	_expect(kinds[1] == ["row", "row"], "wave 2 is sweeping rows")
 	_expect(kinds[2] == ["v", "row", "v", "row", "v"], "wave 3 alternates Vs and rows")
 
-	var lifetime := (Mission.SPAWN_Y - Game.BOTTOM_Y + 1.1) / Game.DRONE_SPEED
+	var lifetime := (Playfield.TOP_Y - Playfield.BOTTOM_Y + 1.1) / Scout.SPEED
 	for number in waves.size():
 		var wave: Array = waves[number]
 		var last_delay := -1.0
@@ -960,8 +962,8 @@ func _check_mission_data() -> void:
 				if float(formation["delay"]) - float(wave[j]["delay"]) < lifetime:
 					alive += Mission.layout(wave[j]).size()
 			most = maxi(most, alive)
-		_expect(most <= Game.DRONE_POOL_SIZE,
-				"wave %d never needs more than the pool (%d of %d)" % [number + 1, most, Game.DRONE_POOL_SIZE])
+		_expect(most <= Enemies.SCOUT_POOL_SIZE,
+				"wave %d never needs more than the pool (%d of %d)" % [number + 1, most, Enemies.SCOUT_POOL_SIZE])
 	var carrier_waves := 0
 	for wave: Array in waves:
 		for formation: Dictionary in wave:
@@ -986,7 +988,7 @@ func _check_mission_data() -> void:
 func _check_row_geometry(formation: Dictionary, scouts: Array[Dictionary]) -> void:
 	var reachable := HIGH.x
 	for y in [-8.0, -6.0, -4.0, 0.0, 4.0]:
-		var seconds: float = (Mission.SPAWN_Y - y) / Game.DRONE_SPEED
+		var seconds: float = (Playfield.TOP_Y - y) / Scout.SPEED
 		var gap_x := Mission.row_gap_x(formation, seconds)
 		_expect(absf(gap_x) <= reachable, "a row's gap is reachable at y %.0f (x %.2f)" % [y, gap_x])
 		var left := 1000.0
@@ -1020,7 +1022,7 @@ func _check_row_gap_passable() -> void:
 		for tick in 190:
 			_player.position.x = Mission.row_gap_x(formation, (tick + 1) / 60.0) + offset
 			await _ticks(1)
-			most = maxi(most, _game.active_drones().size())
+			most = maxi(most, _game.enemies.alive().size())
 		if offset == 0.0:
 			_expect(_game.lives == Game.START_LIVES and _game.kills == 0,
 					"flying the gap of a row touches no scout (lives %d)" % _game.lives)
@@ -1057,7 +1059,7 @@ func _check_mission_flow() -> void:
 	while _game.mission.phase != Mission.Phase.BOSS and ticks < 6000:
 		await _ticks(1)
 		ticks += 1
-		var drones := _game.active_drones()
+		var drones := _game.enemies.alive()
 		most = maxi(most, drones.size())
 		if _game.mission.phase == Mission.Phase.BREATHER and not drones.is_empty():
 			breather_clear = false
@@ -1079,9 +1081,9 @@ func _check_mission_flow() -> void:
 	_expect(_game.boss.is_active() and _hud.stage_text() == "BOSS", "the boss is on its way after wave 3")
 	_expect(breather_clear, "nothing flies during a breather")
 	_expect(banner_seen, "the HUD announces the wave")
-	_expect(most >= Mission.ROW_SLOTS - 1 and most <= _game.drone_pool_size(),
-			"scouts stay within the pool (most at once %d of %d)" % [most, _game.drone_pool_size()])
-	_expect(_game.drones_skipped == 0, "no scout was refused for lack of room")
+	_expect(most >= Mission.ROW_SLOTS - 1 and most <= _game.enemies.scout_pool_size(),
+			"scouts stay within the pool (most at once %d of %d)" % [most, _game.enemies.scout_pool_size()])
+	_expect(_game.scouts_skipped == 0, "no scout was refused for lack of room")
 	_expect(_game.kills >= 20, "the bot could shoot scouts down (%d)" % _game.kills)
 	_expect(_game.get_child_count() == nodes and _game.boss.get_child_count() == boss_nodes,
 			"a whole mission creates no new nodes")
@@ -1109,20 +1111,20 @@ func _check_crystal_reaches_boss() -> void:
 		ticks += 1
 		var target_x := NAN
 		var lowest := 99.0
-		for drone in _game.active_drones():
+		for drone in _game.enemies.alive():
 			if drone.position.y > -4.0 and drone.position.y < lowest:
 				lowest = drone.position.y
 				target_x = drone.position.x
-		for crystal in _game.active_crystals():
+		for crystal in _game.crystals.active():
 			target_x = crystal.position.x
 		if not is_nan(target_x):
 			_player.position.x = clampf(target_x, LOW.x, HIGH.x)
 	Input.action_release("fire")
-	var left := _game.twin_time_left()
+	var left := _game.guns.twin_time_left()
 	_expect(_game.boss.phase == Boss.Phase.EXPOSED, "the bot reaches the first open eye")
 	_expect(left >= MIN_TWIN_AT_FIRST_OPENING,
 			"twin shots still have %.2f s (at least %.1f s) when the eye first opens" % [left, MIN_TWIN_AT_FIRST_OPENING])
-	print("TWIN left when the eye first opens: %.2f s of %.1f s" % [left, Game.TWIN_TIME])
+	print("TWIN left when the eye first opens: %.2f s of %.1f s" % [left, Guns.TWIN_TIME])
 	await _reset_run()
 
 
@@ -1153,7 +1155,7 @@ func _check_restart_during_breather() -> void:
 	_expect(_game.mission.phase == Mission.Phase.OPENING and _game.mission.wave == 0,
 			"restarting in a breather goes back to the opening")
 	await _ticks(int((Mission.OPENING_DELAY - 0.3) * 60.0))
-	_expect(_game.mission.wave == 0 and _game.active_drones().is_empty(),
+	_expect(_game.mission.wave == 0 and _game.enemies.alive().is_empty(),
 			"no wave comes early after a restart in a breather")
 	await _ticks(30)
 	_expect(_game.mission.wave == 1, "wave 1 comes after the opening delay")
@@ -1185,10 +1187,10 @@ func _shoot_down(drone: Node3D) -> void:
 ## Shoots down a carrier above the jet at `x` and flies through its crystal.
 func _collect_crystal(x: float) -> void:
 	_player.position.x = x
-	var carrier := _game.spawn_drone(Vector2(x, 4.0), 0.0, true)
+	var carrier := _game.enemies.launch_scout(Vector2(x, 4.0), 0.0, true)
 	await _shoot_down(carrier)
 	var ticks := 0
-	while not _game.active_crystals().is_empty() and ticks < 400:
+	while not _game.crystals.active().is_empty() and ticks < 400:
 		await _ticks(1)
 		ticks += 1
 
@@ -1196,11 +1198,11 @@ func _collect_crystal(x: float) -> void:
 ## Shots in one volley: hold fire just long enough for exactly one.
 func _volley_size() -> int:
 	await _ticks(10)
-	var before := _game.shots_fired
+	var before := _game.guns.shots_fired
 	Input.action_press("fire")
 	await _ticks(2)
 	Input.action_release("fire")
-	return _game.shots_fired - before
+	return _game.guns.shots_fired - before
 
 
 func _check_crystal() -> void:
@@ -1210,87 +1212,87 @@ func _check_crystal() -> void:
 	_game.twin_changed.connect(on_twin)
 
 	# Marking: a ring and a gem, only on carriers.
-	var plain := _game.spawn_drone(Vector2(3.0, 9.0))
-	var marked := _game.spawn_drone(Vector2(-3.0, 9.0), 0.0, true)
+	var plain := _game.enemies.launch_scout(Vector2(3.0, 9.0))
+	var marked := _game.enemies.launch_scout(Vector2(-3.0, 9.0), 0.0, true)
 	_expect(marked.get_node("Mark").visible and not plain.get_node("Mark").visible,
 			"only a carrier shows the mark")
-	_expect(_game.is_carrier(marked) and not _game.is_carrier(plain), "the game knows which scout carries")
+	_expect(marked.drops_crystal and not plain.drops_crystal, "a scout knows whether it carries a crystal")
 	_expect(marked.get_node("Mark").get_child_count() == 2, "the mark is a ring and a gem, not only a colour")
 	await _reset_run()
 
 	# A plain scout drops nothing.
-	var scout := _game.spawn_drone(Vector2(0.0, 4.0))
+	var scout := _game.enemies.launch_scout(Vector2(0.0, 4.0))
 	await _shoot_down(scout)
 	await _ticks(2)
-	_expect(_game.kills == 1 and _game.active_crystals().is_empty(), "a plain scout drops no crystal")
+	_expect(_game.kills == 1 and _game.crystals.active().is_empty(), "a plain scout drops no crystal")
 	await _reset_run()
 
 	# A carrier that escapes, or that is rammed, drops nothing.
 	_player.position.x = -3.0
-	var runner := _game.spawn_drone(Vector2(3.5, -10.3), 0.0, true)
+	var runner := _game.enemies.launch_scout(Vector2(3.5, -10.3), 0.0, true)
 	await _ticks(30)
-	_expect(not runner.visible and _game.active_crystals().is_empty() and _game.kills == 0,
+	_expect(not runner.visible and _game.crystals.active().is_empty() and _game.kills == 0,
 			"a carrier that escapes drops no crystal")
 	await _reset_run()
-	var rammer := _game.spawn_drone(Vector2(_player.position.x, _player.position.y + 0.5), 0.0, true)
+	var rammer := _game.enemies.launch_scout(Vector2(_player.position.x, _player.position.y + 0.5), 0.0, true)
 	await _ticks(3)
-	_expect(not rammer.visible and _game.lives == Game.START_LIVES - 1 and _game.active_crystals().is_empty(),
+	_expect(not rammer.visible and _game.lives == Game.START_LIVES - 1 and _game.crystals.active().is_empty(),
 			"a carrier that hits the jet drops no crystal")
 	await _reset_run()
 
 	# Shot down: one crystal, score 10, no twin shots yet. Missed: it falls away.
-	var carrier := _game.spawn_drone(Vector2(-3.0, 4.0), 0.0, true)
+	var carrier := _game.enemies.launch_scout(Vector2(-3.0, 4.0), 0.0, true)
 	await _shoot_down(carrier)
-	_expect(_game.active_crystals().size() == 1 and _game.score == Game.KILL_SCORE,
+	_expect(_game.crystals.active().size() == 1 and _game.score == Scout.POINTS,
 			"a shot-down carrier drops one crystal and scores once")
-	_expect(absf(_game.active_crystals()[0].position.x + 3.0) < 0.05, "the crystal appears where the carrier died")
+	_expect(absf(_game.crystals.active()[0].position.x + 3.0) < 0.05, "the crystal appears where the carrier died")
 	_player.position.x = 4.3
 	var ticks := 0
-	while not _game.active_crystals().is_empty() and ticks < 600:
+	while not _game.crystals.active().is_empty() and ticks < 600:
 		await _ticks(1)
 		ticks += 1
-	_expect(not _game.twin_active() and twin_events.is_empty(), "a missed crystal gives nothing")
-	_expect(await _volley_size() == Game.MUZZLES.size(), "normal fire is two shots after a missed crystal")
+	_expect(not _game.guns.twin_active() and twin_events.is_empty(), "a missed crystal gives nothing")
+	_expect(await _volley_size() == Guns.MUZZLES.size(), "normal fire is two shots after a missed crystal")
 	await _reset_run()
 
 	# Collected: twin shots for 8 s, four shots a volley, outer pair in its own colour.
 	await _collect_crystal(0.0)
-	_expect(_game.twin_active() and _game.twin_time_left() > Game.TWIN_TIME - 3.5 \
-			and _game.twin_time_left() <= Game.TWIN_TIME, "collecting starts twin shots (%.1f s)" % _game.twin_time_left())
+	_expect(_game.guns.twin_active() and _game.guns.twin_time_left() > Guns.TWIN_TIME - 3.5 \
+			and _game.guns.twin_time_left() <= Guns.TWIN_TIME, "collecting starts twin shots (%.1f s)" % _game.guns.twin_time_left())
 	_expect(twin_events == [true], "twin shots start once")
 	await _settle()
 	_expect(_hud.twin_text().begins_with("TWIN SHOT"), "the HUD shows the twin-shot timer (%s)" % _hud.twin_text())
-	_expect(await _volley_size() == Game.MUZZLES.size() + Game.TWIN_MUZZLES.size(), "twin shots fire four shots a volley")
+	_expect(await _volley_size() == Guns.MUZZLES.size() + Guns.TWIN_MUZZLES.size(), "twin shots fire four shots a volley")
 	var twin_shots := 0
-	for shot in _game.active_shots():
+	for shot in _game.guns.active_shots():
 		twin_shots += 1 if shot.material_override != null else 0
-	_expect(twin_shots == Game.TWIN_MUZZLES.size(), "the outer pair is drawn in its own colour")
+	_expect(twin_shots == Guns.TWIN_MUZZLES.size(), "the outer pair is drawn in its own colour")
 
 	# Both shots of a pair can hit the same scout in one tick: still scored once.
 	await _ticks(20)
 	var score := _game.score
 	var kills := _game.kills
-	var target := _game.spawn_drone(Vector2(_player.position.x, -2.0))
+	var target := _game.enemies.launch_scout(Vector2(_player.position.x, -2.0))
 	Input.action_press("fire")
 	await _ticks(15)
 	Input.action_release("fire")
-	_expect(not target.visible and _game.kills == kills + 1 and _game.score == score + Game.KILL_SCORE,
+	_expect(not target.visible and _game.kills == kills + 1 and _game.score == score + Scout.POINTS,
 			"a scout hit by several shots scores once")
 
 	# A second crystal refreshes to 8 s; it does not stack and does not restart the effect.
-	var before := _game.twin_time_left()
+	var before := _game.guns.twin_time_left()
 	await _collect_crystal(1.0)
-	_expect(_game.twin_time_left() > before and _game.twin_time_left() > Game.TWIN_TIME - 0.5
-			and _game.twin_time_left() <= Game.TWIN_TIME, "a second crystal refreshes to 8 s (%.1f)" % _game.twin_time_left())
+	_expect(_game.guns.twin_time_left() > before and _game.guns.twin_time_left() > Guns.TWIN_TIME - 0.5
+			and _game.guns.twin_time_left() <= Guns.TWIN_TIME, "a second crystal refreshes to 8 s (%.1f)" % _game.guns.twin_time_left())
 	_expect(twin_events == [true], "a refresh is not a new start")
 	_expect(await _volley_size() == 4, "a refresh does not add more guns")
 
 	# It ends on time, with a short note.
-	var needed := int(ceil(_game.twin_time_left() * 60.0))
+	var needed := int(ceil(_game.guns.twin_time_left() * 60.0))
 	await _ticks(needed - 5)
-	_expect(_game.twin_active(), "twin shots last until the end of the 8 s")
+	_expect(_game.guns.twin_active(), "twin shots last until the end of the 8 s")
 	await _ticks(10)
-	_expect(not _game.twin_active() and twin_events == [true, false], "twin shots end by themselves")
+	_expect(not _game.guns.twin_active() and twin_events == [true, false], "twin shots end by themselves")
 	await _ticks(3)
 	_expect(_hud.twin_text() == "TWIN SHOT ENDED", "the HUD says when twin shots end (%s)" % _hud.twin_text())
 	_expect(await _volley_size() == 2, "fire goes back to two shots")
@@ -1299,28 +1301,28 @@ func _check_crystal() -> void:
 	# An exhausted shot pool is respected, with and without twin shots.
 	await _reset_run()
 	for i in 80:
-		_game._fire_shot(Vector2(0.0, 0.0), true)
-	_expect(_game.active_shots().size() == _game.shot_pool_size() and _game.shots_fired == _game.shot_pool_size(),
-			"the shot pool is full and stays full (%d)" % _game.active_shots().size())
-	_game._set_twin(Game.TWIN_TIME)
+		_game.guns.fire_shot(Vector2(0.0, 0.0), true)
+	_expect(_game.guns.active_shots().size() == _game.guns.shots.size() and _game.guns.shots_fired == _game.guns.shots.size(),
+			"the shot pool is full and stays full (%d)" % _game.guns.active_shots().size())
+	_game.guns.set_twin_time(Guns.TWIN_TIME)
 	Input.action_press("fire")
 	await _ticks(2)
 	Input.action_release("fire")
-	_expect(_game.active_shots().size() <= _game.shot_pool_size(), "firing with a full pool creates nothing")
+	_expect(_game.guns.active_shots().size() <= _game.guns.shots.size(), "firing with a full pool creates nothing")
 
 	# A restart and a lost run clear the crystal and the effect.
 	await _reset_run()
-	var carrier2 := _game.spawn_drone(Vector2(-3.0, 4.0), 0.0, true)
+	var carrier2 := _game.enemies.launch_scout(Vector2(-3.0, 4.0), 0.0, true)
 	await _shoot_down(carrier2)
-	_game._set_twin(5.0)
-	_expect(not _game.active_crystals().is_empty() and _game.twin_active(), "a crystal and twin shots are in play")
+	_game.guns.set_twin_time(5.0)
+	_expect(not _game.crystals.active().is_empty() and _game.guns.twin_active(), "a crystal and twin shots are in play")
 	_game.restart()
 	await _ticks(2)
-	_expect(_game.active_crystals().is_empty() and not _game.twin_active() and _hud.twin_text() == "",
+	_expect(_game.crystals.active().is_empty() and not _game.guns.twin_active() and _hud.twin_text() == "",
 			"restart clears crystals and twin shots")
-	_game._set_twin(5.0)
+	_game.guns.set_twin_time(5.0)
 	await _lose_all_lives()
-	_expect(not _game.twin_active(), "losing the run ends twin shots")
+	_expect(not _game.guns.twin_active(), "losing the run ends twin shots")
 	await _reset_run()
 
 
@@ -1468,9 +1470,9 @@ func _check_boss_outcomes() -> void:
 			"a defeated boss leaves no pulses")
 	_expect(_hud.is_victory_shown() and _hud.game_over_text().contains("SCORE %d" % Game.BOSS_SCORE),
 			"the victory panel shows the final score (%s)" % _hud.game_over_text())
-	var fired := _game.shots_fired
+	var fired := _game.guns.shots_fired
 	await _ticks(30)
-	_expect(_game.shots_fired == fired and wins.size() == 1 and losses.is_empty(),
+	_expect(_game.guns.shots_fired == fired and wins.size() == 1 and losses.is_empty(),
 			"combat stops after victory and nothing repeats")
 	Input.action_release("fire")
 	await _ticks(int(Game.RESTART_LOCKOUT * 60.0) + 5)
@@ -1503,7 +1505,7 @@ func _check_boss_outcomes() -> void:
 	await _until_phase(Boss.Phase.EXPOSED)
 	_game.boss.health = 1
 	_player.position = Vector3(_game.boss.position.x, _game.boss.position.y - 1.2, 0.0)
-	_game._fire_shot(Vector2(_game.boss.position.x, _game.boss.position.y - 0.9), false)
+	_game.guns.fire_shot(Vector2(_game.boss.position.x, _game.boss.position.y - 0.9), false)
 	await _ticks(2)
 	_expect(_game.state == Game.State.VICTORY and _game.lives == 1 and wins.size() == 2 and losses.size() == 1,
 			"a winning shot beats a deadly touch in the same tick")
@@ -1529,14 +1531,17 @@ func _check_repeated_runs() -> void:
 			await _ticks(1)
 			ticks += 1
 			most_pulses = maxi(most_pulses, _game.boss.active_pulses().size())
-			most_shots = maxi(most_shots, _game.active_shots().size())
+			most_shots = maxi(most_shots, _game.guns.active_shots().size())
 		Input.action_release("fire")
 		_expect(_game.state == Game.State.VICTORY, "boss fight %d can be won (%d ticks)" % [run + 1, ticks])
-	_expect(most_pulses <= _game.boss.pulse_pool_size() and most_shots <= _game.shot_pool_size(),
+	_expect(most_pulses <= _game.boss.pulse_pool_size() and most_shots <= _game.guns.shots.size(),
 			"pulses and shots stay inside their pools (%d, %d)" % [most_pulses, most_shots])
 	_expect(_game.get_child_count() == nodes and _game.boss.get_child_count() == boss_nodes,
 			"repeated boss fights create no nodes")
 	_expect(_connection_count() == connections, "repeated boss fights add no signal connections")
+	var total := get_tree().get_node_count()
+	print("NODES %d" % total)
+	_expect(total < NODE_BUDGET, "the whole scene stays under %d nodes (%d)" % [NODE_BUDGET, total])
 	await _reset_run()
 
 
@@ -1554,20 +1559,20 @@ func _lose_all_lives() -> void:
 	while _game.state == Game.State.PLAYING:
 		while _game.is_protected():
 			await _ticks(1)
-		_game.spawn_drone(_player_position() + Vector2(0.0, 1.0))
+		_game.enemies.launch_scout(_player_position() + Vector2(0.0, 1.0))
 		await _ticks(5)
 
 
 func _expect_fresh_run(how: String) -> void:
 	_expect(_game.score == 0 and _game.lives == Game.START_LIVES and _game.kills == 0,
 			"%s starts a fresh run (score %d, lives %d)" % [how, _game.score, _game.lives])
-	_expect(_game.active_drones().is_empty(), "%s clears the drones" % how)
+	_expect(_game.enemies.alive().is_empty(), "%s clears the drones" % how)
 	_expect(_player.visible and _player_position().is_equal_approx(Vector2(0.0, -6.0)),
 			"%s brings the jet back home" % how)
 	_expect(not _hud.is_game_over_shown(), "%s hides the game-over panel" % how)
 	_expect(_hud.score_text() == "SCORE 0" and _hud.lives_text() == "LIVES 3",
 			"%s resets the score and lives display" % how)
-	_expect(_game.active_crystals().is_empty() and not _game.twin_active(),
+	_expect(_game.crystals.active().is_empty() and not _game.guns.twin_active(),
 			"%s clears crystals and twin shots" % how)
 	_expect(_game.mission.phase == Mission.Phase.OPENING and _game.mission.wave == 0,
 			"%s goes back to the start of wave 1" % how)

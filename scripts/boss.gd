@@ -53,8 +53,7 @@ const PATTERN: Array[Dictionary] = [
 const PULSE_SPEED := 5.0
 const PULSE_RADIUS := 0.35
 const PULSE_POOL_SIZE := 12
-## Pulses leave here. Keep equal to Game.BOTTOM_Y; the self-test fails if they differ.
-const LEAVE_BOTTOM := -11.0
+## Pulses leave under Playfield.BOTTOM_Y, or through a side at this x.
 const LEAVE_SIDE := 9.0
 
 const SCOUT_VISUAL := preload("res://assets/enemies/vesper_scout/vesper_scout_visual.tscn")
@@ -267,7 +266,7 @@ func _move_pulses(delta: float) -> void:
 			continue
 		pulse.position.x += _pulse_dir[i].x * PULSE_SPEED * delta
 		pulse.position.y += _pulse_dir[i].y * PULSE_SPEED * delta
-		if pulse.position.y < LEAVE_BOTTOM or absf(pulse.position.x) > LEAVE_SIDE:
+		if pulse.position.y < Playfield.BOTTOM_Y or absf(pulse.position.x) > LEAVE_SIDE:
 			pulse.visible = false
 
 
@@ -331,7 +330,7 @@ func _update_look() -> void:
 ## A long thin strip from the boss down the opening of the fan.
 func _place_lane() -> void:
 	var angle := (_gap_slot - (FAN_SLOTS - 1) / 2.0) * ANGLE_STEP
-	var length := position.y - LEAVE_BOTTOM + 1.0
+	var length := position.y - Playfield.BOTTOM_Y + 1.0
 	_lane.global_position = Vector3(
 			position.x + sin(angle) * length * 0.5, position.y - cos(angle) * length * 0.5, -0.1)
 	_lane.global_rotation = Vector3(0.0, 0.0, angle)

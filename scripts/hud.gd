@@ -82,8 +82,8 @@ func _update_mission_display(delta: float) -> void:
 	_banner.modulate.a = clampf(_banner_left / (BANNER_TIME * 0.5), 0.0, 1.0)
 
 	_twin_note_left = maxf(_twin_note_left - delta, 0.0)
-	if _game.twin_active():
-		var left := _game.twin_time_left()
+	if _game.guns.twin_active():
+		var left := _game.guns.twin_time_left()
 		_twin.text = "TWIN SHOT %.1f" % left
 		_twin.visible = left > TWIN_WARN_TIME or fmod(left * 4.0, 1.0) < 0.6
 		_twin.modulate = Color(0.5, 1.0, 1.0)

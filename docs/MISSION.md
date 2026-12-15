@@ -16,12 +16,16 @@ GET READY -> WAVE 1 -> breather -> WAVE 2 -> breather -> WAVE 3 -> breather -> B
 |---|---|---|
 | Waves, formations, timing, breathers | `scripts/mission.gd` | the `WAVES` table and the constants at the top |
 | Alien eye boss, pulse fan, phases | `scripts/boss.gd` | the constants at the top |
-| Drone and crystal pools, twin shots, win and loss | `scripts/game.gd` | `TWIN_TIME`, `CRYSTAL_*`, `BOSS_SCORE` |
+| Scout (look, speed, radius, points) and the ship pool | `scripts/scout.gd`, `scripts/enemies.gd` | `Scout.SPEED`, `Scout.RADIUS`, `Scout.POINTS`, `Enemies.SCOUT_POOL_SIZE` |
+| Guns and twin shots | `scripts/guns.gd` | `Guns.TWIN_TIME`, `Guns.FIRE_INTERVAL`, the muzzles |
+| Crystals | `scripts/crystals.gd` | `Crystals.SPEED`, `Crystals.RADIUS` |
+| Top and bottom edges of the field | `scripts/playfield.gd` | `Playfield.TOP_Y`, `Playfield.BOTTOM_Y` |
+| Win, loss, lives, score rules | `scripts/game.gd` | `START_LIVES`, `PROTECTION_TIME`, `BOSS_SCORE` |
 | Wave banner, twin timer, boss bar, victory panel | `scripts/hud.gd` | |
-| Checks | `scripts/self_test.gd`, `tools/play_check.cjs` | |
+| Checks | `scripts/self_test.gd`, `scripts/mission_trace.gd`, `tools/play_check.cjs` | |
 
 `Mission` knows nothing about nodes. It only emits `scout_requested(at, drift, carrier)`,
-`wave_started`, `breather_started` and `boss_called`, and `Game` does the spawning.
+`wave_started`, `breather_started` and `boss_called`, and `Game` launches the ships from the `Enemies` pool.
 
 ## Waves (#27)
 
@@ -56,8 +60,8 @@ A human who misses shots takes longer, because a wave waits for its Scouts to di
   Collecting another one during that time resets the timer to 8.0 s; it never stacks.
 - Twin shots end on timer, game over, victory and restart. The HUD shows `TWIN SHOT n.n`,
   blinks under 2 s and shows `TWIN SHOT ENDED` for 1.2 s.
-- **Interpretation to confirm:** the jet already fired two guns, so twin shots add a second,
-  outer pair (four shots per volley, drawn in cyan). Cadence is unchanged.
+- The jet already fired two guns, so twin shots add a second, outer pair (four shots per
+  volley, drawn in cyan). Cadence is unchanged. The Architect accepted this reading.
 - **The wave 3 crystal is for the boss.** A bot that keeps the jet at its normal height and picks
   the crystal up leaves **2.42 s** of twin shot when the eye first opens (needs at least 2.0 s of
   the 3.0 s opening; the check is `_check_crystal_reaches_boss`). Before the retune it left 0.40 s.
@@ -93,7 +97,7 @@ the screen. Replay starts a fresh run from `GET READY`.
 
 ```
 export GODOT="$HOME/Apps/Godot/Godot_v4.7.2-stable_win64_console.exe"
-bash tools/check.sh                       # import + self-test, 455 checks
+bash tools/check.sh                       # import + self-test, 454 checks
 bash tools/build_web.sh                   # build/web
 bash tools/build_web.sh --debug           # build/web-debug (self-test hook)
 node tools/web_check.cjs build/web-debug --selftest
@@ -101,7 +105,7 @@ node tools/play_check.cjs build/web --shots ev/shots
 node tools/play_check.cjs build/web --browser webkit --iphone --shots ev/shots
 ```
 
-The self-test covers formation data, shared constants (scout radius, top and bottom edge), a passable row gap, the full wave flow, restart in a breather,
+The self-test covers formation data, the top edge, a passable row gap, the full wave flow, restart in a breather,
 crystal rules, boss phase timing, shield versus damage, pulse gap and lane cases, victory, loss,
 victory-over-loss precedence, the crystal still helping at the first opening, a wave skip that clears the boss, and three repeated boss fights with no growth in nodes, signal
 connections or pools. It replaces the old random-spawner check, which tested code that no longer

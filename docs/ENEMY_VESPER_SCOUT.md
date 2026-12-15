@@ -17,12 +17,12 @@ Movement, hit tests, scoring and the pool are unchanged: only how the drone look
 
 ## How it is wired in
 
-- `scripts/game.gd` preloads `vesper_scout_visual.tscn` as `DRONE_VISUAL`. `_build_pools()` adds one instance
-  named `Ship` to each of the 24 pooled `Drone` nodes, once, at start. Nothing is created during play.
-- The `Drone` node keeps the position, the visible flag and the hit circle (`DRONE_RADIUS` 0.55). The ship is
+- `scripts/scout.gd` preloads `vesper_scout_visual.tscn`. `Enemies.build()` makes the 24 pooled `Scout` nodes,
+  each with one instance named `Ship`, once, at start. Nothing is created during play.
+- The `Scout` node keeps the position, the visible flag and the hit circle (`Scout.RADIUS` 0.55). The ship is
   1.22 wide and 0.93 long, inside the old 1.3 x 1.1 footprint, so the wings reach slightly past the hit circle.
   That is deliberate: shots and contact stay forgiving to the player.
-- The self-test (`_check_drone_look`) checks that a drone has the model, the glowing eye, and the footprint.
+- The self-test (`_check_drone_look`) checks that a scout has the model, the glowing eye, and the footprint.
 
 ## Making the next enemy
 
