@@ -39,6 +39,7 @@ fighter-jet/
 │   ├── enemies.gd, enemy.gd, scout.gd, diver.gd   # pooled ships: shared state, the Scout, the Diver, the pools
 │   ├── guns.gd, shot.gd          # the jet's guns, twin shots, the shot pool
 │   ├── score_chain.gd            # the chain steps and points, plain data (#38)
+│   ├── sound_fx.gd, mute_button.gd  # sound effects, one node listening to signals; the mute button (#39, docs/SOUND.md)
 │   ├── crystals.gd, effects.gd   # pick-up pool; burst pool
 │   ├── flat_material.gd          # the one plain unlit colour
 │   ├── mission.gd, boss.gd       # the waves; the eye boss

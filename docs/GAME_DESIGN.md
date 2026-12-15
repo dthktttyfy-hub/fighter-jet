@@ -156,7 +156,7 @@ and they are cheap. Each item is a few lines of code and belongs in the mileston
 - [ ] Explosion: 6–10 low-poly fragments + expanding emissive quad, 0.5s (M4)
 - [ ] Engine trail: 2 quads with additive material, oscillating scale (M4)
 - [x] Cloud parallax: 2 layers, 1.0 and 2.5 units/s (M1)
-- [ ] Audio: thruster loop, shot, enemy hit, explosion, player death — 5 sounds total (M5)
+- [x] Audio: ten generated effects with a mute button and no music or engine loop (#39, docs/SOUND.md); the thruster loop was dropped
 - [ ] Damage numbers off, always. The screen is already busy.
 
 ## 9. Art direction

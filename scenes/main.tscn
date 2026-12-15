@@ -7,6 +7,8 @@
 [ext_resource type="Script" path="res://scripts/game.gd" id="5_game"]
 [ext_resource type="PackedScene" path="res://scenes/ui/fire_button.tscn" id="6_fire"]
 [ext_resource type="Script" path="res://scripts/hud.gd" id="7_hud"]
+[ext_resource type="Script" path="res://scripts/sound_fx.gd" id="8_sound"]
+[ext_resource type="PackedScene" path="res://scenes/ui/mute_button.tscn" id="9_mute"]
 
 [sub_resource type="Environment" id="Environment_sky"]
 background_mode = 1
@@ -102,3 +104,8 @@ script = ExtResource("5_game")
 [node name="Hud" type="CanvasLayer" parent="."]
 layer = 2
 script = ExtResource("7_hud")
+
+[node name="SoundFx" type="Node" parent="."]
+script = ExtResource("8_sound")
+
+[node name="MuteButton" parent="." instance=ExtResource("9_mute")]

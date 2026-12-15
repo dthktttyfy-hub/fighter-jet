@@ -21,6 +21,8 @@ signal phase_changed(phase: Phase)
 ## The boss lost health; `health` is what is left.
 signal damaged(health: int)
 signal defeated
+## A shot was turned away by the shield.
+signal shield_hit
 
 enum Phase { OFF, ENTER, GUARD, WARNING, FAN, EXPOSED, DEFEATED }
 ## What a shot did.
@@ -209,6 +211,7 @@ func take_hit() -> Hit:
 		return Hit.SHIELD if is_active() else Hit.NONE
 	if phase != Phase.EXPOSED:
 		_shield_flash = 0.12
+		shield_hit.emit()
 		return Hit.SHIELD
 	health -= 1
 	_hit_flash = 0.08

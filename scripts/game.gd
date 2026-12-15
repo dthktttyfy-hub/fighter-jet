@@ -40,6 +40,14 @@ signal run_ended(score: int)
 signal victory(score: int)
 ## Twin shots turned on (a crystal was collected) or off (the time ran out).
 signal twin_changed(active: bool)
+## The guns fired a volley (one signal for the whole volley, twin or not).
+signal volley_fired(twin: bool)
+## A ship was shot down.
+signal ship_destroyed
+## A Diver locked on to the jet.
+signal diver_locked
+## The jet picked up a crystal.
+signal crystal_collected
 ## The chain changed: `chain` kills in a row, at `multiplier`, and the chain length
 ## `next_at` where the next step starts (0 at the top step).
 signal chain_changed(chain: int, multiplier: int, next_at: int)
@@ -112,6 +120,8 @@ func _ready() -> void:
 	mission.boss_called.connect(_on_boss_called)
 	boss.phase_changed.connect(_on_boss_phase_changed)
 	guns.twin_changed.connect(_on_twin_changed)
+	guns.volley_fired.connect(volley_fired.emit)
+	enemies.diver_locked.connect(diver_locked.emit)
 	restart()
 
 
@@ -337,6 +347,7 @@ func _kill_ship(ship: Enemy) -> void:
 			score, gained, ship.points, chain.multiplier(), chain.chain])
 	score_changed.emit(score)
 	_emit_chain()
+	ship_destroyed.emit()
 
 
 func _resolve_contacts() -> void:
@@ -344,6 +355,7 @@ func _resolve_contacts() -> void:
 	for i in crystals.collect(player_at, _player_radius):
 		guns.start_twin()
 		print("RUN crystal collected")
+		crystal_collected.emit()
 	# A hit leaves the jet immune for a moment; it takes nothing and spends nothing.
 	if is_protected():
 		return

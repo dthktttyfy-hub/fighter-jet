@@ -49,12 +49,15 @@ func _requested_path() -> String:
 ## "--diver-dive" (a Diver in that phase, aimed at the jet), "--chain=4|10|25" (that many
 ## kills in a row) and "--chain-lost" (12, then a hit), "--crystal" (a marked carrier
 ## and a crystal), "--twin" (twin shots firing), "--boss-warning", "--boss-open"
-## and "--victory". The jet gets many lives so the picture is not cut short.
+## and "--victory". "--muted" turns the sound off first. The jet gets many lives so
+## the picture is not cut short.
 func _stage_combat() -> void:
 	var args := OS.get_cmdline_user_args()
 	var game := get_parent().get_node_or_null("Game") as Game
 	if game == null:
 		return
+	if args.has("--muted"):
+		get_parent().get_node("SoundFx").set_muted(true)
 	if args.has("--combat"):
 		game.set_spawning(false)
 		game.clear_field()

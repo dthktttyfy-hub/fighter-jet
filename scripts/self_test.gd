@@ -147,6 +147,14 @@ func _run() -> void:
 	await chain.check_boss_bonus()
 	await chain.check_game_over_and_restart()
 	await chain.check_readout()
+	var sound := CheckSound.new(self)
+	sound.check_files()
+	await sound.check_first_input()
+	await sound.check_events()
+	await sound.check_voices()
+	await sound.check_hidden_and_mute()
+	await sound.check_mute_button()
+	await sound.check_layout()
 	await _check_mission_flow()
 	await _check_restart_during_breather()
 	await _check_crystal_reaches_boss()
@@ -1759,4 +1767,7 @@ func _finish() -> void:
 			_checks, _failures.size(), "FAIL" if _failures else "PASS"])
 	# Quitting in a browser only shuts the engine down, which prints its own messages.
 	if not OS.has_feature("web"):
+		# The audio server lets go of a stopped voice on its next mix; give it that before quitting.
+		_main.get_node("SoundFx").stop_all()
+		await get_tree().create_timer(0.2, true, false, true).timeout
 		get_tree().quit(1 if _failures else 0)

@@ -7,6 +7,9 @@ extends RefCounted
 ## ship once a tick, and loops over `ships` for hit tests. Each ship type decides
 ## its own motion (scout.gd, diver.gd); Game decides what a hit means.
 
+## A Diver locked on to the jet.
+signal diver_locked
+
 const SCOUT_POOL_SIZE := 24
 ## At most this many Divers are alive at once; Mission's data is checked against it.
 const DIVER_POOL_SIZE := 4
@@ -29,6 +32,7 @@ func build(parent: Node3D) -> void:
 	for i in DIVER_POOL_SIZE:
 		var diver := Diver.new()
 		diver.name = "Diver%d" % i
+		diver.locked.connect(diver_locked.emit)
 		parent.add_child(diver)
 		_divers.append(diver)
 		ships.append(diver)

@@ -14,6 +14,9 @@ extends Enemy
 ## side, so the whole ship stays inside the sides for the whole dive (#36). It is
 ## worth 35 points, drops no crystal, and breaks up on the jet like a Scout.
 
+## The Diver locked on: the cue to move (sound and nothing else listens today).
+signal locked
+
 enum Phase { IDLE, ENTER, AIM, LOCK, DIVE }
 
 const RADIUS := 0.45
@@ -132,6 +135,7 @@ func _lock(jet_at: Vector2) -> void:
 	dive_direction = plan_dive(at(), jet_at)
 	rotation.z = atan2(dive_direction.x, -dive_direction.y)
 	_set_phase(Phase.LOCK)
+	locked.emit()
 	# The lane is long enough to leave the view; the ship turns, so it is along local -Y.
 	var length := (at().y - Playfield.BOTTOM_Y) / -dive_direction.y
 	_lane.scale.y = length
