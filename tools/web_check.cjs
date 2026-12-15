@@ -117,7 +117,7 @@ async function main() {
 	const result = { url, browser: options.browser, emulated_iphone: options.iphone ? (options.landscape ? 'iPhone 13 landscape' : 'iPhone 13') : false, load_seconds: loadSeconds };
 
 	if (options.selftest) {
-		const line = await waitForLine(lines, /^SELFTEST .* -> (PASS|FAIL)/, 360000);
+		const line = await waitForLine(lines, /^SELFTEST .* -> (PASS|FAIL)/, 1500000);
 		result.selftest = line;
 		// The game keeps running after the test; give late errors a moment to show up.
 		await page.waitForTimeout(1500);

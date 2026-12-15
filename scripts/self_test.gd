@@ -1445,6 +1445,7 @@ func _check_boss_outcomes() -> void:
 	await _ticks(3)
 	Input.action_release("fire")
 	await _ticks(2)
+	await _settle()  # the HUD redraws on render frames, of which a browser runs fewer than ticks
 	await _expect_fresh_run("replay after defeat")
 
 	# Both at once: the shot that wins and the contact that kills land in one tick.
@@ -1522,7 +1523,7 @@ func _expect_fresh_run(how: String) -> void:
 			"%s goes back to the start of wave 1" % how)
 	_expect(not _game.boss.is_active() and _game.boss.active_pulses().is_empty()
 			and not _hud.is_boss_bar_shown() and _hud.stage_text() == "GET READY",
-			"%s puts the boss and its warning away" % how)
+			"%s puts the boss and its warning away (stage %s)" % [how, _hud.stage_text()])
 
 
 ## A fresh run with no drones, no shots and no input held.
