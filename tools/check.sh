@@ -6,6 +6,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 GODOT="${GODOT:-$HOME/Apps/Godot/Godot_v4.7.2-stable_win64_console.exe}"
+# Windows has a "python3" that only opens the Store, so take the first one that really runs.
+PYTHON=python3
+"$PYTHON" -c "" 2>/dev/null || PYTHON=python
 LOG="$(mktemp)"
 trap 'rm -f "$LOG"' EXIT
 
@@ -30,7 +33,7 @@ run "Import" --import
 run "Self-test" -- --selftest
 grep -q '^SELFTEST .* -> PASS' "$LOG" || { echo "FAILED: no PASS line"; exit 1; }
 # The score every run reported must equal the score replayed from its own RUN lines.
-python3 tools/run_total.py "$LOG" 2>/dev/null || python tools/run_total.py "$LOG" || { echo "FAILED: run totals differ"; exit 1; }
+"$PYTHON" tools/run_total.py "$LOG" || { echo "FAILED: run totals differ"; exit 1; }
 # The sound files must be exactly what tools/make_sounds.py makes, within the limits.
-python3 tools/make_sounds.py --check 2>/dev/null || python tools/make_sounds.py --check || { echo "FAILED: sound files"; exit 1; }
+"$PYTHON" tools/make_sounds.py --check || { echo "FAILED: sound files"; exit 1; }
 echo "All checks passed."

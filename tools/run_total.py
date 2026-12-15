@@ -6,7 +6,7 @@ itself from the kill and hit lines, so a mistake in the game's table or in its
 bookkeeping shows up as a difference. A run is the lines from one `RUN start`
 to the next.
 
-    python tools/run_total.py LOG [--min-runs N]
+    python tools/run_total.py LOG
 
 Prints one line per run it could replay; exits 1 on any difference, or when it
 finds no run that lost a chain or no run that never lost one.

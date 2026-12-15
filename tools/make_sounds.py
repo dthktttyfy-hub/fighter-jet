@@ -1,8 +1,8 @@
 """Makes every sound effect of the game (#39). Python standard library only.
 
     python tools/make_sounds.py            write assets/sounds/*.wav
-    python tools/make_sounds.py --check    make them again in a temp folder and
-                                           compare with the committed files; also
+    python tools/make_sounds.py --check    make them again in memory, write nothing,
+                                           and compare with the committed files; also
                                            checks length, peak and total size
 
 Every sound is synthesised from sines, noise and envelopes with a fixed seed, so
@@ -15,12 +15,12 @@ Every file is mono, 16-bit, 22050 Hz, fades in and out over a few milliseconds
 (no click) and is scaled to peak at PEAK_DB. How loud each sound is in the game is
 set in scripts/sound_fx.gd, not here.
 """
+import io
 import math
 import os
 import random
 import struct
 import sys
-import tempfile
 import wave
 
 SEED = 3901
@@ -195,16 +195,13 @@ def render(name):
 
 
 def wav_bytes(pcm):
-    path = tempfile.mktemp(suffix=".wav")
-    with wave.open(path, "wb") as out:
+    data = io.BytesIO()
+    with wave.open(data, "wb") as out:
         out.setnchannels(1)
         out.setsampwidth(2)
         out.setframerate(RATE)
         out.writeframes(struct.pack("<%dh" % len(pcm), *pcm))
-    with open(path, "rb") as handle:
-        data = handle.read()
-    os.remove(path)
-    return data
+    return data.getvalue()
 
 
 def report(name, pcm, size):
@@ -214,14 +211,11 @@ def report(name, pcm, size):
 
 def main():
     check = "--check" in sys.argv
-    folder = tempfile.mkdtemp() if check else OUT
-    os.makedirs(folder, exist_ok=True)
+    os.makedirs(OUT, exist_ok=True)
     total, problems = 0, []
     for name in SOUNDS:
         pcm = render(name)
         data = wav_bytes(pcm)
-        with open(os.path.join(folder, name + ".wav"), "wb") as handle:
-            handle.write(data)
         total += len(data)
         print(report(name, pcm, len(data)))
         peak_db = 20.0 * math.log10(max(abs(v) for v in pcm) / 32767.0)
@@ -233,10 +227,14 @@ def main():
             problems.append("%s is %d bytes (limit %d)" % (name, len(data), MAX_FILE_BYTES))
         if pcm[0] != 0 or pcm[-1] != 0:
             problems.append("%s does not start and end at zero (click)" % name)
+        path = os.path.join(OUT, name + ".wav")
         if check:
-            with open(os.path.join(OUT, name + ".wav"), "rb") as handle:
+            with open(path, "rb") as handle:
                 if handle.read() != data:
                     problems.append("%s differs from the committed file" % name)
+        else:
+            with open(path, "wb") as handle:
+                handle.write(data)
     print("total %d bytes (limit %d)" % (total, MAX_TOTAL_BYTES))
     if total > MAX_TOTAL_BYTES:
         problems.append("all sounds together are %d bytes" % total)
