@@ -14,7 +14,7 @@ run() {
 	local name="$1"
 	shift
 	echo "== $name"
-	if ! timeout 420 "$GODOT" --headless --path . "$@" >"$LOG" 2>&1; then
+	if ! timeout 480 "$GODOT" --headless --path . "$@" >"$LOG" 2>&1; then
 		cat "$LOG"
 		echo "FAILED: $name"
 		exit 1

@@ -1,7 +1,8 @@
 # The Vesper mission (issues #27, #28, #29)
 
-The run is now one short, scripted mission instead of endless random drones. It takes about
-about a minute (the boss arrives at about 35 s) and ends in a victory or a game over. Controls are unchanged.
+The run is now one short, scripted mission instead of endless random drones. It takes
+about a minute to win (the boss arrives at about 35 s) and ends in a victory or a game over.
+Controls are unchanged.
 
 ```
 GET READY -> WAVE 1 -> breather -> WAVE 2 -> breather -> WAVE 3 -> breather -> BOSS -> MISSION COMPLETE
@@ -107,9 +108,9 @@ connections or pools. It replaces the old random-spawner check, which tested cod
 exists; its pool, bounds and no-new-node properties are re-checked by the mission checks.
 
 The browser check (`play_check`) plays the normal build with real input: first game over, restart,
-then fights until `RUN stage=WAVE 2`. It stops after wave 2 and never reaches the crystal or the boss. The normal
-build itself can be played to victory with real key and touch events (the Senior
-validation did); only this script does not.
+then fights until `RUN stage=WAVE 2`. It stops as wave 2 starts, so it does not check the crystal or
+reach the boss. The normal build itself can be played to victory with real key and touch events;
+only this script stops early.
 
 Console lines used by the browser check: `RUN start`, `RUN stage=<text>`, `RUN kill score=N`,
 `RUN hit lives=N`, `RUN over score=N`, `RUN victory score=N`, `RUN twin on|off`,
@@ -133,5 +134,5 @@ Phone-size (720x1280) pictures from those stages: [wave 2](art/mission-wave2.png
 
 - The browser self-test takes about 8.5 minutes (it was about 6 before); CI's job limit is 25.
 - Boss health, the 3 s window and the fan gaps are untested on a real phone; they are values to tune.
-- `play_check` stops after wave 2. The self-test and the picture stages reach the crystal and the boss directly.
+- `play_check` stops as wave 2 starts. The self-test and the picture stages reach the crystal and the boss directly.
 - The five-wave plan, other enemy types and the cruiser in `GAME_DESIGN.md` are future work.
