@@ -187,8 +187,10 @@ emits `wave_cleared` when `get_tree().get_nodes_in_group("enemies")` is empty.
 when leaving bounds. M2 builds the 64 player shots, 24 drones, 12 hit flashes and 2 muzzle
 flashes when `Game` starts; a run never adds or frees a node, and the self-test checks that.
 A free slot is simply a hidden node. If every slot is busy, the gun skips that shot or the
-spawner skips that drone instead of growing the pool. Until M3's wave director, drones come
-from a timer in `Game` that shortens its gap from 1.0 s to 0.45 s over the first minute. Rationale is not micro-optimisation — it removes
+spawner skips that drone instead of growing the pool. The random drone timer is gone: `scripts/mission.gd` (a `RefCounted`, no nodes) holds the
+wave table and emits `scout_requested`, `wave_started`, `breather_started` and `boss_called`, and
+`Game` spawns from the pool. `scripts/boss.gd` owns the eye boss and its 12-pulse pool; the crystal
+pool holds 4. See [MISSION.md](MISSION.md). Rationale is not micro-optimisation — it removes
 allocation spikes and, more importantly, makes bullet lifetime a single explicit code
 path instead of scattered `queue_free()` calls.
 

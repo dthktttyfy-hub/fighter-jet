@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // Plays a browser build the way a person does and checks the whole arcade loop:
-// kills, lost lives, game over and restart. It needs no debug build: it reads the
-// "RUN ..." lines the game prints (scripts/game.gd) and drives normal input only.
+// the waves, kills, lost lives, game over and restart. It needs no debug build: it
+// reads the "RUN ..." lines the game prints (scripts/game.gd) and drives normal
+// input only. The boss and the crystal are not reached here (the normal build has
+// no shortcut to them, and a bot does not play 35 s of waves reliably); the
+// self-test covers them in the engine and the debug browser build.
 //
 //   node tools/play_check.cjs build/web                       desktop: keyboard
 //   node tools/play_check.cjs build/web --browser webkit --iphone   phone: two-thumb touch
@@ -14,13 +17,15 @@
 //   --headed                    show the browser window
 //
 // The plan:
-//   1. Fire while sweeping left and right until 3 drones are shot down.
-//   2. Stop flying and firing until drones have taken all 3 lives: game over.
+//   1. Fire while sweeping left and right until 3 scouts are shot down (wave 1).
+//   2. Stop firing and sweep, so the scouts take all 3 lives: game over.
 //   3. Restart the normal way: Space (desktop) or a tap (phone), after the short lockout.
-//   4. Fire and sweep again until the first kill of the new run scores 10, so the run was reset.
+//   4. The new run goes back to "GET READY" and wave 1, and its first kill scores 10.
+//   5. Keep fighting until wave 2 starts: waves advance in the real build.
 //
-// Drones fall at random places, so the timings vary from run to run. This is an
-// emulation; it does not prove how the game feels on a real phone.
+// The waves are fixed, but the player and the browser's speed are not, so the
+// timings vary from run to run. This is an emulation; it does not prove how the
+// game feels on a real phone.
 // Needs the playwright package and browsers, as for tools/web_check.cjs.
 'use strict';
 
@@ -133,10 +138,15 @@ async function main() {
 	}
 	await shot('fight');
 
-	// 2. Sit still and unarmed until the drones end the run.
+	// 2. Fly unarmed from side to side until the scouts end the run.
 	from = events.length;
+	const flyStart = Date.now();
+	for (let side = -1; !count(events.slice(from), /^RUN over/) && Date.now() - flyStart < 180000; side = -side) {
+		await input.drift(side);
+		await page.waitForTimeout(SWEEP_MS);
+	}
 	await input.idle();
-	const over = await waitFor(events, from, /^RUN over/, 180000).catch(() => null);
+	const over = await waitFor(events, from, /^RUN over/, 1000).catch(() => null);
 	const hits = events.slice(from).filter((event) => /^RUN hit/.test(event.text)).map((event) => event.text);
 	result.steps.game_over = { reached: Boolean(over), hits, line: over && over.text };
 	if (!over) problems.push('the run did not end within 180 s');
@@ -149,14 +159,33 @@ async function main() {
 	result.steps.restart = { how: input.restartName, restarted: Boolean(restart.started), presses: restart.presses };
 	if (!restart.started) problems.push(`${restart.presses} presses of ${input.restartName} did not restart the run`);
 
-	// 4. The new run starts from zero: its first kill scores 10.
+	// 4. The new run starts from zero: back to wave 1, and its first kill scores 10.
 	from = events.length;
 	await fightUntil(page, input, events, from, (list) => count(list, /^RUN kill/) >= 1 || count(list, /^RUN over/) > 0, 60000);
 	const firstKill = events.slice(from).find((event) => /^RUN kill/.test(event.text));
 	result.steps.after_restart = { first_kill: firstKill ? firstKill.text : null };
 	if (!firstKill || firstKill.text !== 'RUN kill score=10') problems.push(`the first kill after restart was ${firstKill ? firstKill.text : 'missing'}`);
-	await input.idle();
+	const lastOver = events.map((event) => event.text).lastIndexOf(over ? over.text : 'RUN over');
+	const stages = events.slice(lastOver + 1).map((event) => event.text).filter((text) => /^RUN stage=/.test(text));
+	result.steps.after_restart.stages = stages.slice(0, 3);
+	if (stages[0] !== 'RUN stage=GET READY') problems.push(`the restart did not return to GET READY (${stages[0]})`);
+	if (!stages.includes('RUN stage=WAVE 1')) problems.push('the new run did not start wave 1');
 	await shot('after-restart');
+
+	// 5. Keep fighting: wave 1 ends and wave 2 begins. A lost run just starts over, up to 3 times.
+	for (let attempt = 0; attempt < 3; attempt++) {
+		from = events.length;
+		await fightUntil(page, input, events, from, (list) => count(list, /^RUN stage=WAVE 2$/) > 0 || count(list, /^RUN over/) > 0, 120000);
+		if (count(events.slice(from), /^RUN stage=WAVE 2$/) > 0) break;
+		await waitFor(events, from, /^RUN over/, 1000).catch(() => null);
+		await page.waitForTimeout(1200);
+		await restartRun(input, events);
+	}
+	const stageLines = events.map((event) => event.text).filter((text) => /^RUN stage=/.test(text));
+	result.steps.waves = { reached_wave_2: stageLines.includes('RUN stage=WAVE 2'), stage_lines: stageLines.slice(-8) };
+	if (!stageLines.includes('RUN stage=WAVE 2')) problems.push('wave 2 never started');
+	await shot('wave-2');
+	await input.idle();
 
 	result.events = events.length;
 	result.scroll = await page.evaluate(() => [window.scrollX, window.scrollY, window.visualViewport ? window.visualViewport.scale : 1]);
@@ -209,6 +238,7 @@ function keyboardInput(page) {
 		focus: () => page.locator('#canvas').click({ position: { x: 5, y: 5 } }),
 		fight: (side) => hold(['Space', side < 0 ? 'ArrowLeft' : 'ArrowRight']),
 		idle: () => hold([]),
+		drift: (side) => hold([side < 0 ? 'ArrowLeft' : 'ArrowRight']),
 		restart: async () => {
 			await hold([]);
 			await page.keyboard.down('Space');
@@ -265,6 +295,7 @@ function touchInput(page) {
 		focus: async () => {},
 		fight: (side) => place({ 1: [STICK[0] + side * STICK_REACH, STICK[1]], 2: FIRE }),
 		idle: () => place({}),
+		drift: (side) => place({ 1: [STICK[0] + side * STICK_REACH, STICK[1]] }),
 		restart: async () => {
 			await place({});
 			tap += 1;

@@ -78,6 +78,12 @@ first run.
 **No strafing, no dash, no bombs.** The whole skill ceiling is positioning and target
 priority. If a second ability is ever added, it should replace fire, not stack on it.
 
+> **Current build (see [MISSION.md](MISSION.md)).** Sections 5 and 6 describe the larger
+> five-enemy, five-wave plan, which is future work. What is built is a small approved mission:
+> three waves of Vesper Scouts in V and row formations with breathers, a marked crystal carrier
+> that drops eight seconds of twin shots, and an alien eye mini-boss with a telegraphed pulse fan
+> and a punish window, ending in victory or defeat and replay.
+
 ## 5. Enemies
 
 Five types. Each must be identifiable in silhouette within one frame, and each must
@@ -105,6 +111,8 @@ All enemy bullets are slow (6–8 units/s), large-ish (radius 0.12), and bright 
 player must be able to trace a path through the pattern at a glance.
 
 ## 6. Waves and difficulty
+
+*Future plan. The built mission uses the data table in `scripts/mission.gd`.*
 
 Waves are **data, not code**: each wave is a resource listing spawn events
 (enemy type, count, entry x-position, delay). The director reads the table and spawns.

@@ -1,0 +1,138 @@
+# The Vesper mission (issues #27, #28, #29)
+
+The run is now one short, scripted mission instead of endless random drones. It takes
+about a minute to win (the boss arrives at about 35 s) and ends in a victory or a game over.
+Controls are unchanged.
+
+```
+GET READY -> WAVE 1 -> breather -> WAVE 2 -> breather -> WAVE 3 -> breather -> BOSS -> MISSION COMPLETE
+                                                                              |
+                                              3 lives lost at any point -> GAME OVER -> restart
+```
+
+## Where things live
+
+| What | File | Tune here |
+|---|---|---|
+| Waves, formations, timing, breathers | `scripts/mission.gd` | the `WAVES` table and the constants at the top |
+| Alien eye boss, pulse fan, phases | `scripts/boss.gd` | the constants at the top |
+| Drone and crystal pools, twin shots, win and loss | `scripts/game.gd` | `TWIN_TIME`, `CRYSTAL_*`, `BOSS_SCORE` |
+| Wave banner, twin timer, boss bar, victory panel | `scripts/hud.gd` | |
+| Checks | `scripts/self_test.gd`, `tools/play_check.cjs` | |
+
+`Mission` knows nothing about nodes. It only emits `scout_requested(at, drift, carrier)`,
+`wave_started`, `breather_started` and `boss_called`, and `Game` does the spawning.
+
+## Waves (#27)
+
+All enemies are the existing Vesper Scout. A formation is a V of five (point leads) or a
+straight row with one gap the jet can fly through (the gap is at least 1.9 wide, checked by a
+self-test that parks the jet in the gap and then one column off it).
+
+| Wave | Formations (delay after wave start) |
+|---|---|
+| 1 | V at x -2.5 (0 s), V at x 2.5 with the crystal carrier (2.0 s), V at x 0 (4.0 s) |
+| 2 | Row with a 4-column gap, drifting right (0 s), row with an 8-column gap, drifting left (3.5 s) |
+| 3 | V (0 s), row (2.6 s), V (5.2 s), row (7.8 s), V with the carrier (10.4 s) |
+
+A wave ends when its last formation has spawned and no Scout is alive (killed or escaped).
+Then a breather runs with no hazards: 3.0 s after waves 1 and 2, 2.0 s before the boss. The
+opening delay is 1.5 s. Restarting during a breather starts a clean run.
+
+Measured by the self-test with a shooting bot (seconds into the run):
+
+```
+WAVE 1 1.53 | WAVE 1 CLEAR 7.38 | WAVE 2 10.40 | WAVE 2 CLEAR 17.07
+WAVE 3 20.08 | WAVE 3 CLEAR 32.47 | BOSS 34.48
+```
+
+A human who misses shots takes longer, because a wave waits for its Scouts to die or leave.
+
+## Crystal carrier and twin shots (#28)
+
+- One Scout in wave 1 and one in wave 3 carries a marked crystal: a gold ring and gem on the ship.
+- Only a **shot** kill drops the crystal. Ramming it or letting it escape drops nothing.
+- The crystal falls at 3.0 units/s. Flying the jet into it starts **twin shots for 8.0 s**.
+  Collecting another one during that time resets the timer to 8.0 s; it never stacks.
+- Twin shots end on timer, game over, victory and restart. The HUD shows `TWIN SHOT n.n`,
+  blinks under 2 s and shows `TWIN SHOT ENDED` for 1.2 s.
+- **Interpretation to confirm:** the jet already fired two guns, so twin shots add a second,
+  outer pair (four shots per volley, drawn in cyan). Cadence is unchanged.
+- **The wave 3 crystal is for the boss.** A bot that keeps the jet at its normal height and picks
+  the crystal up leaves **2.42 s** of twin shot when the eye first opens (needs at least 2.0 s of
+  the 3.0 s opening; the check is `_check_crystal_reaches_boss`). Before the retune it left 0.40 s.
+  Three timings produce this: the crystal falls at 3.0 (was 3.5), the boss enters in 1.6 s (was
+  2.5) and the breather before it is 2.0 s (was 2.5).
+
+## Alien eye boss (#29)
+
+The boss is the Scout model scaled 2.4x with a large eye on top. It enters, then repeats a
+6.2 s cycle. Times below were measured by the self-test from boss entry:
+
+| Phase | Duration | What you see | Can it be hurt? |
+|---|---|---|---|
+| ENTER | 1.6 s | Slides in from the top | No |
+| GUARD | 1.0 s | Shield dome up, eye closed | No |
+| WARNING | 1.2 s | Eye swells, flashes red and shakes, `WARNING!` | No |
+| FAN | 1.0 s | A fan of 9 pulses, with one gap shown by a green lane bar | No |
+| EXPOSED | 3.0 s | Eye wide open, shield down, `EYE OPEN: FIRE!` | **Yes** |
+
+Measured phase starts: ENTER 0.0, GUARD 1.62, WARNING 2.62, FAN 3.82, EXPOSED 4.82, then the next GUARD at 7.83, WARNING 8.83, FAN 10.03, EXPOSED 11.03.
+The fan gap moves in a fixed pattern (gap 3 at x -2, gap 5 at x 2, gap 4 at x 0), so it can be
+learned. Pulses fly at 5.0 and are removed when they touch the jet; they pass through a blinking
+(protected) jet. Boss health is 60. A normal volley does 1 damage per shot, so one exposed window
+is about 48 hits with normal fire and more with twin shots: expect one to two windows. Shots on the
+shield do nothing.
+
+Victory is checked before contacts in the same tick, so killing the boss on the tick the jet is hit
+still wins. When the run ends the boss and its pulses freeze. Victory scores `BOSS_SCORE` 250, shows
+`MISSION COMPLETE`, and restart uses the same lockout as game over, so a held fire button cannot skip
+the screen. Replay starts a fresh run from `GET READY`.
+
+## Tests
+
+```
+export GODOT="$HOME/Apps/Godot/Godot_v4.7.2-stable_win64_console.exe"
+bash tools/check.sh                       # import + self-test, 455 checks
+bash tools/build_web.sh                   # build/web
+bash tools/build_web.sh --debug           # build/web-debug (self-test hook)
+node tools/web_check.cjs build/web-debug --selftest
+node tools/play_check.cjs build/web --shots ev/shots
+node tools/play_check.cjs build/web --browser webkit --iphone --shots ev/shots
+```
+
+The self-test covers formation data, shared constants (scout radius, top and bottom edge), a passable row gap, the full wave flow, restart in a breather,
+crystal rules, boss phase timing, shield versus damage, pulse gap and lane cases, victory, loss,
+victory-over-loss precedence, the crystal still helping at the first opening, a wave skip that clears the boss, and three repeated boss fights with no growth in nodes, signal
+connections or pools. It replaces the old random-spawner check, which tested code that no longer
+exists; its pool, bounds and no-new-node properties are re-checked by the mission checks.
+
+The browser check (`play_check`) plays the normal build with real input: first game over, restart,
+then fights until `RUN stage=WAVE 2`. It stops as wave 2 starts, so it does not check the crystal or
+reach the boss. The normal build itself can be played to victory with real key and touch events;
+only this script stops early.
+
+Console lines used by the browser check: `RUN start`, `RUN stage=<text>`, `RUN kill score=N`,
+`RUN hit lives=N`, `RUN over score=N`, `RUN victory score=N`, `RUN twin on|off`,
+`RUN crystal dropped|collected`, `RUN boss <phase>`.
+
+## Pictures
+
+```
+"$HOME/Apps/Godot/Godot_v4.7.2-stable_win64.exe" --path . --resolution 720x1280 -- --shot=out.png --wave=2
+```
+
+Stages: `--wave=1|2|3`, `--crystal`, `--twin`, `--boss-warning`, `--boss-open`, `--victory`.
+The debug hook `Game.skip_to_wave(n)` (n above 3 calls the boss) exists for these and for tests.
+
+Phone-size (720x1280) pictures from those stages: [wave 2](art/mission-wave2.png),
+[marked carriers](art/mission-crystal.png), [twin shots](art/mission-twin.png),
+[boss warning](art/mission-boss-warning.png), [boss eye open](art/mission-boss-open.png),
+[victory](art/mission-victory.png).
+
+## Known limits
+
+- The browser self-test takes about 8.5 minutes (it was about 6 before); CI's job limit is 25.
+- Boss health, the 3 s window and the fan gaps are untested on a real phone; they are values to tune.
+- `play_check` stops as wave 2 starts. The self-test and the picture stages reach the crystal and the boss directly.
+- The five-wave plan, other enemy types and the cruiser in `GAME_DESIGN.md` are future work.

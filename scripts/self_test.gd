@@ -8,7 +8,9 @@ extends Node
 ## from _run().
 
 ## Generous: a browser without a graphics card runs the test at about half speed.
-const TIMEOUT_SECONDS := 300.0
+const TIMEOUT_SECONDS := 440.0
+## Seconds of twin shot the wave 3 crystal must leave for the first 3 s eye opening.
+const MIN_TWIN_AT_FIRST_OPENING := 2.0
 const TOLERANCE := 0.001
 ## Enough physics ticks to cross the whole playfield.
 const CROSSING_TICKS := 150
@@ -114,7 +116,24 @@ func _run() -> void:
 	await _check_game_over_and_restart()
 	await _check_touch_combat()
 	await _check_drone_look()
-	await _check_spawner()
+	# The mission checks run the real waves and the boss, so they go four times
+	# faster than real time. The engine hands the game a step of 4 x its length at
+	# 4 x the rate, so the game still sees the usual 1/60 s steps, 60 to a game second.
+	Engine.physics_ticks_per_second = 240
+	Engine.time_scale = 4.0
+	_check_mission_data()
+	await _check_row_gap_passable()
+	await _check_mission_flow()
+	await _check_restart_during_breather()
+	await _check_crystal_reaches_boss()
+	await _check_skip_clears_boss()
+	await _check_crystal()
+	await _check_boss_cycle()
+	await _check_boss_hits_and_pulses()
+	await _check_boss_outcomes()
+	await _check_repeated_runs()
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = 60
 	_check_clouds()
 	_finish()
 
@@ -858,6 +877,9 @@ func _check_drone_look() -> void:
 	var stack: Array[Node] = [drone]
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
+		# The carrier mark is hidden here and measured by its own check.
+		if node.name == &"Mark":
+			continue
 		stack.append_array(node.get_children())
 		if node is MeshInstance3D and node.mesh != null:
 			var to_drone: Transform3D = drone.global_transform.affine_inverse() * node.global_transform
@@ -874,38 +896,647 @@ func _check_drone_look() -> void:
 			"the scout fits the 1.3 x 1.1 footprint (%.2f x %.2f)" % [box.size.x, box.size.y])
 	_expect(box.size.x > 0.9 and box.size.y > 0.7, "the scout is not shrunken (%.2f x %.2f)" % [box.size.x, box.size.y])
 	_expect(box.size.z < 0.5, "the scout is thin seen from above (%.2f)" % box.size.z)
-	_expect(drone.get_child_count() == 1, "a drone has only its ship as a child")
+	_expect(drone.get_child_count() == 2 and drone.has_node("Ship") and drone.has_node("Mark"),
+			"a drone has only its ship and its (hidden) carrier mark as children")
 	await _reset_run()
 
 
-func _check_spawner() -> void:
-	_expect(is_equal_approx(Game.spawn_interval(0.0), 1.0), "drones come every 1 s at first")
-	_expect(is_equal_approx(Game.spawn_interval(30.0), 0.725), "drones come faster over time")
-	_expect(is_equal_approx(Game.spawn_interval(600.0), 0.45), "drones never come faster than 0.45 s")
+# --- The mission: waves, the crystal and the boss ---------------------------
+#
+# The random endless spawner these checks replace (spawn interval and random
+# entry points) no longer exists: scouts now come only from scripts/mission.gd.
+# The same properties are checked below: scouts stay within the pool, enter only
+# where the jet can reach, and creating them allocates no nodes.
 
-	# At the fastest rate, the drones stay within the pool and creates no nodes.
+
+func _check_mission_data() -> void:
+	var waves: Array = Mission.WAVES
+	_expect(waves.size() == 3, "the mission has three waves")
+	# Values that two files must agree on, kept equal by hand in the scripts.
+	_expect(Mission.SCOUT_RADIUS == Game.DRONE_RADIUS, "the mission and the game agree on the scout radius")
+	_expect(Mission.SPAWN_Y == Game.TOP_Y, "scouts appear exactly at the top edge of the field")
+	_expect(Boss.LEAVE_BOTTOM == Game.BOTTOM_Y, "boss pulses leave at the same bottom edge as scouts")
+	var kinds: Array = []
+	for wave: Array in waves:
+		var wave_kinds: Array = []
+		for formation: Dictionary in wave:
+			wave_kinds.append(formation["kind"])
+		kinds.append(wave_kinds)
+	_expect(kinds[0] == ["v", "v", "v"], "wave 1 is Vs of scouts")
+	_expect(kinds[1] == ["row", "row"], "wave 2 is sweeping rows")
+	_expect(kinds[2] == ["v", "row", "v", "row", "v"], "wave 3 alternates Vs and rows")
+
+	var lifetime := (Mission.SPAWN_Y - Game.BOTTOM_Y + 1.1) / Game.DRONE_SPEED
+	for number in waves.size():
+		var wave: Array = waves[number]
+		var last_delay := -1.0
+		var most := 0
+		for i in wave.size():
+			var formation: Dictionary = wave[i]
+			_expect(float(formation["delay"]) > last_delay,
+					"wave %d formation %d comes after the one before" % [number + 1, i + 1])
+			last_delay = float(formation["delay"])
+			var scouts := Mission.layout(formation)
+			if formation["kind"] == "v":
+				_expect(scouts.size() == Mission.V_OFFSETS.size(), "a V is %d scouts" % scouts.size())
+				var lowest := true
+				for scout in scouts:
+					lowest = lowest and scouts[0]["at"].y <= scout["at"].y
+				_expect(lowest, "the point of a V leads")
+			else:
+				_expect(scouts.size() == Mission.ROW_SLOTS - 1, "a row is every slot but one")
+				_check_row_geometry(formation, scouts)
+			var carriers := 0
+			for scout in scouts:
+				if scout["carrier"]:
+					carriers += 1
+					_expect(scout == scouts[0] and formation["kind"] == "v",
+							"a carrier is the point scout of a V")
+			_expect(carriers <= 1, "a formation has at most one carrier")
+			# How many scouts can be alive at once: this formation plus any that
+			# is still crossing the sky when it appears.
+			var alive := scouts.size()
+			for j in i:
+				if float(formation["delay"]) - float(wave[j]["delay"]) < lifetime:
+					alive += Mission.layout(wave[j]).size()
+			most = maxi(most, alive)
+		_expect(most <= Game.DRONE_POOL_SIZE,
+				"wave %d never needs more than the pool (%d of %d)" % [number + 1, most, Game.DRONE_POOL_SIZE])
+	var carrier_waves := 0
+	for wave: Array in waves:
+		for formation: Dictionary in wave:
+			carrier_waves += 1 if formation.get("carrier", false) else 0
+	_expect(carrier_waves >= 2, "crystal carriers come in waves 1 and 3")
+	_expect(Mission.row_gap_clear_width() >= 4.0 * _player_radius_for_tests(),
+			"a row's gap is much wider than the jet (%.2f)" % Mission.row_gap_clear_width())
+
+	# The boss fan: every opening is inside the reachable width, with room to fly.
+	for entry in Boss.PATTERN:
+		var gap := int(entry["gap"])
+		_expect(gap > 0 and gap < Boss.FAN_SLOTS - 1, "a fan opening is not at the edge")
+		for y in [-2.0, -6.0]:
+			var mid := _lane(entry, gap, y)
+			var corridor := _lane(entry, gap + 1, y) - _lane(entry, gap - 1, y) \
+					- 2.0 * (Boss.PULSE_RADIUS + _player_radius_for_tests())
+			_expect(absf(mid) <= HIGH.x, "the fan opening is reachable at y %.0f (x %.2f)" % [y, mid])
+			_expect(corridor >= 1.0, "the fan opening is wide enough to fly through at y %.0f (%.2f)" % [y, corridor])
+	_expect(Boss.WARNING_TIME >= 1.0 and Boss.EXPOSED_TIME <= 4.0, "the boss timings are in range")
+
+
+func _check_row_geometry(formation: Dictionary, scouts: Array[Dictionary]) -> void:
+	var reachable := HIGH.x
+	for y in [-8.0, -6.0, -4.0, 0.0, 4.0]:
+		var seconds: float = (Mission.SPAWN_Y - y) / Game.DRONE_SPEED
+		var gap_x := Mission.row_gap_x(formation, seconds)
+		_expect(absf(gap_x) <= reachable, "a row's gap is reachable at y %.0f (x %.2f)" % [y, gap_x])
+		var left := 1000.0
+		var right := -1000.0
+		for scout in scouts:
+			var x: float = scout["at"].x + float(formation["drift"]) * seconds
+			left = minf(left, x)
+			right = maxf(right, x)
+		_expect(left < -reachable - 0.2 and right > reachable + 0.2,
+				"a row covers the whole reachable width at y %.0f" % y)
+
+
+func _lane(entry: Dictionary, slot: int, y: float) -> float:
+	var angle := (slot - (Boss.FAN_SLOTS - 1) / 2.0) * Boss.ANGLE_STEP
+	return float(entry["x"]) + (Boss.HOME_Y - y) * tan(angle)
+
+
+func _player_radius_for_tests() -> float:
+	return (_player.get_node("CollisionShape3D").shape as SphereShape3D).radius
+
+
+## Flies a real second wave with the jet parked in the gap of the first row, then
+## once beside the gap, to show the opening is passable and the check can fail.
+func _check_row_gap_passable() -> void:
+	var formation: Dictionary = Mission.WAVES[1][0]
+	for offset in [0.0, Mission.ROW_SPACING]:
+		await _reset_run()
+		_game.skip_to_wave(2)
+		_game.set_spawning(true)
+		var most := 0
+		for tick in 190:
+			_player.position.x = Mission.row_gap_x(formation, (tick + 1) / 60.0) + offset
+			await _ticks(1)
+			most = maxi(most, _game.active_drones().size())
+		if offset == 0.0:
+			_expect(_game.lives == Game.START_LIVES and _game.kills == 0,
+					"flying the gap of a row touches no scout (lives %d)" % _game.lives)
+			_expect(most == Mission.ROW_SLOTS - 1, "the whole row flew by (%d scouts)" % most)
+		else:
+			_expect(_game.lives < Game.START_LIVES, "parked on a scout column the row does hit")
 	await _reset_run()
-	var nodes := _game.get_child_count()
-	_game.rng.seed = 7
+
+
+## Plays a whole mission up to the boss, shooting the lowest scout, and checks
+## the order, the breathers and that nothing piles up.
+func _check_mission_flow() -> void:
+	await _reset_run()
 	_game.lives = 1000
-	_game.run_time = 600.0
+	var nodes := _game.get_child_count()
+	var boss_nodes := _game.boss.get_child_count()
+	var connections := _connection_count()
+	var stages: Array[String] = []
+	var stage_times: Array[float] = []
+	var called := [0]
+	var on_stage := func(text: String) -> void:
+		stages.append(text)
+		stage_times.append(_game.run_time)
+	var on_boss := func() -> void: called[0] += 1
+	_game.stage_changed.connect(on_stage)
+	_game.mission.boss_called.connect(on_boss)
+
 	_game.set_spawning(true)
+	Input.action_press("fire")
 	var most := 0
-	var inside := true
-	var seen := 0
-	for tick in 6 * Engine.physics_ticks_per_second:
+	var breather_clear := true
+	var banner_seen := false
+	var ticks := 0
+	while _game.mission.phase != Mission.Phase.BOSS and ticks < 6000:
 		await _ticks(1)
+		ticks += 1
 		var drones := _game.active_drones()
 		most = maxi(most, drones.size())
+		if _game.mission.phase == Mission.Phase.BREATHER and not drones.is_empty():
+			breather_clear = false
+		if _hud.banner_text() == "WAVE 2":
+			banner_seen = true
+		var target: Node3D = null
 		for drone in drones:
-			if absf(drone.position.x) > Game.SPAWN_X_RANGE + TOLERANCE:
-				inside = false
-		seen = maxi(seen, _game.kills + drones.size())
-	_game.set_spawning(false)
-	_expect(most >= 4, "drones keep coming (most at once %d)" % most)
-	_expect(most <= _game.drone_pool_size(), "drones stay within the pool (most %d)" % most)
-	_expect(inside, "drones enter across the reachable width only")
-	_expect(_game.get_child_count() == nodes, "spawning creates no new nodes")
+			if drone.position.y > -4.0 and (target == null or drone.position.y < target.position.y):
+				target = drone
+		if target != null:
+			_player.position.x = clampf(target.position.x, LOW.x, HIGH.x)
+	Input.action_release("fire")
+	_game.stage_changed.disconnect(on_stage)
+	_game.mission.boss_called.disconnect(on_boss)
+
+	_expect(stages == ["WAVE 1", "WAVE 1 CLEAR", "WAVE 2", "WAVE 2 CLEAR", "WAVE 3",
+			"WAVE 3 CLEAR", "BOSS"], "the stages come in order: %s" % [stages])
+	_expect(called[0] == 1, "the boss is called exactly once (%d)" % called[0])
+	_expect(_game.boss.is_active() and _hud.stage_text() == "BOSS", "the boss is on its way after wave 3")
+	_expect(breather_clear, "nothing flies during a breather")
+	_expect(banner_seen, "the HUD announces the wave")
+	_expect(most >= Mission.ROW_SLOTS - 1 and most <= _game.drone_pool_size(),
+			"scouts stay within the pool (most at once %d of %d)" % [most, _game.drone_pool_size()])
+	_expect(_game.drones_skipped == 0, "no scout was refused for lack of room")
+	_expect(_game.kills >= 20, "the bot could shoot scouts down (%d)" % _game.kills)
+	_expect(_game.get_child_count() == nodes and _game.boss.get_child_count() == boss_nodes,
+			"a whole mission creates no new nodes")
+	_expect(_connection_count() == connections, "a whole mission adds no signal connections")
+	if stages.size() == 7:
+		_expect(absf(stage_times[2] - stage_times[1] - Mission.BREATHER_TIME) < 0.05,
+				"the breather between waves lasts %.1f s" % Mission.BREATHER_TIME)
+		_expect(absf(stage_times[6] - stage_times[5] - Mission.BOSS_BREATHER_TIME) < 0.05,
+				"the breather before the boss lasts %.1f s" % Mission.BOSS_BREATHER_TIME)
+		print("MISSION times (s into the run): %s" % [stage_times])
+	await _reset_run()
+
+
+## The wave 3 crystal exists to help against the boss, so its twin shots must still
+## be running when the eye first opens. A bot plays the whole mission with the jet
+## kept at its normal height, picks up every crystal and shoots every scout.
+func _check_crystal_reaches_boss() -> void:
+	await _reset_run()
+	_game.lives = 1000
+	_game.set_spawning(true)
+	Input.action_press("fire")
+	var ticks := 0
+	while _game.boss.phase != Boss.Phase.EXPOSED and ticks < 6000:
+		await _ticks(1)
+		ticks += 1
+		var target_x := NAN
+		var lowest := 99.0
+		for drone in _game.active_drones():
+			if drone.position.y > -4.0 and drone.position.y < lowest:
+				lowest = drone.position.y
+				target_x = drone.position.x
+		for crystal in _game.active_crystals():
+			target_x = crystal.position.x
+		if not is_nan(target_x):
+			_player.position.x = clampf(target_x, LOW.x, HIGH.x)
+	Input.action_release("fire")
+	var left := _game.twin_time_left()
+	_expect(_game.boss.phase == Boss.Phase.EXPOSED, "the bot reaches the first open eye")
+	_expect(left >= MIN_TWIN_AT_FIRST_OPENING,
+			"twin shots still have %.2f s (at least %.1f s) when the eye first opens" % [left, MIN_TWIN_AT_FIRST_OPENING])
+	print("TWIN left when the eye first opens: %.2f s of %.1f s" % [left, Game.TWIN_TIME])
+	await _reset_run()
+
+
+## The picture and test hook that jumps ahead leaves no old boss behind.
+func _check_skip_clears_boss() -> void:
+	await _start_boss(3)
+	await _until_phase(Boss.Phase.FAN)
+	_expect(not _game.boss.active_pulses().is_empty(), "the boss fires a fan before the jump")
+	_game.skip_to_wave(2)
+	_expect(not _game.boss.is_active() and _game.boss.active_pulses().is_empty() and not _game.boss.visible,
+			"skipping to a wave puts the boss and its pulses away")
+	await _reset_run()
+
+
+## A restart in the middle of a breather leaves no timer behind.
+func _check_restart_during_breather() -> void:
+	await _reset_run()
+	_game.lives = 1000
+	_game.skip_to_wave(1)
+	_game.set_spawning(true)
+	var ticks := 0
+	while _game.mission.phase != Mission.Phase.BREATHER and ticks < 3000:
+		await _ticks(1)
+		ticks += 1
+	_expect(_game.mission.phase == Mission.Phase.BREATHER, "wave 1 ends in a breather by itself")
+	await _ticks(30)
+	_game.restart()
+	_expect(_game.mission.phase == Mission.Phase.OPENING and _game.mission.wave == 0,
+			"restarting in a breather goes back to the opening")
+	await _ticks(int((Mission.OPENING_DELAY - 0.3) * 60.0))
+	_expect(_game.mission.wave == 0 and _game.active_drones().is_empty(),
+			"no wave comes early after a restart in a breather")
+	await _ticks(30)
+	_expect(_game.mission.wave == 1, "wave 1 comes after the opening delay")
+	await _reset_run()
+
+
+func _connection_count() -> int:
+	return _game.mission.scout_requested.get_connections().size() \
+			+ _game.mission.wave_started.get_connections().size() \
+			+ _game.mission.breather_started.get_connections().size() \
+			+ _game.mission.boss_called.get_connections().size() \
+			+ _game.boss.phase_changed.get_connections().size() \
+			+ _game.stage_changed.get_connections().size() \
+			+ _game.twin_changed.get_connections().size() \
+			+ _game.victory.get_connections().size()
+
+
+## Fires with the jet under `drone` until it is gone.
+func _shoot_down(drone: Node3D) -> void:
+	_player.position.x = clampf(drone.position.x, LOW.x, HIGH.x)
+	Input.action_press("fire")
+	var ticks := 0
+	while drone.visible and ticks < 300:
+		await _ticks(1)
+		ticks += 1
+	Input.action_release("fire")
+
+
+## Shoots down a carrier above the jet at `x` and flies through its crystal.
+func _collect_crystal(x: float) -> void:
+	_player.position.x = x
+	var carrier := _game.spawn_drone(Vector2(x, 4.0), 0.0, true)
+	await _shoot_down(carrier)
+	var ticks := 0
+	while not _game.active_crystals().is_empty() and ticks < 400:
+		await _ticks(1)
+		ticks += 1
+
+
+## Shots in one volley: hold fire just long enough for exactly one.
+func _volley_size() -> int:
+	await _ticks(10)
+	var before := _game.shots_fired
+	Input.action_press("fire")
+	await _ticks(2)
+	Input.action_release("fire")
+	return _game.shots_fired - before
+
+
+func _check_crystal() -> void:
+	await _reset_run()
+	var twin_events: Array[bool] = []
+	var on_twin := func(active: bool) -> void: twin_events.append(active)
+	_game.twin_changed.connect(on_twin)
+
+	# Marking: a ring and a gem, only on carriers.
+	var plain := _game.spawn_drone(Vector2(3.0, 9.0))
+	var marked := _game.spawn_drone(Vector2(-3.0, 9.0), 0.0, true)
+	_expect(marked.get_node("Mark").visible and not plain.get_node("Mark").visible,
+			"only a carrier shows the mark")
+	_expect(_game.is_carrier(marked) and not _game.is_carrier(plain), "the game knows which scout carries")
+	_expect(marked.get_node("Mark").get_child_count() == 2, "the mark is a ring and a gem, not only a colour")
+	await _reset_run()
+
+	# A plain scout drops nothing.
+	var scout := _game.spawn_drone(Vector2(0.0, 4.0))
+	await _shoot_down(scout)
+	await _ticks(2)
+	_expect(_game.kills == 1 and _game.active_crystals().is_empty(), "a plain scout drops no crystal")
+	await _reset_run()
+
+	# A carrier that escapes, or that is rammed, drops nothing.
+	_player.position.x = -3.0
+	var runner := _game.spawn_drone(Vector2(3.5, -10.3), 0.0, true)
+	await _ticks(30)
+	_expect(not runner.visible and _game.active_crystals().is_empty() and _game.kills == 0,
+			"a carrier that escapes drops no crystal")
+	await _reset_run()
+	var rammer := _game.spawn_drone(Vector2(_player.position.x, _player.position.y + 0.5), 0.0, true)
+	await _ticks(3)
+	_expect(not rammer.visible and _game.lives == Game.START_LIVES - 1 and _game.active_crystals().is_empty(),
+			"a carrier that hits the jet drops no crystal")
+	await _reset_run()
+
+	# Shot down: one crystal, score 10, no twin shots yet. Missed: it falls away.
+	var carrier := _game.spawn_drone(Vector2(-3.0, 4.0), 0.0, true)
+	await _shoot_down(carrier)
+	_expect(_game.active_crystals().size() == 1 and _game.score == Game.KILL_SCORE,
+			"a shot-down carrier drops one crystal and scores once")
+	_expect(absf(_game.active_crystals()[0].position.x + 3.0) < 0.05, "the crystal appears where the carrier died")
+	_player.position.x = 4.3
+	var ticks := 0
+	while not _game.active_crystals().is_empty() and ticks < 600:
+		await _ticks(1)
+		ticks += 1
+	_expect(not _game.twin_active() and twin_events.is_empty(), "a missed crystal gives nothing")
+	_expect(await _volley_size() == Game.MUZZLES.size(), "normal fire is two shots after a missed crystal")
+	await _reset_run()
+
+	# Collected: twin shots for 8 s, four shots a volley, outer pair in its own colour.
+	await _collect_crystal(0.0)
+	_expect(_game.twin_active() and _game.twin_time_left() > Game.TWIN_TIME - 3.5 \
+			and _game.twin_time_left() <= Game.TWIN_TIME, "collecting starts twin shots (%.1f s)" % _game.twin_time_left())
+	_expect(twin_events == [true], "twin shots start once")
+	await _settle()
+	_expect(_hud.twin_text().begins_with("TWIN SHOT"), "the HUD shows the twin-shot timer (%s)" % _hud.twin_text())
+	_expect(await _volley_size() == Game.MUZZLES.size() + Game.TWIN_MUZZLES.size(), "twin shots fire four shots a volley")
+	var twin_shots := 0
+	for shot in _game.active_shots():
+		twin_shots += 1 if shot.material_override != null else 0
+	_expect(twin_shots == Game.TWIN_MUZZLES.size(), "the outer pair is drawn in its own colour")
+
+	# Both shots of a pair can hit the same scout in one tick: still scored once.
+	await _ticks(20)
+	var score := _game.score
+	var kills := _game.kills
+	var target := _game.spawn_drone(Vector2(_player.position.x, -2.0))
+	Input.action_press("fire")
+	await _ticks(15)
+	Input.action_release("fire")
+	_expect(not target.visible and _game.kills == kills + 1 and _game.score == score + Game.KILL_SCORE,
+			"a scout hit by several shots scores once")
+
+	# A second crystal refreshes to 8 s; it does not stack and does not restart the effect.
+	var before := _game.twin_time_left()
+	await _collect_crystal(1.0)
+	_expect(_game.twin_time_left() > before and _game.twin_time_left() > Game.TWIN_TIME - 0.5
+			and _game.twin_time_left() <= Game.TWIN_TIME, "a second crystal refreshes to 8 s (%.1f)" % _game.twin_time_left())
+	_expect(twin_events == [true], "a refresh is not a new start")
+	_expect(await _volley_size() == 4, "a refresh does not add more guns")
+
+	# It ends on time, with a short note.
+	var needed := int(ceil(_game.twin_time_left() * 60.0))
+	await _ticks(needed - 5)
+	_expect(_game.twin_active(), "twin shots last until the end of the 8 s")
+	await _ticks(10)
+	_expect(not _game.twin_active() and twin_events == [true, false], "twin shots end by themselves")
+	await _ticks(3)
+	_expect(_hud.twin_text() == "TWIN SHOT ENDED", "the HUD says when twin shots end (%s)" % _hud.twin_text())
+	_expect(await _volley_size() == 2, "fire goes back to two shots")
+	_game.twin_changed.disconnect(on_twin)
+
+	# An exhausted shot pool is respected, with and without twin shots.
+	await _reset_run()
+	for i in 80:
+		_game._fire_shot(Vector2(0.0, 0.0), true)
+	_expect(_game.active_shots().size() == _game.shot_pool_size() and _game.shots_fired == _game.shot_pool_size(),
+			"the shot pool is full and stays full (%d)" % _game.active_shots().size())
+	_game._set_twin(Game.TWIN_TIME)
+	Input.action_press("fire")
+	await _ticks(2)
+	Input.action_release("fire")
+	_expect(_game.active_shots().size() <= _game.shot_pool_size(), "firing with a full pool creates nothing")
+
+	# A restart and a lost run clear the crystal and the effect.
+	await _reset_run()
+	var carrier2 := _game.spawn_drone(Vector2(-3.0, 4.0), 0.0, true)
+	await _shoot_down(carrier2)
+	_game._set_twin(5.0)
+	_expect(not _game.active_crystals().is_empty() and _game.twin_active(), "a crystal and twin shots are in play")
+	_game.restart()
+	await _ticks(2)
+	_expect(_game.active_crystals().is_empty() and not _game.twin_active() and _hud.twin_text() == "",
+			"restart clears crystals and twin shots")
+	_game._set_twin(5.0)
+	await _lose_all_lives()
+	_expect(not _game.twin_active(), "losing the run ends twin shots")
+	await _reset_run()
+
+
+## Starts a fresh run and calls the boss at once.
+func _start_boss(lives: int) -> void:
+	await _reset_run()
+	_game.lives = lives
+	_game.skip_to_wave(4)
+	await _ticks(1)
+
+
+func _until_phase(phase: Boss.Phase, limit := 1200) -> void:
+	var ticks := 0
+	while _game.boss.phase != phase and ticks < limit:
+		await _ticks(1)
+		ticks += 1
+
+
+func _check_boss_cycle() -> void:
+	await _reset_run()
+	_expect(not _game.boss.visible and _game.boss.phase == Boss.Phase.OFF, "the boss is away until it is called")
+	var phases: Array[int] = []
+	var times: Array[float] = []
+	var on_phase := func(phase: Boss.Phase) -> void:
+		phases.append(phase)
+		times.append(_game.run_time)
+	_game.boss.phase_changed.connect(on_phase)
+	_game.lives = 1000
+	_game.skip_to_wave(4)
+	var warning_alert := false
+	var open_alert := false
+	var most_pulses := 0
+	var ticks := 0
+	while phases.size() < 9 and ticks < 1500:
+		await _ticks(1)
+		ticks += 1
+		warning_alert = warning_alert or _hud.alert_text() == "WARNING!"
+		open_alert = open_alert or _hud.alert_text() == "EYE OPEN: FIRE!"
+		most_pulses = maxi(most_pulses, _game.boss.active_pulses().size())
+	_game.boss.phase_changed.disconnect(on_phase)
+	var expected: Array[int] = [Boss.Phase.ENTER, Boss.Phase.GUARD, Boss.Phase.WARNING,
+			Boss.Phase.FAN, Boss.Phase.EXPOSED, Boss.Phase.GUARD, Boss.Phase.WARNING,
+			Boss.Phase.FAN, Boss.Phase.EXPOSED]
+	_expect(phases == expected, "the boss cycles enter, guard, warning, fan, exposed, guard...: %s" % [phases])
+	if phases.size() >= 9:
+		var lengths := [Boss.ENTER_TIME, Boss.GUARD_TIME, Boss.WARNING_TIME, Boss.FAN_TIME, Boss.EXPOSED_TIME]
+		for i in 5:
+			_expect(absf(times[i + 1] - times[i] - lengths[i]) < 0.03,
+					"phase %d lasts %.1f s (%.2f)" % [i, lengths[i], times[i + 1] - times[i]])
+		_expect(absf(times[6] - times[5] - Boss.GUARD_TIME) < 0.03 and absf(times[8] - times[7] - Boss.FAN_TIME) < 0.03,
+				"the second cycle repeats the first")
+		print("BOSS phase times (s into the run, relative to its entry): %s" % [times.map(func(t: float) -> float: return snappedf(t - times[0], 0.01))])
+	_expect(warning_alert and open_alert, "the HUD shows the warning and the open eye")
+	_expect(most_pulses == Boss.FAN_SLOTS - 1 and most_pulses <= _game.boss.pulse_pool_size(),
+			"a fan is %d pulses from a pool of %d (%d)" % [Boss.FAN_SLOTS - 1, _game.boss.pulse_pool_size(), most_pulses])
+	await _reset_run()
+
+
+func _check_boss_hits_and_pulses() -> void:
+	# Shots bounce off the shield, and cost health once the eye is open.
+	await _start_boss(1000)
+	await _until_phase(Boss.Phase.GUARD)
+	_expect(_game.boss.take_hit() == Boss.Hit.SHIELD, "a shot on the shield is turned away")
+	await _until_phase(Boss.Phase.WARNING)
+	_expect(_game.boss.take_hit() == Boss.Hit.SHIELD and _game.boss.health == Boss.HEALTH,
+			"the shield holds during the warning")
+	_player.position.x = _game.boss.position.x
+	Input.action_press("fire")
+	await _ticks(30)
+	_expect(_game.boss.health == Boss.HEALTH and _game.boss.phase == Boss.Phase.WARNING,
+			"shots at the shield cost the boss nothing")
+	await _until_phase(Boss.Phase.EXPOSED)
+	var window := 0
+	while _game.boss.phase == Boss.Phase.EXPOSED and window < 400:
+		_player.position.x = _game.boss.position.x
+		await _ticks(1)
+		window += 1
+	Input.action_release("fire")
+	var lost := Boss.HEALTH - _game.boss.health
+	_expect(lost >= 30 and _game.boss.health > 0,
+			"one open eye costs real health, not all of it (lost %d of %d)" % [lost, Boss.HEALTH])
+	_expect(_game.state == Game.State.PLAYING and _game.score == 0, "a damaged boss gives no score yet")
+
+	# The opening is passable, the pulses next to it are not, and immunity is respected.
+	for case in ["gap", "lane", "protected", "body"]:
+		await _start_boss(Game.START_LIVES)
+		await _until_phase(Boss.Phase.GUARD)
+		if case == "body":
+			_player.position = Vector3(_game.boss.position.x, _game.boss.position.y - 1.2, 0.0)
+			await _ticks(2)
+			_expect(_game.lives == Game.START_LIVES - 1, "touching the boss costs a life")
+			await _ticks(20)
+			_expect(_game.lives == Game.START_LIVES - 1, "the jet is immune just after a hit")
+			continue
+		# From the warning on, sit in the opening (or the lane beside it) until the
+		# fan has been and gone.
+		var protect_armed: bool = case == "protected"
+		var fan_seen := false
+		var ticks := 0
+		while ticks < 1200 and not (fan_seen and _game.boss.active_pulses().is_empty()):
+			if _game.boss.phase == Boss.Phase.WARNING or _game.boss.phase == Boss.Phase.FAN \
+					or _game.boss.phase == Boss.Phase.EXPOSED:
+				var slot: int = _game.boss.gap_slot() + (0 if case == "gap" else 1)
+				_player.position.x = _game.boss.lane_x(slot, _player.position.y)
+			if _game.boss.phase == Boss.Phase.FAN:
+				fan_seen = true
+				if protect_armed:
+					_game._protection = 3.0
+					protect_armed = false
+			await _ticks(1)
+			ticks += 1
+		_expect(fan_seen, "the fan came in the %s check" % case)
+		match case:
+			"gap":
+				_expect(_game.lives == Game.START_LIVES, "flying through the opening of the fan takes no hit")
+			"lane":
+				_expect(_game.lives < Game.START_LIVES, "sitting in a pulse lane does take a hit")
+			"protected":
+				_expect(_game.lives == Game.START_LIVES, "pulses pass through a jet that is immune")
+	await _reset_run()
+
+
+func _check_boss_outcomes() -> void:
+	var wins: Array[int] = []
+	var losses: Array[int] = []
+	var on_win := func(final: int) -> void: wins.append(final)
+	var on_loss := func(final: int) -> void: losses.append(final)
+	_game.victory.connect(on_win)
+	_game.run_ended.connect(on_loss)
+
+	# Victory: once, with the final score, the fire stops, and replay starts wave 1.
+	await _start_boss(3)
+	await _until_phase(Boss.Phase.EXPOSED)
+	_game.boss.health = 1
+	_player.position.x = _game.boss.position.x
+	Input.action_press("fire")
+	var wait := 0
+	while _game.state == Game.State.PLAYING and wait < 300:
+		await _ticks(1)
+		wait += 1
+	_expect(_game.state == Game.State.VICTORY and wins == [Game.BOSS_SCORE],
+			"defeating the boss wins exactly once (%s)" % [wins])
+	_expect(not _game.restart_unlocked(), "the victory screen cannot be skipped by a held fire button")
+	_expect(_game.boss.phase == Boss.Phase.DEFEATED and _game.boss.active_pulses().is_empty(),
+			"a defeated boss leaves no pulses")
+	_expect(_hud.is_victory_shown() and _hud.game_over_text().contains("SCORE %d" % Game.BOSS_SCORE),
+			"the victory panel shows the final score (%s)" % _hud.game_over_text())
+	var fired := _game.shots_fired
+	await _ticks(30)
+	_expect(_game.shots_fired == fired and wins.size() == 1 and losses.is_empty(),
+			"combat stops after victory and nothing repeats")
+	Input.action_release("fire")
+	await _ticks(int(Game.RESTART_LOCKOUT * 60.0) + 5)
+	_expect(_game.restart_unlocked() and _hud.game_over_text().contains("fly again"), "replay is offered after a moment")
+	await _tap_action("restart")
+	await _ticks(2)
+	await _expect_fresh_run("replay after victory")
+	_expect(_game.state == Game.State.PLAYING and not _hud.is_victory_shown(), "replay starts a run")
+
+	# Loss: touching the boss on the last life ends the run, once.
+	await _start_boss(1)
+	await _until_phase(Boss.Phase.GUARD)
+	_player.position = Vector3(_game.boss.position.x, _game.boss.position.y - 1.2, 0.0)
+	await _ticks(5)
+	_expect(_game.state == Game.State.GAME_OVER and losses.size() == 1 and wins.size() == 1,
+			"losing the last life against the boss ends the run once")
+	var pulses_then := _game.boss.active_pulses().size()
+	await _ticks(60)
+	_expect(_game.boss.active_pulses().size() == pulses_then and _game.lives == 0, "the boss freezes when the run is over")
+	await _ticks(int(Game.RESTART_LOCKOUT * 60.0))
+	Input.action_press("fire")
+	await _ticks(3)
+	Input.action_release("fire")
+	await _ticks(2)
+	await _settle()  # the HUD redraws on render frames, of which a browser runs fewer than ticks
+	await _expect_fresh_run("replay after defeat")
+
+	# Both at once: the shot that wins and the contact that kills land in one tick.
+	await _start_boss(1)
+	await _until_phase(Boss.Phase.EXPOSED)
+	_game.boss.health = 1
+	_player.position = Vector3(_game.boss.position.x, _game.boss.position.y - 1.2, 0.0)
+	_game._fire_shot(Vector2(_game.boss.position.x, _game.boss.position.y - 0.9), false)
+	await _ticks(2)
+	_expect(_game.state == Game.State.VICTORY and _game.lives == 1 and wins.size() == 2 and losses.size() == 1,
+			"a winning shot beats a deadly touch in the same tick")
+	_game.victory.disconnect(on_win)
+	_game.run_ended.disconnect(on_loss)
+	await _reset_run()
+
+
+## Three whole boss fights back to back leave no nodes, signals or pulses behind.
+func _check_repeated_runs() -> void:
+	await _reset_run()
+	var nodes := _game.get_child_count()
+	var boss_nodes := _game.boss.get_child_count()
+	var connections := _connection_count()
+	var most_pulses := 0
+	var most_shots := 0
+	for run in 3:
+		await _start_boss(1000)
+		Input.action_press("fire")
+		var ticks := 0
+		while _game.state == Game.State.PLAYING and ticks < 2400:
+			_player.position.x = clampf(_game.boss.position.x, LOW.x, HIGH.x)
+			await _ticks(1)
+			ticks += 1
+			most_pulses = maxi(most_pulses, _game.boss.active_pulses().size())
+			most_shots = maxi(most_shots, _game.active_shots().size())
+		Input.action_release("fire")
+		_expect(_game.state == Game.State.VICTORY, "boss fight %d can be won (%d ticks)" % [run + 1, ticks])
+	_expect(most_pulses <= _game.boss.pulse_pool_size() and most_shots <= _game.shot_pool_size(),
+			"pulses and shots stay inside their pools (%d, %d)" % [most_pulses, most_shots])
+	_expect(_game.get_child_count() == nodes and _game.boss.get_child_count() == boss_nodes,
+			"repeated boss fights create no nodes")
+	_expect(_connection_count() == connections, "repeated boss fights add no signal connections")
 	await _reset_run()
 
 
@@ -936,6 +1567,13 @@ func _expect_fresh_run(how: String) -> void:
 	_expect(not _hud.is_game_over_shown(), "%s hides the game-over panel" % how)
 	_expect(_hud.score_text() == "SCORE 0" and _hud.lives_text() == "LIVES 3",
 			"%s resets the score and lives display" % how)
+	_expect(_game.active_crystals().is_empty() and not _game.twin_active(),
+			"%s clears crystals and twin shots" % how)
+	_expect(_game.mission.phase == Mission.Phase.OPENING and _game.mission.wave == 0,
+			"%s goes back to the start of wave 1" % how)
+	_expect(not _game.boss.is_active() and _game.boss.active_pulses().is_empty()
+			and not _hud.is_boss_bar_shown() and _hud.stage_text() == "GET READY",
+			"%s puts the boss and its warning away (stage %s)" % [how, _hud.stage_text()])
 
 
 ## A fresh run with no drones, no shots and no input held.
