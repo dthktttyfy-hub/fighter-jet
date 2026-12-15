@@ -57,7 +57,7 @@ func _stage_combat() -> void:
 		game.set_spawning(false)
 		game.clear_field()
 		for at in COMBAT_DRONES:
-			game.spawn_drone(at)
+			game.enemies.launch_scout(at)
 		Input.action_press("fire")
 		await get_tree().create_timer(0.25).timeout
 	elif args.has("--game-over"):
@@ -65,7 +65,7 @@ func _stage_combat() -> void:
 		game.clear_field()
 		game.lives = 1
 		var player := get_parent().get_node("Playfield/Player") as Node3D
-		game.spawn_drone(Vector2(player.position.x, player.position.y + 0.5))
+		game.enemies.launch_scout(Vector2(player.position.x, player.position.y + 0.5))
 		await get_tree().create_timer(Game.RESTART_LOCKOUT + 0.3).timeout
 	elif args.has("--wave=1") or args.has("--wave=2") or args.has("--wave=3"):
 		var number := 1 if args.has("--wave=1") else (2 if args.has("--wave=2") else 3)
@@ -75,15 +75,15 @@ func _stage_combat() -> void:
 	elif args.has("--crystal"):
 		game.set_spawning(false)
 		game.clear_field()
-		game.spawn_drone(Vector2(-2.5, 5.0), 0.0, true)
-		game.spawn_drone(Vector2(2.0, 6.0))
-		game.spawn_drone(Vector2(0.0, 8.5), 0.0, true)
+		game.enemies.launch_scout(Vector2(-2.5, 5.0), 0.0, true)
+		game.enemies.launch_scout(Vector2(2.0, 6.0))
+		game.enemies.launch_scout(Vector2(0.0, 8.5), 0.0, true)
 		await get_tree().create_timer(0.1).timeout
 	elif args.has("--twin"):
 		game.set_spawning(false)
 		game.clear_field()
 		game.lives = 1000
-		game._set_twin(Game.TWIN_TIME)
+		game.guns.start_twin()
 		Input.action_press("fire")
 		await get_tree().create_timer(0.4).timeout
 	elif args.has("--boss-warning"):

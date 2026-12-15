@@ -35,7 +35,12 @@ fighter-jet/
 │   ├── fx/{explosion,muzzle_flash}.tscn
 │   └── ui/{touch_joystick,fire_button}.tscn
 ├── scripts/
-│   ├── game.gd                   # the run: score, lives, guns, drones, hits, restart (M2)
+│   ├── game.gd                   # the run: score, lives, order of a tick, hit decisions, restart
+│   ├── enemies.gd, enemy.gd, scout.gd   # pooled ships: shared state, the Scout, the pool (M3)
+│   ├── guns.gd, shot.gd          # the jet's guns, twin shots, the shot pool
+│   ├── crystals.gd, effects.gd   # pick-up pool; burst pool
+│   ├── flat_material.gd          # the one plain unlit colour
+│   ├── mission.gd, boss.gd       # the waves; the eye boss
 │   ├── hud.gd                    # score, lives, hint, game over; built in code (M2)
 │   ├── touch_joystick.gd, fire_button.gd
 │   ├── player.gd
@@ -77,11 +82,12 @@ Main (Node3D)
 ├── Playfield (Node3D)          gameplay parent, z=0
 │   └── Player
 ├── TouchJoystick (CanvasLayer) movement stick on touch screens (Web 1)
-├── Game (Node3D)               the run: guns, drones, hits, score, lives; scripts/game.gd
-│   ├── Shot0..63               pooled shots, built in code
-│   ├── Drone0..23              pooled drones, each one `Ship` child (the Vesper Scout scene); built in code
-│   ├── Burst0..11              pooled hit flashes
-│   └── MuzzleFlash0/1
+├── Game (Node3D)               the run: hits, score, lives, tick order; scripts/game.gd
+│   ├── Scout0..23              pooled Scouts (scripts/enemies.gd), each with a `Ship` child (the Vesper Scout scene)
+│   ├── Shot0..63, MuzzleFlash0/1   pooled shots and flashes (scripts/guns.gd)
+│   ├── Crystal0..3             pooled crystals (scripts/crystals.gd)
+│   ├── Burst0..11              pooled hit flashes (scripts/effects.gd)
+│   └── Boss                    the eye and its pulses (scripts/boss.gd)
 ├── FireButton (CanvasLayer)    hold-to-fire button on touch screens (M2)
 └── Hud (CanvasLayer)           score, lives, hint, game over; scripts/hud.gd
 ```
@@ -158,9 +164,9 @@ The table is the plan for M3. **M2 decision: no physics areas for shots and dron
 checks hits itself, once per physics frame, with plain circle tests on the z = 0 plane:
 
 - a shot hits a drone when the segment it travelled this frame passes within
-  `SHOT_RADIUS + DRONE_RADIUS` (0.12 + 0.55) of the drone's centre. Checking the whole segment
+  `Guns.SHOT_RADIUS + Scout.RADIUS` (0.12 + 0.55) of the drone's centre. Checking the whole segment
   means a fast shot cannot skip over a drone between two frames, even at a low frame rate;
-- the jet touches a drone when their centres are closer than `DRONE_RADIUS` plus the jet's
+- the jet touches a drone when their centres are closer than `Scout.RADIUS` plus the jet's
   0.22 radius, read from its `CollisionShape3D`.
 
 Why: every object here is a circle on one plane, a few dozen at most, so this is cheaper than
@@ -310,6 +316,24 @@ bash tools/check.sh
 # saves one frame as a PNG and exits; needs a window, so not --headless
 "$G" --path . -- --shot=C:/Users/me/Desktop/shot.png
 ```
+
+**One owner per role (#34).** `Game` keeps the run state, the score, the lives, the order of one tick
+(written at the top of `game.gd`) and every decision between parts. The parts are plain
+`RefCounted` objects that build their pooled nodes as children of `Game` (so the scene tree, the
+node count and the node names are what they were) and never call back into it:
+
+| Part | Owns | Reports to `Game` by |
+|---|---|---|
+| `Enemies` (`enemies.gd`) with `Enemy` and `Scout` | the ship pools, each ship's look, hit circle, points, launch and motion | return values; `Game` loops over `ships` |
+| `Guns` (`guns.gd`) with `Shot` | the shot pool, rhythm, twin shots and their timer, muzzle flashes | `twin_changed`; `Game` loops over `shots` |
+| `Crystals` (`crystals.gd`) | the crystal pool, drop, fall, pick-up circle | `collect()` returns how many were taken |
+| `Effects` (`effects.gd`) | the burst pool | nothing (pure looks) |
+| `Mission`, `Boss` | the waves; the eye and its pulses | signals |
+
+A shared ship type exists because there are two kinds of ship (the Diver is next); nothing else has
+a base class. Anything that moves keeps `from`, where it was at the start of the tick, and
+`Game.sweep_hits` is the one swept test. `Playfield` owns the top and bottom lines of the field, and
+`Scout` owns its radius, so nothing has to be kept equal by hand.
 
 Each milestone extends `scripts/self_test.gd` with the behaviour it adds. M2 added firing
 (rate, muzzles, pool bounds, recycling), kills scored once, misses, escapes, contact and

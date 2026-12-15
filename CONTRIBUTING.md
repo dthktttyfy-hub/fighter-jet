@@ -93,6 +93,19 @@ with simulated input and compares the result with the design numbers. It must en
    checks itself and passes.
 3. Break the behaviour on purpose once and confirm that the check fails. Then undo the break.
 
+### Which test scripts ship with the game
+
+A test that needs the engine is a script in `scripts/` (`self_test.gd`, `screenshot.gd`). A test
+that plays the finished build from outside is a script in `tools/`, which is never exported.
+
+The engine scripts are all in both web packages, because both come from the one export preset
+and the debug package must run the self-test in a browser. Only `scripts/main.gd` opens them,
+and only in a debug build, so a player can never start one. They cost under 1 % of the
+download; a second preset to leave them out would have to be kept equal by hand.
+
+Keep only checks that run in every change. A one-off comparison belongs in the pull request
+that needed it, not in the game.
+
 ### What the checks cannot see
 
 They run without a display, so they say nothing about how the game looks, feels or performs.
