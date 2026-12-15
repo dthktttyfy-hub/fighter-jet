@@ -25,7 +25,7 @@ GET READY -> WAVE 1 -> breather -> WAVE 2 -> breather -> WAVE 3 -> breather -> B
 | Sound volumes, importance, voices; the sounds; the mute button | `scripts/sound_fx.gd`, `tools/make_sounds.py`, `scripts/mute_button.gd` | the `SoundFx.SOUNDS` table; see [SOUND.md](SOUND.md) |
 | Win, loss, lives, score rules | `scripts/game.gd` | `START_LIVES`, `PROTECTION_TIME`, `BOSS_SCORE` |
 | Wave banner, twin timer, boss bar, victory panel | `scripts/hud.gd` | |
-| Checks | `scripts/self_test.gd`, `scripts/mission_trace.gd`, `tools/play_check.cjs` | |
+| Checks | `scripts/self_test.gd`, `tools/play_check.cjs` | |
 
 `Mission` knows nothing about nodes. It only emits `scout_requested(at, sway, carrier, sway_period)`, `diver_requested(x)`,
 `wave_started`, `breather_started` and `boss_called`, and `Game` launches the ships from the `Enemies` pool.

@@ -51,7 +51,6 @@ fighter-jet/
 │   ├── bullet_pool.gd
 │   ├── wave_director.gd
 │   ├── camera_shake.gd
-│   ├── mission_trace.gd          # debug-only, plays one mission and writes what happened (§9)
 │   └── self_test.gd              # debug-only, see §9
 ├── resources/
 │   ├── enemies/*.tres            # EnemyStats
@@ -337,11 +336,6 @@ A shared ship type exists because there are two kinds of ship (the Diver is next
 a base class. Anything that moves keeps `from`, where it was at the start of the tick, and
 `Game.sweep_hits` is the one swept test. `Playfield` owns the top and bottom lines of the field, and
 `Scout` owns its radius, so nothing has to be kept equal by hand.
-
-**Proving a refactor changed nothing.** `scripts/mission_trace.gd` plays one whole mission with a fixed
-bot (it never dodges, so it is also hit) and writes every kill, hit, pickup and stage change with its
-time and place, and a digest of the whole field once a second. `bash tools/compare_trace.sh <other checkout>`
-runs it in two checkouts and compares the files byte for byte.
 
 Each milestone extends `scripts/self_test.gd` with the behaviour it adds. M2 added firing
 (rate, muzzles, pool bounds, recycling), kills scored once, misses, escapes, contact and
