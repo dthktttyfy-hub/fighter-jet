@@ -26,8 +26,9 @@ const OPENING_DELAY := 1.5
 ## Seconds with nothing hostile on screen between two waves.
 const BREATHER_TIME := 3.0
 ## The same pause before the boss, a little shorter so the crystal is still useful.
-const BOSS_BREATHER_TIME := 2.5
-## Scouts appear this far above the top of the gameplay area.
+const BOSS_BREATHER_TIME := 2.0
+## Scouts appear at this height, the top edge of the field. Keep equal to
+## Game.TOP_Y; the self-test fails if they differ.
 const SPAWN_Y := 11.0
 
 ## A V of five scouts, offsets from the point scout. The point is lowest, so it
@@ -41,7 +42,8 @@ const V_OFFSETS: Array[Vector2] = [
 ## 13 slots reach x +-9, so the drift never uncovers the playable width (+-4.6).
 const ROW_SPACING := 1.5
 const ROW_SLOTS := 13
-## Scouts are circles of this radius for hits; keep it equal to Game.DRONE_RADIUS.
+## Scouts are circles of this radius for hits. Keep equal to Game.DRONE_RADIUS;
+## the self-test fails if they differ.
 const SCOUT_RADIUS := 0.55
 
 ## Every wave is a list of formations. Keys:

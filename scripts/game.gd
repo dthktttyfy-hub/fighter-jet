@@ -72,7 +72,7 @@ const BURST_POOL_SIZE := 12
 const TWIN_TIME := 8.0
 const TWIN_MUZZLES: Array[Vector2] = [Vector2(-0.85, 0.5), Vector2(0.85, 0.5)]
 const CRYSTAL_POOL_SIZE := 4
-const CRYSTAL_SPEED := 3.5
+const CRYSTAL_SPEED := 3.0
 const CRYSTAL_RADIUS := 0.45
 const BOSS_SCORE := 250
 
@@ -99,7 +99,7 @@ var best_score := 0
 var run_time := 0.0
 ## Scouts the mission wanted but the pool had no room for. Always 0 in a good run.
 var drones_skipped := 0
-## The waves and breathers, and the boss; both are children of the run.
+## The waves and breathers (plain data and timers, not a node) and the boss (a child node).
 var mission := Mission.new()
 var boss: Boss
 
@@ -227,10 +227,7 @@ func set_spawning(on: bool) -> void:
 ## a clean sky. For the automated checks and the picture tool; the normal game
 ## never calls it.
 func skip_to_wave(number: int) -> void:
-	for drone in _drones:
-		drone.visible = false
-	for crystal in _crystals:
-		crystal.visible = false
+	clear_field()  # also puts an active boss and its pulses away
 	mission.skip_to(number)
 	_announce_stage()
 

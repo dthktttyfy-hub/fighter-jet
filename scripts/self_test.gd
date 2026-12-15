@@ -8,7 +8,9 @@ extends Node
 ## from _run().
 
 ## Generous: a browser without a graphics card runs the test at about half speed.
-const TIMEOUT_SECONDS := 400.0
+const TIMEOUT_SECONDS := 440.0
+## Seconds of twin shot the wave 3 crystal must leave for the first 3 s eye opening.
+const MIN_TWIN_AT_FIRST_OPENING := 2.0
 const TOLERANCE := 0.001
 ## Enough physics ticks to cross the whole playfield.
 const CROSSING_TICKS := 150
@@ -123,6 +125,8 @@ func _run() -> void:
 	await _check_row_gap_passable()
 	await _check_mission_flow()
 	await _check_restart_during_breather()
+	await _check_crystal_reaches_boss()
+	await _check_skip_clears_boss()
 	await _check_crystal()
 	await _check_boss_cycle()
 	await _check_boss_hits_and_pulses()
@@ -908,6 +912,10 @@ func _check_drone_look() -> void:
 func _check_mission_data() -> void:
 	var waves: Array = Mission.WAVES
 	_expect(waves.size() == 3, "the mission has three waves")
+	# Values that two files must agree on, kept equal by hand in the scripts.
+	_expect(Mission.SCOUT_RADIUS == Game.DRONE_RADIUS, "the mission and the game agree on the scout radius")
+	_expect(Mission.SPAWN_Y == Game.TOP_Y, "scouts appear exactly at the top edge of the field")
+	_expect(Boss.LEAVE_BOTTOM == Game.BOTTOM_Y, "boss pulses leave at the same bottom edge as scouts")
 	var kinds: Array = []
 	for wave: Array in waves:
 		var wave_kinds: Array = []
@@ -1084,6 +1092,48 @@ func _check_mission_flow() -> void:
 		_expect(absf(stage_times[6] - stage_times[5] - Mission.BOSS_BREATHER_TIME) < 0.05,
 				"the breather before the boss lasts %.1f s" % Mission.BOSS_BREATHER_TIME)
 		print("MISSION times (s into the run): %s" % [stage_times])
+	await _reset_run()
+
+
+## The wave 3 crystal exists to help against the boss, so its twin shots must still
+## be running when the eye first opens. A bot plays the whole mission with the jet
+## kept at its normal height, picks up every crystal and shoots every scout.
+func _check_crystal_reaches_boss() -> void:
+	await _reset_run()
+	_game.lives = 1000
+	_game.set_spawning(true)
+	Input.action_press("fire")
+	var ticks := 0
+	while _game.boss.phase != Boss.Phase.EXPOSED and ticks < 6000:
+		await _ticks(1)
+		ticks += 1
+		var target_x := NAN
+		var lowest := 99.0
+		for drone in _game.active_drones():
+			if drone.position.y > -4.0 and drone.position.y < lowest:
+				lowest = drone.position.y
+				target_x = drone.position.x
+		for crystal in _game.active_crystals():
+			target_x = crystal.position.x
+		if not is_nan(target_x):
+			_player.position.x = clampf(target_x, LOW.x, HIGH.x)
+	Input.action_release("fire")
+	var left := _game.twin_time_left()
+	_expect(_game.boss.phase == Boss.Phase.EXPOSED, "the bot reaches the first open eye")
+	_expect(left >= MIN_TWIN_AT_FIRST_OPENING,
+			"twin shots still have %.2f s (at least %.1f s) when the eye first opens" % [left, MIN_TWIN_AT_FIRST_OPENING])
+	print("TWIN left when the eye first opens: %.2f s of %.1f s" % [left, Game.TWIN_TIME])
+	await _reset_run()
+
+
+## The picture and test hook that jumps ahead leaves no old boss behind.
+func _check_skip_clears_boss() -> void:
+	await _start_boss(3)
+	await _until_phase(Boss.Phase.FAN)
+	_expect(not _game.boss.active_pulses().is_empty(), "the boss fires a fan before the jump")
+	_game.skip_to_wave(2)
+	_expect(not _game.boss.is_active() and _game.boss.active_pulses().is_empty() and not _game.boss.visible,
+			"skipping to a wave puts the boss and its pulses away")
 	await _reset_run()
 
 

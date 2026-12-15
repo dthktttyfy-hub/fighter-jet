@@ -30,6 +30,8 @@ var _over_score: Label
 var _over_best: Label
 var _over_prompt: Label
 var _over_title: Label
+## True when the panel shows the mission result rather than game over.
+var _victory := false
 var _glow: Control
 var _stage: Label
 var _banner: Label
@@ -128,7 +130,7 @@ func game_over_text() -> String:
 
 
 func is_victory_shown() -> bool:
-	return _over_panel.visible and _over_title.text.begins_with("MISSION")
+	return _over_panel.visible and _victory
 
 
 func stage_text() -> String:
@@ -177,6 +179,7 @@ func _on_player_hit(_lives_left: int) -> void:
 
 func _on_run_started() -> void:
 	_over_panel.visible = false
+	_victory = false
 	_banner_left = 0.0
 	_twin_note_left = 0.0
 	_glow_left = 0.0
@@ -195,6 +198,7 @@ func _on_twin_changed(active: bool) -> void:
 
 
 func _on_victory(score: int) -> void:
+	_victory = true
 	_hint.visible = false
 	_over_title.text = "MISSION\nCOMPLETE"
 	_over_score.text = "SCORE %d" % score
@@ -204,6 +208,7 @@ func _on_victory(score: int) -> void:
 
 
 func _on_run_ended(score: int) -> void:
+	_victory = false
 	_hint.visible = false
 	_over_title.text = "GAME OVER"
 	_over_score.text = "SCORE %d" % score

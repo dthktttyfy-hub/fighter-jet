@@ -31,7 +31,7 @@ const HEALTH := 60
 const RADIUS := 1.3
 const START_Y := 12.5
 const HOME_Y := 4.6
-const ENTER_TIME := 2.5
+const ENTER_TIME := 1.6
 const GUARD_TIME := 1.0
 const WARNING_TIME := 1.2
 const FAN_TIME := 1.0
@@ -53,6 +53,7 @@ const PATTERN: Array[Dictionary] = [
 const PULSE_SPEED := 5.0
 const PULSE_RADIUS := 0.35
 const PULSE_POOL_SIZE := 12
+## Pulses leave here. Keep equal to Game.BOTTOM_Y; the self-test fails if they differ.
 const LEAVE_BOTTOM := -11.0
 const LEAVE_SIDE := 9.0
 
@@ -313,6 +314,11 @@ func _update_look() -> void:
 	_eye.scale = Vector3.ONE * eye_size
 	_eye_material.albedo_color = eye_colour
 	_pupil.visible = pupil_on
+	if pupil_on:
+		# A dark slit sitting on the front of the eye whatever size the eye has.
+		var front := _eye.position.z + eye_size
+		_pupil.scale = Vector3(eye_size * 0.3, eye_size * 0.6, 0.12)
+		_pupil.position = Vector3(0.0, _eye.position.y, front)
 	_shield.visible = shield_on
 	_shield_material.albedo_color.a = 0.6 if _shield_flash > 0.0 else SHIELD_COLOUR.a
 	_ship.position.x = sin(_phase_time * 70.0) * shake
@@ -358,8 +364,8 @@ func _build() -> void:
 	_pupil.name = "Pupil"
 	_pupil.mesh = eye_mesh
 	_pupil.material_override = _flat(Color(0.12, 0.02, 0.2))
-	_pupil.scale = Vector3(0.28, 0.5, 0.28)
-	_pupil.position = Vector3(0.0, -0.1, 0.78)
+	# Sized and placed in _update_look, in front of the open eye.
+	_pupil.position = Vector3(0.0, -0.1, 1.5)
 	_pupil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ship.add_child(_pupil)
 
@@ -415,7 +421,8 @@ func _build() -> void:
 		var core := MeshInstance3D.new()
 		core.mesh = core_mesh
 		core.material_override = core_material
-		core.position.z = 0.05
+		# Inside the pulse but high enough for its top to show as a bright centre.
+		core.position.z = 0.25
 		core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pulse.add_child(core)
 		pulse.visible = false

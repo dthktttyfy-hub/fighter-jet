@@ -5,7 +5,7 @@ simple enemies. Galaga's shape, but rendered in 3D with real lighting instead of
 
 > **Status: the small Vesper mission.** Fly an F-117A Nighthawk over scrolling clouds through
 > three waves of Vesper Scouts in V and row formations, grab the crystal a marked carrier drops
-> for eight seconds of twin shots, and beat the alien eye boss. About two minutes, three lives,
+> for eight seconds of twin shots, and beat the alien eye boss. About a minute to win, three lives,
 > victory or game over, then replay. See [docs/MISSION.md](docs/MISSION.md). The larger plan in
 > [ROADMAP.md](docs/ROADMAP.md) is still ahead. The game also plays in a browser, including
 > Safari on iPhone (Web 1).
