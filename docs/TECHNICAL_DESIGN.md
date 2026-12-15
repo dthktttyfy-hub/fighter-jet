@@ -329,13 +329,13 @@ a base class. Anything that moves keeps `from`, where it was at the start of the
 Each milestone extends `scripts/self_test.gd` with the behaviour it adds. M2 added firing
 (rate, muzzles, pool bounds, recycling), kills scored once, misses, escapes, contact and
 protection, game over, every restart path, touch steering and firing together, focus loss,
-and the spawner at its fastest rate. The self-test turns the spawner off and places drones
-itself, so its results never depend on random spawns.
+and the whole mission. Most checks stop the mission and place their ships
+themselves, so their results never depend on a wave.
 
 The self-test cannot see a real browser. `tools/play_check.cjs` plays the release web build
 the way a person does, through key presses or page-level touches, and reads the `RUN ...`
 lines the game prints (`RUN start`, `RUN kill score=N`, `RUN hit lives=N`, `RUN over score=N`).
-[WEB.md](WEB.md) shows how to run it.
+`tools/mission_check.cjs` flies on to the victory. [WEB.md](WEB.md) shows how to run them.
 
 `--selftest` must print a single `SELFTEST ... -> PASS` line and exit 0. Anything else is
 a failure. This is the gate for every milestone in the roadmap, and it is why the

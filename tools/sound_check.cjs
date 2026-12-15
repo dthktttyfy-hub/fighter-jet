@@ -3,6 +3,7 @@
 //
 //   node tools/sound_check.cjs build/web                              desktop: keyboard
 //   node tools/sound_check.cjs build/web --browser webkit --iphone    phone: touch
+//   node tools/sound_check.cjs build/web --minutes 5                  also: sound over time
 //
 // Everything the page sends to the audio output is also sent to a meter, which
 // reports the loudest sample seen since the last reset. The checks:
@@ -10,30 +11,44 @@
 //   2. After the first input, with the jet firing: a real signal.
 //   3. Muted (button or M key): silent while still firing. Unmuted: a signal again.
 //   4. The page hidden: silent while hidden; a signal again when it is back.
-//   5. No console errors or warnings.
+//   5. With --minutes N: N minutes of play over several runs. Firing starts as many sounds
+//      at the end as at the beginning, and whenever it goes quiet no sound is left running.
+//      The game has a fixed set of voices (scripts/sound_fx.gd), so one that never came
+//      free again would show up here.
+//   6. No console errors or warnings.
 // Some WebKit builds (the one Playwright ships for Windows) have no Web Audio at all. There
 // the signal cannot be measured: the run then checks that the game loads, plays and the
 // mute button works without a single error, and says so in "signal".
-// The keyboard run presses M; the iPhone run taps the button. Needs the playwright
-// package and browsers, as for tools/play_check.cjs.
+// The keyboard run presses M; the iPhone run taps the button. Needs playwright, see docs/WEB.md.
 'use strict';
 
-const playwright = require('playwright');
-const { serve, keyboardInput, touchInput } = require('./play_check.cjs');
+const { readOptions, openGame, restartRun } = require('./browser_play.cjs');
 
-// The mute button in view units (720 x 1280), from scripts/mute_button.gd.
-const MUTE = [640, 148];
 const SIGNAL = 0.01;
 const SILENT = 0.0005;
+// --minutes: one stretch of fire, the longest wait for quiet, and how many sounds a later
+// stretch must start compared with the first ones.
+const STRETCH_MS = 6000;
+const QUIET_MS = 10000;
+const STILL_STARTING = 0.7;
 
-// Runs in the page before the game: copies what reaches the speakers to a meter.
+// Runs in the page before the game: copies what reaches the speakers to a meter and counts
+// the sounds that start and end.
 function watchSpeakers() {
-	window.__audio = { contexts: [], peak: 0, supported: typeof AudioNode !== 'undefined' };
+	window.__audio = { contexts: [], peak: 0, started: 0, ended: 0, supported: typeof AudioNode !== 'undefined' };
 	if (!window.__audio.supported) return;
-	const original = AudioNode.prototype.connect;
 	const state = window.__audio;
+
+	const start = AudioBufferSourceNode.prototype.start;
+	AudioBufferSourceNode.prototype.start = function (...args) {
+		state.started++;
+		this.addEventListener('ended', () => { state.ended++; }, { once: true });
+		return start.apply(this, args);
+	};
+
+	const connect = AudioNode.prototype.connect;
 	AudioNode.prototype.connect = function (target, ...rest) {
-		if (typeof AudioDestinationNode !== 'undefined' && target instanceof AudioDestinationNode && !this.__tapped) {
+		if (target instanceof AudioDestinationNode && !this.__tapped) {
 			this.__tapped = true;
 			// A worklet runs on the audio thread, so it sees every buffer even when the page
 			// is busy drawing; it reports the loudest sample of each stretch to the page.
@@ -47,140 +62,120 @@ function watchSpeakers() {
 			target.context.audioWorklet.addModule(url).then(() => {
 				const meter = new AudioWorkletNode(target.context, 'peak-meter');
 				meter.port.onmessage = (event) => { state.peak = Math.max(state.peak, event.data); };
-				original.call(source, meter);
-				original.call(meter, target);
+				connect.call(source, meter);
+				connect.call(meter, target);
 			});
 		}
-		return original.call(this, target, ...rest);
+		return connect.call(this, target, ...rest);
 	};
 }
 
 async function main() {
-	const args = process.argv.slice(2);
-	const options = { target: null, browser: 'chromium', iphone: false };
-	for (let i = 0; i < args.length; i++) {
-		if (args[i] === '--iphone') options.iphone = true;
-		else if (args[i] === '--browser') options.browser = args[++i];
-		else options.target = args[i];
-	}
-	if (!options.target) throw new Error('Give the build folder, for example build/web');
-	const server = await serve(options.target);
-	const launch = { headless: true };
-	if (options.browser === 'chromium') launch.args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-	const browser = await playwright[options.browser].launch(launch);
-	const context = await browser.newContext(options.iphone
-		? { ...playwright.devices['iPhone 13'], defaultBrowserType: undefined }
-		: { viewport: { width: 450, height: 800 } });
-	await context.addInitScript(watchSpeakers);
-	const page = await context.newPage();
-	const problems = [];
-	const events = [];
-	page.on('console', (message) => {
-		const text = message.text();
-		if (text.startsWith('RUN ')) events.push(text);
-		if (message.type() === 'error' || /(^|[^A-Z])(ERROR|WARNING|SCRIPT ERROR):/.test(text)) problems.push(text);
-	});
-	page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
-
-	await page.goto(`http://127.0.0.1:${server.address().port}/index.html${options.iphone ? '?safe-area=47,0,34,0' : ''}`);
-	await page.waitForFunction(() => !document.getElementById('status'), null, { timeout: 120000 });
-	const input = options.iphone ? touchInput(page) : keyboardInput(page);
-
-	const measure = async (label, ms) => {
-		await page.evaluate(() => { window.__audio.peak = 0; });
-		await page.waitForTimeout(ms);
-		const peak = await page.evaluate(() => window.__audio.peak);
-		result.peaks[label] = Number(peak.toFixed(4));
-		return peak;
-	};
-	const result = { browser: options.browser, input: options.iphone ? 'touch (emulated iPhone 13)' : 'keyboard', peaks: {} };
-	const pressMute = async () => {
-		if (options.iphone) {
-			await page.evaluate(() => { window.__fingers = {}; });
-			const place = touchInput(page);
-			await place.idle();
-			await page.evaluate(([x, y]) => {
-				const canvas = document.getElementById('canvas');
-				const box = canvas.getBoundingClientRect();
-				const px = box.left + (x / 720) * box.width;
-				const py = box.top + (y / 1280) * box.height;
-				const touch = { identifier: 99, target: canvas, clientX: px, clientY: py, pageX: px, pageY: py, screenX: px, screenY: py };
-				for (const kind of ['touchstart', 'touchend']) {
-					const event = new Event(kind, { bubbles: true, cancelable: true });
-					const list = (items) => Object.assign(items.slice(), { item: (i) => items[i] });
-					Object.defineProperty(event, 'touches', { value: list(kind === 'touchstart' ? [touch] : []) });
-					Object.defineProperty(event, 'targetTouches', { value: list(kind === 'touchstart' ? [touch] : []) });
-					Object.defineProperty(event, 'changedTouches', { value: list([touch]) });
-					canvas.dispatchEvent(event);
-				}
-			}, MUTE);
-		} else {
-			await page.keyboard.press('KeyM');
-		}
-	};
-	const firing = async (ms) => { await input.fight(-1); await page.waitForTimeout(ms); await input.idle(); };
-
+	const options = readOptions(process.argv.slice(2), { minutes: '0' });
+	const game = await openGame(options, watchSpeakers);
+	const { page, input, events, problems } = game;
+	const result = { browser: options.browser, input: input.name, peaks: {} };
 	const supported = await page.evaluate(() => window.__audio.supported);
 	result.signal = supported ? 'measured' : 'not measurable: this browser build has no Web Audio';
 
-	// 1. Before any input.
-	await page.waitForTimeout(2500);
-	const before = await measure('before_first_input', 1500);
-	result.context_states = await page.evaluate(() => window.__audio.contexts.map((c) => c.state));
-	if (supported && before > SILENT) problems.push(`sound before the first input (peak ${before})`);
-
-	// 2. After the first input, firing.
-	await input.focus();
-	await page.evaluate(() => { window.__audio.peak = 0; });
-	await firing(1500);
-	const fired = await page.evaluate(() => window.__audio.peak);
-	result.peaks.firing = Number(fired.toFixed(4));
-	if (supported && fired < SIGNAL) problems.push(`no signal after firing (peak ${fired})`);
-
-	// 3. Muted, firing; then unmuted, firing.
-	await pressMute();
-	await page.waitForTimeout(600);
-	await page.evaluate(() => { window.__audio.peak = 0; });
-	await firing(1500);
-	const muted = await page.evaluate(() => window.__audio.peak);
-	result.peaks.muted_firing = Number(muted.toFixed(4));
-	if (supported && muted > SILENT) problems.push(`sound while muted (peak ${muted})`);
-	await pressMute();
-	await page.waitForTimeout(300);
-	await page.evaluate(() => { window.__audio.peak = 0; });
-	await firing(1500);
-	const unmuted = await page.evaluate(() => window.__audio.peak);
-	result.peaks.unmuted_firing = Number(unmuted.toFixed(4));
-	if (supported && unmuted < SIGNAL) problems.push(`no signal after unmuting (peak ${unmuted})`);
-
-	// 4. A hidden page is silent, and sound comes back with it.
+	// The loudest sample while `act` runs, reported as `name`; it must be a signal or silence.
+	const measure = async (name, wanted, act) => {
+		await page.evaluate(() => { window.__audio.peak = 0; });
+		await act();
+		const peak = await page.evaluate(() => window.__audio.peak);
+		result.peaks[name] = Number(peak.toFixed(4));
+		if (!supported) return;
+		if (wanted === 'signal' && peak < SIGNAL) problems.push(`no signal: ${name} (peak ${peak})`);
+		if (wanted === 'silence' && peak > SILENT) problems.push(`not silent: ${name} (peak ${peak})`);
+	};
+	const fire = async (ms) => {
+		await input.steer(-1, true);
+		await page.waitForTimeout(ms);
+		await input.release();
+	};
 	const setHidden = (hidden) => page.evaluate((value) => {
 		Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
 		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (value ? 'hidden' : 'visible') });
 		document.dispatchEvent(new Event('visibilitychange'));
 	}, hidden);
+
+	// 1 and 2. Before and after the first input.
+	await page.waitForTimeout(2500);
+	await measure('before_first_input', 'silence', () => page.waitForTimeout(1500));
+	result.context_states = await page.evaluate(() => window.__audio.contexts.map((context) => context.state));
+	await input.focus();
+	await measure('firing', 'signal', () => fire(1500));
+
+	// 3. Muted and unmuted.
+	await input.mute();
+	await page.waitForTimeout(600);
+	await measure('muted_firing', 'silence', () => fire(1500));
+	await input.mute();
+	await page.waitForTimeout(300);
+	await measure('unmuted_firing', 'signal', () => fire(1500));
+
+	// 4. Hidden and back.
 	await setHidden(true);
 	await page.waitForTimeout(500);
-	await page.evaluate(() => { window.__audio.peak = 0; });
-	await firing(1500);
-	const hidden = await page.evaluate(() => window.__audio.peak);
-	result.peaks.hidden_firing = Number(hidden.toFixed(4));
-	if (supported && hidden > SILENT) problems.push(`sound while the page was hidden (peak ${hidden})`);
+	await measure('hidden_firing', 'silence', () => fire(1500));
 	await setHidden(false);
 	await page.waitForTimeout(300);
-	await page.evaluate(() => { window.__audio.peak = 0; });
-	await firing(1500);
-	const back = await page.evaluate(() => window.__audio.peak);
-	result.peaks.back_from_hidden = Number(back.toFixed(4));
-	if (supported && back < SIGNAL) problems.push(`no signal after the page came back (peak ${back})`);
+	await measure('back_from_hidden', 'signal', () => fire(1500));
+
+	// 5. Over time.
+	if (Number(options.minutes) > 0) result.over_time = await playOn(game, Number(options.minutes), supported);
 
 	result.run_lines = events.length;
 	result.problems = problems;
 	result.pass = problems.length === 0;
 	console.log(JSON.stringify(result, null, 2));
-	await browser.close();
-	server.close();
+	await game.close();
 	process.exit(problems.length ? 1 : 0);
+}
+
+// Plays for `minutes`: a stretch of fire, then quiet, again and again, over as many runs as
+// it takes. Returns the sounds started in each stretch and what was left running after it.
+async function playOn(game, minutes, supported) {
+	const { page, input, events, problems } = game;
+	const counts = () => page.evaluate(() => ({ started: window.__audio.started, running: window.__audio.started - window.__audio.ended }));
+	const texts = () => events.map((event) => event.text);
+	const over = () => texts().lastIndexOf('RUN start') < texts().findLastIndex((text) => /^RUN (over|victory)/.test(text));
+	const end = Date.now() + minutes * 60000;
+	const started = [];
+	const leftRunning = [];
+	let runs = 1;
+	while (Date.now() < end) {
+		if (over()) {
+			await page.waitForTimeout(1500);
+			await restartRun(game);
+			runs++;
+		}
+		const before = await counts();
+		const stretchEnd = Date.now() + STRETCH_MS;
+		for (let side = -1; Date.now() < stretchEnd && !over(); side = -side) {
+			await input.steer(side, true);
+			await page.waitForTimeout(500);
+		}
+		await input.release();
+		const after = await counts();
+		if (!over()) started.push(after.started - before.started);
+		const quietBy = Date.now() + QUIET_MS;
+		let running = after.running;
+		while (running > 0 && Date.now() < quietBy) {
+			await page.waitForTimeout(50);
+			running = (await counts()).running;
+		}
+		leftRunning.push(running);
+	}
+	const mean = (list) => Math.round(list.reduce((sum, value) => sum + value, 0) / Math.max(1, list.length));
+	const third = Math.ceil(started.length / 3);
+	const first = mean(started.slice(0, third));
+	const last = mean(started.slice(-third));
+	if (supported) {
+		if (first === 0 || last < first * STILL_STARTING) problems.push(`sounds ran dry: ${first} a stretch at first, ${last} at the end`);
+		if (Math.max(...leftRunning) > 0) problems.push(`sounds still running after ${QUIET_MS / 1000} s of quiet: ${leftRunning}`);
+	}
+	return { minutes, runs, stretches: started.length, sounds_per_stretch_first: first, sounds_per_stretch_last: last, most_left_running: Math.max(...leftRunning), started };
 }
 
 main().catch((error) => {

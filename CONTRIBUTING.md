@@ -76,6 +76,8 @@ On Windows, use the file ending in `_console.exe` for checks; the other one prin
 | Save a picture | `"$GODOT" --path . -- --shot=C:/somewhere/shot.png` (add `--hold=move_left` to hold a move action for 0.4 s first, to capture a banked jet) | Any visual change; add it to the PR |
 | Fight pictures | add `--combat` to `--shot` for a staged fight (drones, shots, muzzle flash), or `--game-over` for the game over screen; `--touch-ui` shows the stick and FIRE button | Changes to shots, drones, the HUD or touch controls |
 | Play the web build | `node tools/play_check.cjs build/web`, and again with `--browser webkit --iphone` ([docs/WEB.md](docs/WEB.md)) | Any gameplay change: firing, drones, scoring, lives, restart, touch |
+| Fly the whole mission | `node tools/mission_check.cjs build/web --gpu`, with `--iphone`, and with `--browser webkit` ([docs/WEB.md](docs/WEB.md)) | Changes to a wave, an enemy, the jet, the boss or the score |
+| Three fingers at once | `node tools/touch_check.cjs build/web --gpu` | Changes to the stick, FIRE, the mute button or restart |
 | Frame rate | `"$GODOT" --path . --print-fps --quit-after 900` | Any change that adds models, effects or lights |
 
 A slow frame rate can come from the laptop rather than the game. A nearly flat battery or a

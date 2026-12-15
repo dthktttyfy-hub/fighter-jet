@@ -79,6 +79,33 @@ It prints each step, then `"problems": []` and `"pass": true` when everything pa
 it exits with 1. It takes about 30 seconds, because it waits for the drones to win. It is not
 part of GitHub's checks yet, so run it before merging a gameplay change.
 
+**Full mission.** `mission_check` flies from the start to the victory, starts again, loses a run
+on purpose and starts again. It sees the jet in the drawn picture and presses normal keys or
+touches; the place to be in every stage is in its `ROUTES` table, with the reason beside it, so
+a changed wave needs its route changed there. Two things end it with an error besides a failed
+step: a hit in the unarmed wave 2, and a ship or Diver ring drawn against a side.
+
+```bash
+node tools/mission_check.cjs build/web --gpu --log mission.log            # keyboard
+node tools/mission_check.cjs build/web --gpu --iphone --shots play/       # two thumbs, with pictures
+node tools/mission_check.cjs build/web --browser webkit --iphone          # Safari's engine
+python tools/run_total.py mission.log                                     # recompute the scores
+```
+
+**Three fingers.** `touch_check` puts the stick, FIRE and mute down in every order and lifts them
+in every order, starts with mute as the very first touch, and mutes on the game-over panel.
+
+```bash
+node tools/touch_check.cjs build/web --gpu
+node tools/touch_check.cjs build/web --browser webkit
+```
+
+**Sound.** `sound_check` measures the audio signal, see [SOUND.md](SOUND.md).
+
+These checks share `tools/browser_play.cjs`: the web server, opening the game, and the keys and
+thumbs. GitHub runs `web_check` and `sound_check`. It does not run the others, because its
+computers have no graphics card and draw too slowly to play a whole mission on.
+
 GitHub runs the same builds and tests on every pull request, in the **Browser build** job.
 The finished site is attached to the run as the `fighter-jet-web` artifact, with screenshots
 in `web-screenshots`.

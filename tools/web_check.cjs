@@ -17,20 +17,8 @@
 // (npx playwright install chromium webkit). This is an emulation, not a real phone.
 'use strict';
 
-const http = require('http');
-const fs = require('fs');
-const path = require('path');
 const playwright = require('playwright');
-
-const TYPES = {
-	'.html': 'text/html',
-	'.js': 'text/javascript',
-	'.wasm': 'application/wasm',
-	'.gz': 'application/gzip',
-	'.pck': 'application/octet-stream',
-	'.png': 'image/png',
-	'.json': 'application/json',
-};
+const { serve, launchOptions } = require('./browser_play.cjs');
 
 function parseArgs(argv) {
 	const options = { dir: null, browser: 'chromium', selftest: false, iphone: false, landscape: false, viewport: '450x800', safeArea: null, shot: null, headed: false };
@@ -51,23 +39,6 @@ function parseArgs(argv) {
 	return options;
 }
 
-// A plain static server, like the one a web host provides. It does not compress anything.
-function serve(dir) {
-	const root = path.resolve(dir);
-	const server = http.createServer((request, response) => {
-		const name = decodeURIComponent(new URL(request.url, 'http://x').pathname);
-		const file = path.join(root, name === '/' ? 'index.html' : name);
-		if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
-			response.writeHead(404);
-			response.end('Not found');
-			return;
-		}
-		response.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
-		fs.createReadStream(file).pipe(response);
-	});
-	return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
-}
-
 async function main() {
 	const options = parseArgs(process.argv.slice(2));
 	const server = await serve(options.dir);
@@ -77,13 +48,7 @@ async function main() {
 	if (options.safeArea) query.push(`safe-area=${options.safeArea}`);
 	const url = `http://127.0.0.1:${port}/index.html${query.length ? `?${query.join('&')}` : ''}`;
 
-	const engine = playwright[options.browser];
-	const launch = { headless: !options.headed };
-	if (options.browser === 'chromium') {
-		// Lets headless Chromium draw WebGL 2 without a graphics card, as on CI.
-		launch.args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-	}
-	const browser = await engine.launch(launch);
+	const browser = await playwright[options.browser].launch(launchOptions(options));
 	const [width, height] = options.viewport.split('x').map(Number);
 	const phone = playwright.devices[options.landscape ? 'iPhone 13 landscape' : 'iPhone 13'];
 	const context = await browser.newContext(options.iphone

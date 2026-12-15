@@ -56,5 +56,5 @@ Read them in `SoundFx.SOUNDS`; this document does not repeat them so there is on
   the table above if not.
 - **iPhone silent switch.** Web audio on iPhone follows the ring/silent switch in some cases. Whether the game is heard with
   the switch on silent needs a check on the owner's phone; it cannot be tested here.
-- `node tools/sound_check.cjs build/web [--browser webkit --iphone]` measures the signal inside a real page (silent before the first input, a signal after firing, silent when muted or hidden). The WebKit that Playwright ships for Windows has no Web Audio, so there it can only prove the page runs and stays quiet without errors; the CI WebKit (Linux) may measure it.
+- `node tools/sound_check.cjs build/web [--browser webkit --iphone] [--minutes 5]` measures the signal inside a real page (silent before the first input, a signal after firing, silent when muted or hidden). `--minutes` plays on over several runs and checks that as many sounds start at the end as at the beginning and that none is left running when it goes quiet. The WebKit that Playwright ships for Windows has no Web Audio, so there it can only prove the page runs and stays quiet without errors; the CI WebKit (Linux) may measure it.
 - Sound is not tested on a physical device; the web checks measure the audio signal inside the page.
