@@ -26,6 +26,11 @@ const POP_SCALE := 0.4
 const CHAIN_LOST_NOTE_TIME := 1.5
 ## The level sits under the chain readout and left of the boss bar.
 const LEVEL_TOP := 152.0
+## The build footer (version, build time, commit) is one small line along the bottom
+## edge, below the thumb controls, which end at y 1240. It shows with the controls hint at
+## the start of a run and on the game-over and victory panels.
+const FOOTER_SIZE := 20
+const FOOTER_BOTTOM := 8.0
 
 @export var game_path := NodePath("../Game")
 
@@ -37,6 +42,8 @@ var _multiplier: Label
 var _progress: Label
 var _over_chain: Label
 var _hint: Label
+var _footer: Label
+var _build_info := BuildInfo.load_from()
 var _over_panel: Control
 var _over_score: Label
 var _over_best: Label
@@ -98,6 +105,7 @@ func _process(delta: float) -> void:
 		_glow.queue_redraw()
 	if _over_panel.visible:
 		_over_prompt.visible = _game.restart_unlocked()
+	_footer.visible = _hint.visible or _over_panel.visible
 	_update_chain_display(delta)
 
 
@@ -228,6 +236,21 @@ func is_boss_bar_shown() -> bool:
 
 func is_hint_shown() -> bool:
 	return _hint.visible
+
+
+func footer_text() -> String:
+	return _footer.text
+
+
+func is_footer_shown() -> bool:
+	return _footer.visible
+
+
+## The part of the screen the footer text really covers, in game pixels.
+func footer_rect() -> Rect2:
+	var box := _footer.get_global_rect()
+	var width := minf(_footer.get_minimum_size().x, box.size.x)
+	return Rect2(box.position.x + (box.size.x - width) / 2.0, box.position.y, width, box.size.y)
 
 
 func hit_glow() -> float:
@@ -445,6 +468,14 @@ func _build() -> void:
 	_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_hint.offset_top = 186.0
 	root.add_child(_hint)
+
+	_footer = _label("BuildFooter", FOOTER_SIZE)
+	_footer.text = _build_info.footer_text()
+	_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_footer.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_footer.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_footer.offset_bottom = -FOOTER_BOTTOM
+	root.add_child(_footer)
 
 	_over_panel = PanelContainer.new()
 	_over_panel.name = "GameOver"

@@ -24,7 +24,9 @@ needs the owner's go-ahead like any other deployment.
    and run the browser tests in [WEB.md](WEB.md). The release folder is `build/web/` unless you
    chose another with `--out`.
 2. **Check the folder matches the commit.** Its `build.json` must show `"mode": "release"`,
-   `"uncommitted_changes": false` and the full commit hash you tested.
+   `"uncommitted_changes": false` and the full commit hash you tested. It must also show a
+   `version` and a `built_at` time, and `python3 tools/check_build_info.py <release-folder>`
+   must pass. Write the version down: it is what the owner will look for on the screen.
 3. **Give Cloudflare credentials from outside the project.** Set them in the shell for this
    upload only, for example from a password manager. Never put them in a file in the
    project, a commit, an issue or a chat.
@@ -39,7 +41,8 @@ needs the owner's go-ahead like any other deployment.
    For example, `<release-folder>` is `build/web` and `<tested-commit>` is the full hash from
    `build.json`.
 5. **Check the live site** with normal HTTPS (no "ignore certificate" options):
-   - `https://web1-review.nighthawk-flight.pages.dev/build.json` shows the tested commit.
+   - `https://web1-review.nighthawk-flight.pages.dev/build.json` shows the tested commit,
+     version and build time, and the game's start screen footer shows the same version.
    - `index.wasm.gz` arrives with the same size as in the release folder. Cloudflare must
      serve it as it is, not unpacked.
    - The game loads and the jet flies, by keyboard on a computer and by touch on a phone.

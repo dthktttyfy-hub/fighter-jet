@@ -20,8 +20,12 @@ roadmap milestone ─▶ issue ─▶ branch ─▶ pull request ─▶ checks +
 6. **Review.** Someone other than the author compares the change with each acceptance
    criterion and runs it. Passing checks alone are not a review.
 7. **Merge.** Only after the repository owner says so for that pull request. If the code
-   changes after approval, run the checks again and say what changed.
-8. **Clean up.** Confirm the checks pass on `main`, delete the branch, and close the
+   changes after approval, run the checks again and say what changed. Every merge gets its
+   own game version and build time automatically (see [docs/VERSIONING.md](docs/VERSIONING.md));
+   nobody types them in.
+8. **Clean up.** Confirm the checks pass on `main`, that the release build's `build.json`
+   shows a new `version` and `built_at`, and that the same text shows at the bottom of the
+   start screen and the game-over panel. Delete the branch, and close the
    milestone once all its issues are done.
 
 ### Who does what

@@ -24,6 +24,9 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$out" ] || out="build/web$([ "$mode" = debug ] && echo -debug || true)"
 
+# Windows has a "python3" that only opens the Store, so take the first one that really runs.
+PYTHON=python3
+"$PYTHON" -c "" 2>/dev/null || PYTHON=python
 LOG="$(mktemp)"
 trap 'rm -f "$LOG"' EXIT
 
@@ -95,6 +98,13 @@ fi
 mkdir -p build
 : >build/.gdignore
 
+echo "== Version"
+# Once for this build: the game packs build_info.cfg, build.json repeats it, and
+# tools/check_build_info.py compares the two. docs/VERSIONING.md says how it is made.
+"$PYTHON" tools/make_build_info.py
+version="$("$PYTHON" tools/make_build_info.py --field version)"
+built_at="$("$PYTHON" tools/make_build_info.py --field built_at)"
+
 echo "== Import"
 godot --import
 
@@ -124,6 +134,8 @@ godot_version="$("$GODOT" --version 2>/dev/null | tr -d '\r' | tail -1)"
 cat >"$out/build.json" <<EOF
 {
   $STAMP,
+  "version": "$version",
+  "built_at": "$built_at",
   "commit": "$commit",
   "uncommitted_changes": $dirty,
   "mode": "$mode",
@@ -146,4 +158,4 @@ done < <(find "$out" -type f -print0 | sort -z)
 printf '%12d  total download\n' "$total"
 [ "$too_big" -eq 0 ] || exit 1
 
-echo "Built $out from $commit"
+echo "Built $out: version $version, $built_at, commit $commit"

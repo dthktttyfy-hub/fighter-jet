@@ -26,8 +26,9 @@ bash tools/build_web.sh --debug    # a debug site in build/web-debug, which can 
 
 The script stops with `FAILED` if Godot prints an error or warning, or if any file is too big
 for Cloudflare Pages. It ends by listing every file and the total download, then
-`Built build/web from <commit>`. `build/web/build.json` records the commit and whether there
-were uncommitted changes. Two builds of the same commit on the same machine give
+`Built build/web: version <v>, <time>, commit <commit>`. `build/web/build.json` records the
+game `version`, the `built_at` time with its UTC offset, the commit and whether there
+were uncommitted changes (see [VERSIONING.md](VERSIONING.md)). Two builds of the same commit on the same machine give
 byte-for-byte the same files. On a fresh checkout (as in GitHub's checks) the game file
 `index.pck` differs only in random IDs that Godot gives scene nodes when it first imports them.
 

@@ -17,6 +17,8 @@
 // (npx playwright install chromium webkit). This is an emulation, not a real phone.
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const playwright = require('playwright');
 const { serve, launchOptions } = require('./browser_play.cjs');
 
@@ -37,6 +39,24 @@ function parseArgs(argv) {
 	}
 	if (!options.dir) throw new Error('Give the build folder, for example build/web');
 	return options;
+}
+
+// The running game prints BUILD version=.. built_at=.. commit=.. when it starts. It must be
+// there, complete, and equal to the same three values in build.json (docs/VERSIONING.md).
+function checkBuildInfo(dir, lines, problems) {
+	const line = lines.find((text) => text.startsWith('BUILD '));
+	if (!line) { problems.push('the game printed no BUILD line (no version)'); return; }
+	const shown = Object.fromEntries([...line.matchAll(/(\w+)=(\S+)/g)].map((m) => [m[1], m[2]]));
+	let built;
+	try { built = JSON.parse(fs.readFileSync(path.join(dir, 'build.json'), 'utf8')); }
+	catch (error) { problems.push(`build.json cannot be read: ${error.message}`); return; }
+	for (const key of ['version', 'built_at', 'commit']) {
+		if (!shown[key]) problems.push(`the game's BUILD line has no ${key}: ${line}`);
+		else if (!built[key]) problems.push(`build.json has no ${key}`);
+		else if (shown[key] !== built[key]) problems.push(`${key} differs: game ${shown[key]}, build.json ${built[key]}`);
+	}
+	if (shown.version && !/^\d+\.\d+$/.test(shown.version)) problems.push(`malformed version in the game: ${shown.version}`);
+	if (shown.built_at && !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/.test(shown.built_at)) problems.push(`built_at has no UTC offset: ${shown.built_at}`);
 }
 
 async function main() {
@@ -78,8 +98,9 @@ async function main() {
 	// The loading overlay is removed once the engine has started.
 	await page.waitForFunction(() => !document.getElementById('status'), null, { timeout: 120000 });
 	const loadSeconds = (Date.now() - started) / 1000;
+	checkBuildInfo(options.dir, lines, problems);
 
-	const result = { url, browser: options.browser, emulated_iphone: options.iphone ? (options.landscape ? 'iPhone 13 landscape' : 'iPhone 13') : false, load_seconds: loadSeconds };
+	const result = { url, browser: options.browser, build: lines.find((text) => text.startsWith('BUILD ')) || null, emulated_iphone: options.iphone ? (options.landscape ? 'iPhone 13 landscape' : 'iPhone 13') : false, load_seconds: loadSeconds };
 
 	if (options.selftest) {
 		const line = await waitForLine(lines, /^SELFTEST .* -> (PASS|FAIL)/, 1500000);

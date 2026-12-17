@@ -25,6 +25,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The version counts the merges in the history, so it needs all of it.
+          fetch-depth: 0
 
       - name: Install Godot
         run: |
@@ -53,6 +55,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The version counts the merges in the history, so it needs all of it.
+          fetch-depth: 0
 
       - name: Install Godot
         run: |
@@ -90,6 +94,14 @@ jobs:
         run: |
           bash tools/build_web.sh
           bash tools/build_web.sh --debug
+
+      # Every merge must give a distinct version and a build time with its UTC offset, in
+      # build.json and in the game (docs/VERSIONING.md). web_check.cjs below compares them
+      # with what the running game prints.
+      - name: Version and build time
+        run: |
+          python3 tools/check_build_info.py build/web
+          python3 tools/check_build_info.py build/web-debug
 
       # The build refuses to replace a folder it did not make; rebuilding its own still works.
       - name: Output folder safety
