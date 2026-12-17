@@ -277,6 +277,10 @@ func check_controls() -> void:
 
 ## Presses before the menu opens, and a button held from the fight, pick nothing.
 func _check_early_presses() -> void:
+	# In a slow browser the smoke could be gone before the second press: fewer steps a
+	# picture keep all of them inside it.
+	var usual_steps := Engine.max_physics_steps_per_frame
+	Engine.max_physics_steps_per_frame = 4
 	await _t._reset_run()
 	await _t._fell_boss()
 	_t._expect(_game.state == Game.State.HANGAR and not _hangar.visible, "the menu waits until the smoke is gone")
@@ -289,6 +293,19 @@ func _check_early_presses() -> void:
 	_t._expect(_hangar.visible and _game.is_hangar_open() and _steps_taken() == 0, "a held fire button picks nothing")
 	Input.action_release("fire")
 	await _t._settle()
+
+	# The closest call: fire goes down in the very tick that opens the menu.
+	await _t._reset_run()
+	await _t._fell_boss()
+	while _game._over_time + 1.0 / 60.0 < Game.HANGAR_DELAY:
+		await _t._ticks(1)
+	_t._expect(not _hangar.visible, "the menu is still closed one tick before")
+	Input.action_press("fire")
+	await _t._settle()
+	_t._expect(_hangar.visible and _steps_taken() == 0, "fire pressed as the menu opens picks nothing (%d)" % _steps_taken())
+	Input.action_release("fire")
+	await _t._settle()
+	Engine.max_physics_steps_per_frame = usual_steps
 
 
 func _check_keyboard() -> void:

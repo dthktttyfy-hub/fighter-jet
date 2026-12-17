@@ -45,6 +45,8 @@ var _row := 0
 var _column := 0
 ## The cursor hides while the menu is used with touch or mouse.
 var _show_cursor := true
+## The frame the menu opened in. A press of that frame was still meant for the fight.
+var _opened_in := -1
 var _box := StyleBoxFlat.new()
 
 
@@ -60,7 +62,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if not visible:
+	if not visible or Engine.get_process_frames() == _opened_in:
 		return
 	var across := int(Input.is_action_just_pressed("move_right")) - int(Input.is_action_just_pressed("move_left"))
 	var down := int(Input.is_action_just_pressed("move_down")) - int(Input.is_action_just_pressed("move_up"))
@@ -134,6 +136,7 @@ func _on_hangar_opened() -> void:
 	_row = 0
 	_column = 0
 	visible = true
+	_opened_in = Engine.get_process_frames()
 	_rest_cursor()
 
 
