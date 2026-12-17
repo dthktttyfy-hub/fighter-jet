@@ -46,6 +46,7 @@ fighter-jet/
 │   ├── loadout.gd                # the jet of this run: plane + upgrades, and what they add up to
 │   ├── mission.gd, boss.gd       # runs the waves of a level; the eye boss
 │   ├── hud.gd                    # score, lives, hint, game over; built in code (M2)
+│   ├── build_info.gd             # reads the packed version and build time for the footer (see docs/VERSIONING.md)
 │   ├── hangar.gd                 # the screen between two levels; draws, and asks Game
 │   ├── touch_joystick.gd, fire_button.gd, roll_button.gd
 │   ├── player.gd

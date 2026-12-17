@@ -166,6 +166,10 @@ func _run() -> void:
 	await sound.check_hidden_and_mute()
 	await sound.check_mute_button()
 	await sound.check_layout()
+	var build := CheckBuildInfo.new(self)
+	build.check_parsing()
+	await build.check_shown()
+	await build.check_layout()
 	await _check_mission_flow()
 	await _check_restart_during_breather()
 	await _check_crystal_reaches_boss()
@@ -677,6 +681,7 @@ func _check_touch_zone_reach() -> void:
 
 func _check_hint_at_start() -> void:
 	_expect(_hud.is_hint_shown(), "the controls hint shows when the game starts")
+	_expect(_hud.is_footer_shown() and _hud.footer_text() != "", "the build footer shows with the hint (%s)" % _hud.footer_text())
 	_expect(_hud.score_text() == "SCORE 0", "the score starts at 0 (%s)" % _hud.score_text())
 	_expect(_hud.lives_text() == "LIVES 3", "the jet starts with 3 lives (%s)" % _hud.lives_text())
 

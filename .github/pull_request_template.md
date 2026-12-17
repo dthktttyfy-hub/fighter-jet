@@ -6,6 +6,7 @@ Closes #
 ## How it was checked
 
 - [ ] `bash tools/check.sh` ends with `All checks passed.`
+- [ ] If the screen layout changed: the version footer is still readable and clear of the controls
 - [ ] New behaviour has a self-test check, and breaking the behaviour makes it fail
 - [ ] I played it and tried:
 

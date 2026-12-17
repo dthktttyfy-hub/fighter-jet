@@ -29,6 +29,10 @@ run() {
 	fi
 }
 
+# The version and build time the game shows (needs the whole git history, not a shallow copy).
+echo "== Build info"
+"$PYTHON" tools/make_build_info.py
+"$PYTHON" tools/check_build_info.py --self-test || { echo "FAILED: build info check"; exit 1; }
 run "Import" --import
 run "Self-test" -- --selftest
 grep -q '^SELFTEST .* -> PASS' "$LOG" || { echo "FAILED: no PASS line"; exit 1; }
