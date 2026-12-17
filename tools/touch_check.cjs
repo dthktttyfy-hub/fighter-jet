@@ -31,6 +31,8 @@ const PATIENCE_MS = 6000;
 // A broken build would go on for ever: stop after this many problems, or tries of an order.
 const MAX_PROBLEMS = 3;
 const MAX_TRIES = 100;
+// The same for the one step with the lost focus.
+const MAX_FOCUS_TRIES = 5;
 
 // Reads one screenshot: where the jet is (null while it blinks after a hit), whether its
 // shots are in the air in front of it, and whether the mute button shows "muted".
@@ -106,6 +108,9 @@ async function main() {
 		return texts.lastIndexOf('RUN start') < texts.findLastIndex((text) => /^RUN (over|victory)/.test(text));
 	};
 
+	// Whether the run ended, or the jet landed in the hangar, since the event number `from`.
+	const interrupted = (from) => count(events.slice(from), /^RUN (over|victory|level_clear)/) > 0;
+
 	// The jet can win the boss fight on the way: the hangar is then open until it takes off.
 	const backToFlying = async () => {
 		if (inHangar(game)) await leaveHangar(game);
@@ -153,7 +158,7 @@ async function main() {
 		await expect(`${name}: all lifted`, (seen) => !seen.firing && seen.jet !== null && seen.muted !== muted);
 		// After a game over the same fingers start the next run, as they should, and after a won
 		// boss fight the jet is in the hangar: try again.
-		if (count(events.slice(from), /^RUN (over|victory|level_clear)/)) {
+		if (interrupted(from)) {
 			problems.length = problemsBefore;
 			return false;
 		}
@@ -175,17 +180,31 @@ async function main() {
 	result.orders = `${passed} of ${ORDERS.length * ORDERS.length}`;
 	if (passed < ORDERS.length ** 2) problems.push(`only ${result.orders} orders passed, after ${tries} tries`);
 
-	// 3. Focus lost with both thumbs down.
-	await backToFlying();
-	await input.steer(1, true);
-	await page.waitForTimeout(150);
-	await page.evaluate(() => {
-		document.getElementById('canvas').blur();
-		window.dispatchEvent(new Event('blur'));
-	});
-	await expectStill('focus lost');
-	await expect('focus lost', (seen) => !seen.firing && seen.jet !== null);
-	await input.release();
+	// 3. Focus lost with both thumbs down. Tried again when the run ended meanwhile, as above.
+	const tryFocusLost = async () => {
+		const from = events.length;
+		const problemsBefore = problems.length;
+		await input.steer(1, true);
+		await page.waitForTimeout(150);
+		await page.evaluate(() => {
+			document.getElementById('canvas').blur();
+			window.dispatchEvent(new Event('blur'));
+		});
+		await expectStill('focus lost');
+		await expect('focus lost', (seen) => !seen.firing && seen.jet !== null);
+		await input.release();
+		if (!interrupted(from)) return true;
+		problems.length = problemsBefore;
+		return false;
+	};
+	let focusTries = 0;
+	let focusTested = false;
+	while (!focusTested && focusTries < MAX_FOCUS_TRIES) {
+		focusTries++;
+		await backToFlying();
+		focusTested = await tryFocusLost();
+	}
+	if (!focusTested) problems.push(`focus lost: the run ended in each of ${focusTries} tries`);
 
 	// 4. The mute button on the game-over panel.
 	while (!over()) {
