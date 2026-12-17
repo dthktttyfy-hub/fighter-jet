@@ -110,6 +110,16 @@ def diver_lock(rng):
                  for start in (0.0, 0.16)])
 
 
+def roll(rng):
+    # Air rushing past: noise that swells, opens up and fades, over a low glide.
+    seconds = 0.45
+    noise = lowpassed_noise(rng, seconds, 0.06, 0.45)
+    glide = sweep(150, 330, seconds, 0.7)
+    count = len(noise)
+    return [(noise[i] * 1.6 + 0.25 * math.sin(glide[i])) * math.sin(math.pi * i / (count - 1)) ** 2
+            for i in range(count)]
+
+
 def player_hit(rng):
     seconds = 0.5
     phase = sweep(240, 60, seconds, 0.6)
@@ -156,6 +166,16 @@ def _notes(freqs, step, last, tau, harmonics):
                  for n, f in enumerate(freqs)])
 
 
+def level_clear(rng):
+    # A shorter, lower cousin of the victory tune: the run goes on.
+    return _notes((392.0, 523.25, 659.25), 0.13, 0.45, 0.22, ((1, 1.0), (2, 0.35), (3, 0.12)))
+
+
+def upgrade(rng):
+    # Two quick notes going up, like a part clicking into place.
+    return _notes((659.25, 987.77), 0.07, 0.2, 0.07, ((1, 1.0), (2, 0.5), (4, 0.15)))
+
+
 def victory(rng):
     return _notes((523.25, 659.25, 783.99, 1046.5), 0.16, 0.7, 0.35, ((1, 1.0), (2, 0.35), (3, 0.12)))
 
@@ -168,11 +188,14 @@ SOUNDS = {
     "shot": shot,
     "explosion": explosion,
     "diver_lock": diver_lock,
+    "roll": roll,
     "player_hit": player_hit,
     "crystal": crystal,
     "boss_warning": boss_warning,
     "boss_hit": boss_hit,
     "boss_shield": boss_shield,
+    "level_clear": level_clear,
+    "upgrade": upgrade,
     "victory": victory,
     "game_over": game_over,
 }
