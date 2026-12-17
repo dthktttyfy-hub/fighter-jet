@@ -108,6 +108,12 @@ node tools/touch_check.cjs build/web --browser webkit
 
 **Sound.** `sound_check` measures the audio signal, see [SOUND.md](SOUND.md).
 
+**One at a time, on a quiet computer.** The pilot reacts in real time, so a second check, an export or
+a self-test beside it makes the mission and touch checks fail without a fault in the game, and
+WebKit can lose its drawing context. After a failure, first look for other work on the computer,
+then run the same check on the release folder and on the live address in turns: a fault in the
+game or the upload shows up again and again, a busy computer does not.
+
 These checks share `tools/browser_play.cjs`: the web server, opening the game, and the keys and
 thumbs. GitHub runs `web_check` and `sound_check`. It does not run the others, because its
 computers have no graphics card and draw too slowly to play a whole mission on.
