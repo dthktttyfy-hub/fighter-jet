@@ -4,8 +4,10 @@
 
 You are a single fighter jet holding a corridor of sky. Enemies arrive in readable
 patterns, you thread between them, and the screen fills with your own tracer fire.
-No story, no meta-progression: the appeal is a clean, fair, escalating challenge that
-lasts exactly as long as you can stay alive.
+No story and nothing saved between runs: the appeal is a clean, fair, escalating challenge that
+lasts exactly as long as you can stay alive. Inside a run both sides grow: every level is harder
+than the last, and between two levels the player makes the jet better (#45, #46, #47, see
+[LEVELS.md](LEVELS.md)).
 
 **Comparable:** Galaga (wave structure), 1942 (ground-level simplicity), Sky Force
 (modern 3D look on a 2D plane).
@@ -31,8 +33,8 @@ spawn wave ──▶ dodge + fire ──▶ clear enemies ──▶ score ──
                     └──▶ lose a life ──▶ (lives > 0 ? resume : run summary ──▶ retry)
 ```
 
-A sector is 5 waves, the fifth being the cruiser boss, then it repeats faster.
-Target run length: **3–5 minutes**. Retry must be instant — dying is the most common
+A run is five levels of three waves and a boss, with the hangar between them.
+Target run length: **5–7 minutes** for all five; the automatic pilot needs 4. Retry must be instant — dying is the most common
 event in the game and it must never cost the player more than one keypress.
 
 ## 4. Player
@@ -75,14 +77,22 @@ at once. Fire or a tap also restarts, after 0.7s, so a player still holding fire
 the panel by accident. A short hint shows the controls for the first five seconds of the
 first run.
 
-**No strafing, no dash, no bombs.** The whole skill ceiling is positioning and target
-priority. If a second ability is ever added, it should replace fire, not stack on it.
+**One move: the barrel roll (#47).** The first plan had no second ability. The owner asked for more
+moves, so the jet can roll: half a second in which nothing hits it, then about three seconds of
+waiting. It is a way out, not a way through: the wait is longer than the time between two threats, so
+positioning and target priority still decide. Still no bombs. The numbers are in
+[LEVELS.md](LEVELS.md).
 
-> **Current build (see [MISSION.md](MISSION.md)).** Sections 5 and 6 describe the larger
-> five-enemy, five-wave plan, which is future work. What is built is a small approved mission:
-> three waves of Vesper Scouts in V and row formations with breathers, a marked crystal carrier
-> that drops eight seconds of twin shots, and an alien eye mini-boss with a telegraphed pulse fan
-> and a punish window, ending in victory or defeat and replay.
+**The jet grows during a run (#46, #47).** Between two levels the player picks upgrades (engine, rapid
+fire, guns, a life, longer twin shots, a quicker roll) and can change the plane: the balanced
+Nighthawk, the fast Raptor or the slow Spirit with more guns. A level without a lost life pays one
+pick more. A new run starts with the plain Nighthawk again.
+
+> **Current build (see [MISSION.md](MISSION.md) and [LEVELS.md](LEVELS.md)).** Sections 5 and 6
+> describe the larger five-enemy plan, which is future work. What is built: five levels, each with
+> three waves of Vesper Scouts and Divers with breathers, marked crystal carriers that drop twin
+> shots, and an alien eye boss with a telegraphed pulse fan and a punish window; the hangar between
+> them; victory or defeat and replay.
 
 ## 5. Enemies
 
@@ -112,7 +122,7 @@ player must be able to trace a path through the pattern at a glance.
 
 ## 6. Waves and difficulty
 
-*Future plan. The built mission uses the data table in `scripts/mission.gd`.*
+*Future plan. The five levels that are built are the data table in `scripts/levels.gd`.*
 
 Waves are **data, not code**: each wave is a resource listing spawn events
 (enemy type, count, entry x-position, delay). The director reads the table and spawns.
@@ -178,6 +188,7 @@ and they are cheap. Each item is a few lines of code and belongs in the mileston
 | Asset | Source | Tris (budget) | Notes |
 |---|---|---|---|
 | `fighter_jet.glb` | Blender | 3000 | nose toward −Y, origin at centre |
+| `raptor.glb`, `spirit.glb` | Blender | 3000 each | the other two planes, [art/PLANES.md](art/PLANES.md) |
 | `drone.glb` | Blender | 800 | |
 | `weaver.glb` | Blender | 1000 | |
 | `vesper_diver.glb` | Blender | 2568 (accepted; at most 4 alive, each lighter than a Scout) | `docs/ENEMY_VESPER_DIVER.md` |
@@ -195,12 +206,12 @@ regenerated from a script rather than hand-modelled once.
 
 Explicitly out of scope. Each one is a real game's worth of work.
 
-- Upgrades, weapon levels, power-ups, shields
-- Persistent progression, unlocks, save files
-- Multiple levels with different biomes
+- Shields, a shop or money (upgrades and planes inside a run are built, #46 and #47)
+- Persistent progression and save files: every run starts with the plain Nighthawk
+- Levels with different biomes (the five levels share one sky)
 - Any camera movement beyond a fixed top-down view
 - Multiplayer, leaderboards, online anything
-- Touch controls beyond the movement stick (Web 1) and the FIRE button (M2)
+- Touch controls beyond the movement stick (Web 1), FIRE (M2) and ROLL (#47)
 - Story, cutscenes, voice
 - A level editor or data-driven mod support
 
@@ -210,7 +221,7 @@ The game is done when a stranger can sit down, understand it in ten seconds with
 being told the controls, and want a second run after dying. Concretely:
 
 1. All five enemy types, including the cruiser, appear in a normal run.
-2. A run lasts 3–5 minutes for an average player.
+2. A whole run lasts 5–7 minutes for an average player.
 3. Restart takes one keypress and under 2 seconds.
 4. Holds 60 fps at 720 × 1280 on the integrated GPU.
 5. No dead ends: no wave can stall with no enemies alive, no enemy can escape and soft-lock.

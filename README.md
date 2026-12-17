@@ -3,10 +3,11 @@
 A top-down arcade shooter. One jet, four directions of movement, escalating waves of
 simple enemies. Galaga's shape, but rendered in 3D with real lighting instead of sprites.
 
-> **Status: the small Vesper mission.** Fly an F-117A Nighthawk over scrolling clouds through
-> three waves of Vesper Scouts in V and row formations, grab the crystal a marked carrier drops
-> for eight seconds of twin shots, and beat the alien eye boss. About a minute to win, three lives,
-> victory or game over, then replay. See [docs/MISSION.md](docs/MISSION.md). The larger plan in
+> **Status: five levels, a hangar and three planes.** Fly an F-117A Nighthawk over scrolling clouds
+> through waves of Vesper Scouts and Divers, grab the crystal a marked carrier drops for twin shots,
+> barrel roll past danger and beat the alien eye boss. Then pick upgrades in the hangar, change to the
+> Raptor or the Spirit, and fly the next, harder level. Three lives, five levels, then replay. See
+> [docs/LEVELS.md](docs/LEVELS.md) and [docs/MISSION.md](docs/MISSION.md). The larger plan in
 > [ROADMAP.md](docs/ROADMAP.md) is still ahead. The game also plays in a browser, including
 > Safari on iPhone (Web 1).
 
@@ -19,8 +20,8 @@ On another machine, install [Godot 4.7.2](https://godotengine.org/download/archi
 import `project.godot` and press F5.
 
 **[Play Fighter Jet in your browser](https://nighthawk-flight.pages.dev/)**. On iPhone,
-drag the lower-left stick to steer and hold FIRE with your right thumb. On a keyboard,
-steer with WASD or the arrows and hold Space to fire. Each drone is worth 10 points.
+drag the lower-left stick to steer, hold FIRE with your right thumb and tap ROLL to slip past
+danger. On a keyboard, steer with WASD or the arrows, hold Space to fire and press E to roll.
 After losing all three lives, tap the game-over screen or press R to start again.
 
 [Web build instructions](docs/WEB.md) · [Hosting and release verification](docs/HOSTING.md)
@@ -34,17 +35,19 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md). Before each push, run `bash tools
 You fly a fighter jet over a scrolling cloud deck. Enemies enter from the top in scripted
 waves: drones that fly straight, weavers that snake downward, divers that lock on and
 plunge, gunships that shoot back, and a cruiser that anchors the end of every sector.
-You move on a fixed 2D plane, fire forward, and try not to get hit. Three lives, no saves,
-no upgrades — a run lasts three to five minutes and the score is the only thing you keep.
+You move on a fixed 2D plane, fire forward, and try not to get hit. Three lives and no saves: the
+jet grows from level to level, and the score is the only thing you keep after a run.
 
 ## Controls
 
-Move, fire and restart work today. Pause arrives with M5.
+Pause arrives with M5; the rest works today.
 
 | Action | Keyboard | Gamepad | Touch (phones) |
 |---|---|---|---|
 | Move | `WASD` / arrow keys | Left stick / D-pad | Drag the stick in the lower-left corner |
 | Fire (hold) | `Space` | `A` / `RT` | Hold the FIRE button, or any spot not on the stick |
+| Barrel roll (nothing can hit you for half a second) | `E` or `X` | `B` / `RB` | Tap ROLL, above FIRE |
+| In the hangar | Arrows to choose, `Space` or `Enter` to take | Stick or D-pad, `A` | Tap |
 | Restart after game over | `R` or `Enter` (at once), `Space` (after 0.7 s) | `Start` (at once), `A` (after 0.7 s) | Tap (after 0.7 s) |
 | Pause | `Esc` | `Start` (hold) | Not designed yet |
 
@@ -55,9 +58,12 @@ steering thumb.
 each. A shot that hits a Scout scores 10. The Scout with the gold ring drops a crystal when shot;
 fly into it for 8 s of twin shots. After wave 3 the alien eye boss arrives: dodge its pulse fan
 through the green gap, then shoot the eye while it is open. A Scout or pulse that touches the jet
-costs a life; the jet then blinks for just over a second. Beating the boss shows MISSION COMPLETE;
-losing the third life shows the score and the best of this session. Restart and the new run starts
-from zero. Details and timings: [docs/MISSION.md](docs/MISSION.md).
+costs a life; the jet then blinks for just over a second. Beating the boss opens the hangar: pick two
+upgrades after a level without a lost life, one otherwise, and choose a plane (the Raptor opens after
+level 1, the Spirit after level 3). Each of the five levels is faster and fuller than the last. The
+fifth boss shows MISSION COMPLETE; losing the last life shows the score and the best of this session.
+Restart and the new run starts from zero. Details: [docs/LEVELS.md](docs/LEVELS.md) and
+[docs/MISSION.md](docs/MISSION.md).
 [docs/art/combat-21.jpg](docs/art/combat-21.jpg) shows a fight on desktop, on a phone, and the
 game over panel.
 
@@ -79,11 +85,13 @@ not a mouse).
 | Document | What it decides |
 |---|---|
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How work moves from issue to merge, and how to test it |
-| [docs/MISSION.md](docs/MISSION.md) | The approved small mission: waves, crystal and twin shots, the eye boss, actual timings, tuning places and tests |
+| [docs/LEVELS.md](docs/LEVELS.md) | The five levels, the hangar and its upgrades, the three planes, the barrel roll: numbers, tuning places and checks |
+| [docs/MISSION.md](docs/MISSION.md) | What happens in a level: waves, crystal and twin shots, the eye boss, actual timings, tuning places and tests |
 | [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) | Core loop, player, touch controls, hits and game over, the five enemy types, waves, scoring, game feel, asset manifest, non-goals |
 | [docs/TECHNICAL_DESIGN.md](docs/TECHNICAL_DESIGN.md) | Engine and renderer choice, scene tree, how hits are checked, pooling, input map, Blender→Godot asset pipeline, tests, export |
+| [docs/art/PLANES.md](docs/art/PLANES.md) | The Raptor and Spirit models: how they are made and how to add a plane |
 | [docs/ENEMY_VESPER_SCOUT.md](docs/ENEMY_VESPER_SCOUT.md) | The Vesper Scout alien model every drone uses: files, wiring, how to add the next enemy |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Milestones M0–M6 and Web 1 with acceptance criteria |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Milestones M0–M7 and Web 1 with acceptance criteria |
 | [docs/WEB.md](docs/WEB.md) | The browser version: how to build it, test it and what a web host must do |
 | [docs/HOSTING.md](docs/HOSTING.md) | Where the browser version is hosted, and how to upload a tested build |
 

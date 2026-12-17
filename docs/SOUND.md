@@ -1,6 +1,6 @@
 # Sound effects and the mute button (#39)
 
-Ten short effects, no music and no engine loop. The game plays the same without any of this: `SoundFx` listens to
+Thirteen short effects, no music and no engine loop. The game plays the same without any of this: `SoundFx` listens to
 signals and nothing in `Game` knows it exists.
 
 ## What plays when
@@ -15,7 +15,10 @@ signals and nothing in `Game` knows it exists.
 | `boss_warning` | the boss starts to charge | `Boss.phase_changed` (`WARNING`) |
 | `boss_hit` | the open eye takes damage | `Boss.damaged` (health above 0) |
 | `boss_shield` | a shot hits the shield (duller, quieter) | `Boss.shield_hit` |
-| `victory` | the boss falls | `Game.victory` |
+| `roll` | the jet rolls | `Game.jet_rolled` |
+| `level_clear` | the boss of a level falls and the hangar follows | `Game.level_cleared` |
+| `upgrade` | an upgrade or another plane is taken | `Game.loadout_changed` |
+| `victory` | the last boss falls | `Game.victory` |
 | `game_over` | the last life is lost | `Game.run_ended` |
 
 ## Change, add or regenerate a sound
@@ -29,7 +32,7 @@ signals and nothing in `Game` knows it exists.
    (a signal handler in `sound_fx.gd`). The self-test fails if a file has no row or a row has no file.
 4. `python tools/make_sounds.py --check` (run by `tools/check.sh`) regenerates into a temporary folder and compares:
    the files must be identical, mono 16-bit, at most 1.6 s each, peak at most -3 dBFS, start and end at silence,
-   and all files together under 400 KB (now 256,216 bytes).
+   and all files together under 400 KB (now 319,408 bytes).
 
 ## Volumes
 

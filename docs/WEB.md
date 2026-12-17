@@ -79,17 +79,23 @@ It prints each step, then `"problems": []` and `"pass": true` when everything pa
 it exits with 1. It takes about 30 seconds, because it waits for the drones to win. It is not
 part of GitHub's checks yet, so run it before merging a gameplay change.
 
-**Full mission.** `mission_check` flies from the start to the victory, starts again, loses a run
-on purpose and starts again. It sees the jet in the drawn picture and presses normal keys or
+**Full mission.** `mission_check` flies level 1 from the start to its boss, picks upgrades and the
+Raptor in the hangar, takes off, rolls through a ship in level 2, loses the run on purpose and starts
+again. It sees the jet in the drawn picture and presses normal keys or
 touches; the place to be in every stage is in its `ROUTES` table, with the reason beside it, so
 a changed wave needs its route changed there. Two things end it with an error besides a failed
 step: a hit in the unarmed wave 2, and a ship or Diver ring drawn against a side.
+
+WebKit draws only about ten pictures a second on a computer without Apple's graphics, so its pilot
+sometimes meets a ship in wave 2 that the faster Chromium one avoids. `mission_check` already tries up
+to three times. If only that step fails in WebKit, run it once more; a second failure, or any other one,
+is real.
 
 ```bash
 node tools/mission_check.cjs build/web --gpu --log mission.log            # keyboard
 node tools/mission_check.cjs build/web --gpu --iphone --shots play/       # two thumbs, with pictures
 node tools/mission_check.cjs build/web --browser webkit --iphone          # Safari's engine
-python tools/run_total.py mission.log                                     # recompute the scores
+python tools/run_total.py --any mission.log                               # recompute the scores
 ```
 
 **Three fingers.** `touch_check` puts the stick, FIRE and mute down in every order and lifts them
@@ -156,11 +162,11 @@ If the game's size in `project.godot` changes, change `GAME_SIZE` in `web/shell.
 
 ## Size
 
-A release build is about 10.5 MB to download, almost all of it the engine:
+A release build is about 11.2 MB to download, almost all of it the engine:
 
 | File | Bytes |
 |---|---|
 | `index.wasm.gz` | 10,084,286 |
 | `index.js` | 279,815 |
-| `index.pck` (the game) | 57,080 |
-| everything else | 60,371 |
+| `index.pck` (the game) | 798,580 |
+| everything else | 60,416 |
