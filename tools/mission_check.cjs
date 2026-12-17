@@ -279,6 +279,12 @@ async function flyLevel(pilot, input, shot, done = () => false) {
 	const end = Date.now() + LEVEL_SECONDS * 1000;
 	let pictured = '';
 	let rolled = false;
+	// A picture takes half a second. The thumb lets the stick go first: a tilted stick would
+	// carry the jet up to 3.5 units in that time, into the next ship.
+	const takePicture = async (name, fire) => {
+		await input.steer(0, fire);
+		await shot(name);
+	};
 	while (Date.now() < end) {
 		await pilot.see();
 		const run = pilot.summary();
@@ -290,14 +296,14 @@ async function flyLevel(pilot, input, shot, done = () => false) {
 		await pilot.flyTo(x, fire);
 		if (roll && !rolled) {
 			await input.roll();
-			await shot('roll');
+			await takePicture('roll', fire);
 		}
 		rolled = roll;
 		const stage = run.stage === 'BOSS' ? `boss-${run.phase}` : run.stage.toLowerCase().replace(/ /g, '-');
 		const scene = run.level === 1 ? stage : `level-${run.level}-${stage}`;
 		if (scene !== pictured && run.stageSeconds > (run.level === 1 ? 1.9 : 1.0)) {
 			pictured = scene;
-			await shot(scene);
+			await takePicture(scene, fire);
 		}
 	}
 	return 'no end';

@@ -28,9 +28,11 @@ The script stops with `FAILED` if Godot prints an error or warning, or if any fi
 for Cloudflare Pages. It ends by listing every file and the total download, then
 `Built build/web: version <v>, <time>, commit <commit>`. `build/web/build.json` records the
 game `version`, the `built_at` time with its UTC offset, the commit and whether there
-were uncommitted changes (see [VERSIONING.md](VERSIONING.md)). Two builds of the same commit on the same machine give
-byte-for-byte the same files. On a fresh checkout (as in GitHub's checks) the game file
-`index.pck` differs only in random IDs that Godot gives scene nodes when it first imports them.
+were uncommitted changes (see [VERSIONING.md](VERSIONING.md)). Two builds of the same commit on
+the same machine differ only in their build time, which is in `build.json` and in the game file
+`index.pck`. On a fresh checkout (as in GitHub's checks) `index.pck` also differs in random IDs
+that Godot gives scene nodes when it first imports them. So release the folder that was tested;
+do not build it again.
 
 `build/web/` is the whole site: upload that folder as it is. Builds must go in `build/` or
 outside the project, because `build/.gdignore` stops Godot from importing them.
@@ -108,6 +110,12 @@ node tools/touch_check.cjs build/web --browser webkit
 ```
 
 **Sound.** `sound_check` measures the audio signal, see [SOUND.md](SOUND.md).
+
+**One at a time, on a quiet computer.** The pilot reacts in real time, so a second check, an export or
+a self-test beside it makes the mission and touch checks fail without a fault in the game, and
+WebKit can lose its drawing context. After a failure, first look for other work on the computer,
+then run the same check on the release folder and on the live address in turns: a fault in the
+game or the upload shows up again and again, a busy computer does not.
 
 These checks share `tools/browser_play.cjs`: the web server, opening the game, and the keys and
 thumbs. GitHub runs `web_check` and `sound_check`. It does not run the others, because its
