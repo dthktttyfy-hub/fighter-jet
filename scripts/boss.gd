@@ -6,12 +6,15 @@ extends Node3D
 ##
 ## One cycle, repeated until the boss falls:
 ##
-##   GUARD    shield up, small teal eye, drifting to its next side         1.0 s
+##   GUARD    shield up, small teal eye, drifting to its next side         guard_time
 ##   WARNING  the eye swells and flashes red, the boss shakes; a green
 ##            lane marks the opening in the coming fan                    1.2 s
 ##   FAN      pulses leave in a fan with one slot left empty               1.0 s
 ##   EXPOSED  shield down, eye wide open (white, with a dark pupil):
-##            shots now cost it health                                     3.0 s
+##            shots now cost it health                                     exposed_time
+##
+## Its health, its pulse speed and the two times above come from the level
+## (levels.gd, through configure()); everything else is the same in every level.
 ##
 ## Pulses are slow, bounded, reused circles. A pulse that touches the jet is
 ## spent; Game decides what that costs (it respects the immunity after a hit).
@@ -28,16 +31,13 @@ enum Phase { OFF, ENTER, GUARD, WARNING, FAN, EXPOSED, DEFEATED }
 ## What a shot did.
 enum Hit { NONE, SHIELD, DAMAGE, DEFEATED }
 
-const HEALTH := 60
 ## Hit circle radius; the ship is drawn about 2.9 wide.
 const RADIUS := 1.3
 const START_Y := 12.5
 const HOME_Y := 4.6
 const ENTER_TIME := 1.6
-const GUARD_TIME := 1.0
 const WARNING_TIME := 1.2
 const FAN_TIME := 1.0
-const EXPOSED_TIME := 3.0
 ## How fast the boss slides to the next side, in units a second.
 const SIDE_SPEED := 2.5
 
@@ -52,7 +52,6 @@ const PATTERN: Array[Dictionary] = [
 	{"gap": 5, "x": 2.0},
 	{"gap": 4, "x": 0.0},
 ]
-const PULSE_SPEED := 5.0
 const PULSE_RADIUS := 0.35
 const PULSE_POOL_SIZE := 12
 ## Pulses leave under Playfield.BOTTOM_Y, or through a side at this x.
@@ -75,7 +74,12 @@ const PULSE_COLOUR := Color(1.0, 0.12, 0.2)
 const LANE_COLOUR := Color(0.3, 1.0, 0.35, 0.32)
 
 var phase := Phase.OFF
-var health := HEALTH
+## The numbers of this level's boss; see configure().
+var max_health := 1
+var pulse_speed := 1.0
+var guard_time := 1.0
+var exposed_time := 1.0
+var health := 1
 ## Where the boss was at the start of this tick, for the swept shot test.
 var position_from := Vector2.ZERO
 
@@ -102,10 +106,19 @@ func _ready() -> void:
 	reset()
 
 
-## Puts the boss away and gets it ready for the next run.
+## Takes the numbers of a level's boss (the "boss" entry in levels.gd). Call it
+## before reset() or start(), which fill the health up.
+func configure(numbers: Dictionary) -> void:
+	max_health = int(numbers["health"])
+	pulse_speed = float(numbers["pulse_speed"])
+	guard_time = float(numbers["guard_time"])
+	exposed_time = float(numbers["exposed_time"])
+
+
+## Puts the boss away and gets it ready for the next fight.
 func reset() -> void:
 	phase = Phase.OFF
-	health = HEALTH
+	health = max_health
 	_phase_time = 0.0
 	_cycle = 0
 	_hit_flash = 0.0
@@ -118,7 +131,7 @@ func reset() -> void:
 		pulse.visible = false
 
 
-## The boss flies in. Called once per run.
+## The boss flies in. Called once per level.
 func start() -> void:
 	reset()
 	visible = true
@@ -136,7 +149,7 @@ func is_vulnerable() -> bool:
 
 
 func health_fraction() -> float:
-	return float(health) / float(HEALTH)
+	return float(health) / float(max_health)
 
 
 func active_pulses() -> Array[Node3D]:
@@ -185,7 +198,7 @@ func update(delta: float) -> void:
 				_begin_cycle()
 		Phase.GUARD:
 			_slide(delta)
-			if _phase_time >= GUARD_TIME:
+			if _phase_time >= guard_time:
 				_set_phase(Phase.WARNING)
 		Phase.WARNING:
 			_slide(delta)
@@ -196,7 +209,7 @@ func update(delta: float) -> void:
 			if _phase_time >= FAN_TIME:
 				_set_phase(Phase.EXPOSED)
 		Phase.EXPOSED:
-			if _phase_time >= EXPOSED_TIME:
+			if _phase_time >= exposed_time:
 				_cycle += 1
 				_begin_cycle()
 	_move_pulses(delta)
@@ -270,8 +283,8 @@ func _move_pulses(delta: float) -> void:
 		var pulse := _pulses[i]
 		if not pulse.visible:
 			continue
-		pulse.position.x += _pulse_dir[i].x * PULSE_SPEED * delta
-		pulse.position.y += _pulse_dir[i].y * PULSE_SPEED * delta
+		pulse.position.x += _pulse_dir[i].x * pulse_speed * delta
+		pulse.position.y += _pulse_dir[i].y * pulse_speed * delta
 		if pulse.position.y < Playfield.BOTTOM_Y or absf(pulse.position.x) > LEAVE_SIDE:
 			pulse.visible = false
 
@@ -310,7 +323,7 @@ func _update_look() -> void:
 			# Wide open with a dark pupil; it blinks fast in the last second.
 			eye_size = 0.62
 			eye_colour = EYE_OPEN
-			if _phase_time > EXPOSED_TIME - 0.8 and flash_on:
+			if _phase_time > exposed_time - 0.8 and flash_on:
 				eye_colour = Color.WHITE
 			shield_on = false
 			pupil_on = true

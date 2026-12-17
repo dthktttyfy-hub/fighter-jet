@@ -169,6 +169,7 @@ func check_same_tick() -> void:
 func check_boss_bonus() -> void:
 	for kills in [0, 10, 25]:
 		await _fresh(3)
+		_t._game.skip_to_level(Levels.count())
 		for n in kills:
 			await _shoot_down("scout")
 		var step := _expected(kills)
@@ -186,8 +187,8 @@ func check_boss_bonus() -> void:
 		_t._game.guns.fire_shot(Vector2(boss.position.x, boss.position.y - 0.9), false)
 		await _t._ticks(2)
 		_t._expect(_t._game.state == Game.State.VICTORY, "the boss falls with a chain of %d" % kills)
-		_t._expect(_t._game.score == score + Game.BOSS_SCORE * step,
-				"the boss bonus at a chain of %d is %d x %d (got %d)" % [kills, Game.BOSS_SCORE, step, _t._game.score - score])
+		_t._expect(_t._game.score == score + 1250 * step,
+				"the boss bonus at a chain of %d is %d x %d (got %d)" % [kills, 1250, step, _t._game.score - score])
 		await _t._settle()
 		_t._expect(_t._hud.longest_chain_text() == "LONGEST CHAIN %d" % kills and _t._hud.is_victory_shown(),
 				"the victory panel shows the longest chain (%s)" % _t._hud.longest_chain_text())

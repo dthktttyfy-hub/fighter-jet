@@ -33,6 +33,8 @@ const HOVER_Y := 7.0
 const HOVER_TIME := 1.5
 ## The last part of the hover, after the lock. The warning changes at its start.
 const LOCK_TIME := 0.5
+## Units a second along the dive at pace 1 (level 1). Only the dive gets faster in
+## later levels: the warning before it stays as long as it is here.
 const DIVE_SPEED := 14.0
 const VISUAL := preload("res://assets/enemies/vesper_diver/vesper_diver_visual.tscn")
 const WARNING_COLOUR := Color(1.0, 0.25, 0.2)
@@ -56,6 +58,7 @@ var dive_direction := Vector2.DOWN
 var locked_target := Vector2.ZERO
 
 var _phase_time := 0.0
+var _dive_speed := DIVE_SPEED
 var _ship: Node3D
 var _ring: MeshInstance3D
 var _lane: MeshInstance3D
@@ -76,10 +79,12 @@ func _init() -> void:
 
 
 ## Launches the diver above the top edge at `x`; it flies down to hover height.
-func launch_diver(x: float) -> void:
+## `pace` is the level's factor on its dive speed.
+func launch_diver(x: float, pace := 1.0) -> void:
 	launch(Vector2(x, Playfield.TOP_Y))
 	_set_phase(Phase.ENTER)
 	rotation = Vector3.ZERO
+	_dive_speed = DIVE_SPEED * pace
 	dive_direction = Vector2.DOWN
 
 
@@ -127,8 +132,8 @@ func step(delta: float, jet_at: Vector2) -> void:
 			if _phase_time >= LOCK_TIME:
 				_set_phase(Phase.DIVE)
 		Phase.DIVE:
-			position.x += dive_direction.x * DIVE_SPEED * delta
-			position.y += dive_direction.y * DIVE_SPEED * delta
+			position.x += dive_direction.x * _dive_speed * delta
+			position.y += dive_direction.y * _dive_speed * delta
 			if position.y < Playfield.BOTTOM_Y:
 				remove()
 

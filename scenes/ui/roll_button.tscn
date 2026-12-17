@@ -1,0 +1,15 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/roll_button.gd" id="1_roll"]
+
+[node name="RollButton" type="CanvasLayer"]
+
+[node name="Roll" type="Control" parent="." groups=["roll_button"]]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+focus_mode = 0
+script = ExtResource("1_roll")

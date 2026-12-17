@@ -1,9 +1,8 @@
 class_name Mission
 extends RefCounted
-## The first mission: three short waves of Scouts and Divers, each followed
-## by a breather, then the boss. This file holds every formation and every wave
-## timing, so a designer can change an interval, a gap or a sway here without
-## touching combat, input or the HUD.
+## One level of the run: short waves of Scouts and Divers, each followed by a
+## breather, then the boss. The waves themselves are data in levels.gd; this file
+## holds the shapes of the formations and the pauses, and plays the waves in order.
 ##
 ## Game owns one Mission and calls update() every physics tick while the jet is
 ## flying. The Mission only decides WHEN and WHERE ships appear (through
@@ -19,12 +18,12 @@ signal diver_requested(x: float)
 signal wave_started(number: int)
 ## A hazard-free pause began. `next_wave` is 0 when the boss comes next.
 signal breather_started(next_wave: int)
-## Emitted once per run, when the third wave is done.
+## Emitted once per level, when the last wave is done.
 signal boss_called
 
 enum Phase { OPENING, WAVE, BREATHER, BOSS }
 
-## Seconds of calm at the start of a run, before wave 1.
+## Seconds of calm at the start of a level, before wave 1.
 const OPENING_DELAY := 1.5
 ## Seconds with nothing hostile on screen between two waves.
 const BREATHER_TIME := 3.0
@@ -48,43 +47,8 @@ const ROW_SPACING := 1.5
 const ROW_SLOTS := 7
 const ROW_SWAY := 0.4
 
-## Every wave is a list of formations. Keys:
-##   kind     "v", "row" or "diver"
-##   delay    seconds after the wave starts
-##   x        v: x of the point scout; diver: x it comes in at and hovers at
-##   gap      row: slot left empty, 1 .. ROW_SLOTS - 2 (3 is the middle)
-##   sway     row: 1.0 starts the sway to the right, -1.0 to the left
-##   carrier  true: the point scout (v) carries the crystal
-## A wave ends when all its formations have appeared and none is left on screen.
-const WAVES: Array = [
-	# Wave 1: three Vs. The second V's point scout carries the crystal.
-	[
-		{"kind": "v", "delay": 0.0, "x": -2.25},
-		{"kind": "v", "delay": 2.0, "x": 2.25, "carrier": true},
-		{"kind": "v", "delay": 4.0, "x": 0.0},
-	],
-	# Wave 2: two swaying rows, starting in opposite directions, then two Divers.
-	[
-		{"kind": "row", "delay": 0.0, "gap": 1, "sway": 1.0},
-		{"kind": "row", "delay": 3.5, "gap": 5, "sway": -1.0},
-		# Two Divers, one from each side, once the second row has passed the jet.
-		{"kind": "diver", "delay": 6.0, "x": -3.0},
-		{"kind": "diver", "delay": 6.9, "x": 3.0},
-	],
-	# Wave 3: V, row, two Divers, V, row, V. The last V's point scout carries a crystal for the boss.
-	[
-		{"kind": "v", "delay": 0.0, "x": 0.0},
-		{"kind": "row", "delay": 2.6, "gap": 3, "sway": 1.0},
-		# Two Divers between the rows: they dive in the quiet after the first row has
-		# left the jet's area and before the second one reaches it.
-		{"kind": "diver", "delay": 4.0, "x": 3.0},
-		{"kind": "diver", "delay": 4.7, "x": -3.0},
-		{"kind": "v", "delay": 5.2, "x": -2.25},
-		{"kind": "row", "delay": 7.8, "gap": 2, "sway": -1.0},
-		{"kind": "v", "delay": 10.4, "x": 2.25, "carrier": true},
-	],
-]
-
+## The waves of the level that is played; Game sets them before reset().
+var waves: Array = []
 var phase := Phase.OPENING
 ## 1-based; 0 until wave 1 starts.
 var wave := 0
@@ -104,11 +68,11 @@ func reset() -> void:
 	_boss_called = false
 
 
-## Jumps straight into a wave (1 to WAVES.size()), or to the boss for a larger
+## Jumps straight into a wave (1 to waves.size()), or to the boss for a larger
 ## number. For the automated checks and the picture tool only.
 func skip_to(number: int) -> void:
 	reset()
-	if number > WAVES.size():
+	if number > waves.size():
 		_call_boss()
 	elif number >= 1:
 		_start_wave(number)
@@ -123,7 +87,7 @@ func update(delta: float, ships_alive: int) -> void:
 				_start_wave(1)
 		Phase.WAVE:
 			_wave_time += delta
-			var formations: Array = WAVES[wave - 1]
+			var formations: Array = waves[wave - 1]
 			var spawned := false
 			while _next_formation < formations.size() \
 					and _wave_time >= float(formations[_next_formation]["delay"]):
@@ -137,7 +101,7 @@ func update(delta: float, ships_alive: int) -> void:
 		Phase.BREATHER:
 			_timer -= delta
 			if _timer <= 0.0:
-				if wave < WAVES.size():
+				if wave < waves.size():
 					_start_wave(wave + 1)
 				else:
 					_call_boss()
@@ -223,7 +187,7 @@ func _start_wave(number: int) -> void:
 
 func _start_breather() -> void:
 	phase = Phase.BREATHER
-	var last := wave >= WAVES.size()
+	var last := wave >= waves.size()
 	_timer = BOSS_BREATHER_TIME if last else BREATHER_TIME
 	breather_started.emit(0 if last else wave + 1)
 

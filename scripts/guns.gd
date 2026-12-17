@@ -12,16 +12,23 @@ signal twin_changed(active: bool)
 ## One volley left the guns (`twin` when the twin muzzles fired too), however many shots it holds.
 signal volley_fired(twin: bool)
 
-## Seconds between volleys while fire is held: 8 volleys a second.
+## Seconds between volleys while fire is held, without upgrades: 8 volleys a second.
 const FIRE_INTERVAL := 0.125
-## The two guns, relative to the centre of the jet.
-const MUZZLES: Array[Vector2] = [Vector2(-0.35, 0.6), Vector2(0.35, 0.6)]
+## The guns of every gun step, relative to the centre of the jet: the two it starts
+## with, then one in the nose, then two under the wings. A step keeps the guns before it.
+const MUZZLE_STEPS: Array[Array] = [
+	[Vector2(-0.35, 0.6), Vector2(0.35, 0.6)],
+	[Vector2(-0.35, 0.6), Vector2(0.35, 0.6), Vector2(0.0, 0.95)],
+	[Vector2(-0.35, 0.6), Vector2(0.35, 0.6), Vector2(0.0, 0.95), Vector2(-0.6, 0.35), Vector2(0.6, 0.35)],
+]
 ## Twin shots: a crystal adds a second, outer pair of guns for this long. Picking
 ## up another one while it runs starts the time over; it never stacks.
 const TWIN_TIME := 8.0
 const TWIN_MUZZLES: Array[Vector2] = [Vector2(-0.85, 0.5), Vector2(0.85, 0.5)]
 const SHOT_SPEED := 24.0
 const SHOT_RADIUS := 0.12
+## Enough for the most guns firing as fast as upgrades allow, with twin shots, from
+## the bottom of the field (63 in the air; checked by check_hangar.gd).
 const POOL_SIZE := 64
 const MUZZLE_FLASH_TIME := 0.04
 const SHOT_COLOUR := Color(1.0, 0.8, 0.2)
@@ -31,6 +38,10 @@ const TWIN_SHOT_COLOUR := Color(0.4, 0.95, 1.0)
 var shots: Array[Shot] = []
 ## Shots fired in this run, every gun counted.
 var shots_fired := 0
+## What this jet's guns do, from its plane and upgrades; see configure().
+var fire_interval := FIRE_INTERVAL
+var muzzles: Array = MUZZLE_STEPS[0]
+var twin_time := TWIN_TIME
 
 var _twin_time := 0.0
 var _fire_cooldown := 0.0
@@ -63,7 +74,7 @@ func build(parent: Node3D) -> void:
 	flash_mesh.radial_segments = 8
 	flash_mesh.rings = 4
 	flash_mesh.material = FlatMaterial.make(Color(1.0, 0.95, 0.7))
-	for i in MUZZLES.size():
+	for i in MUZZLE_STEPS[-1].size():
 		var flash := MeshInstance3D.new()
 		flash.name = "MuzzleFlash%d" % i
 		flash.mesh = flash_mesh
@@ -71,6 +82,14 @@ func build(parent: Node3D) -> void:
 		flash.visible = false
 		parent.add_child(flash)
 		_flashes.append(flash)
+
+
+## Takes the jet's numbers: seconds between volleys, the gun step (an index in
+## MUZZLE_STEPS) and how long twin shots last.
+func configure(interval: float, gun_step: int, twin_seconds: float) -> void:
+	fire_interval = interval
+	muzzles = MUZZLE_STEPS[gun_step]
+	twin_time = twin_seconds
 
 
 ## Starts a fresh run: no shots counted, the trigger ready and twin shots off.
@@ -97,8 +116,8 @@ func update(delta: float, centre: Vector2, firing: bool) -> void:
 	_fire_cooldown -= delta
 	if _fire_cooldown > 0.0:
 		return
-	_fire_cooldown += FIRE_INTERVAL
-	for muzzle in MUZZLES:
+	_fire_cooldown += fire_interval
+	for muzzle: Vector2 in muzzles:
 		fire_shot(centre + muzzle, false)
 	if twin_active():
 		for muzzle in TWIN_MUZZLES:
@@ -130,12 +149,14 @@ func update_flashes(delta: float, centre: Vector2, flying: bool) -> void:
 	var flashing := _flash_time > 0.0 and flying
 	for i in _flashes.size():
 		var flash := _flashes[i]
-		flash.visible = flashing
-		flash.position = Vector3(centre.x + MUZZLES[i].x, centre.y + MUZZLES[i].y, 0.3)
+		# The place is kept up to date while hidden too, so a flash never slides in.
+		var at: Vector2 = centre + muzzles[mini(i, muzzles.size() - 1)]
+		flash.position = Vector3(at.x, at.y, 0.3)
+		flash.visible = flashing and i < muzzles.size()
 
 
 func start_twin() -> void:
-	set_twin_time(TWIN_TIME)
+	set_twin_time(twin_time)
 
 
 ## Sets the twin shot time left; zero turns twin shots off. The signal is sent

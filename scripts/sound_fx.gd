@@ -26,11 +26,14 @@ const SOUNDS := {
 	"shot": {"volume_db": -16.0, "priority": Priority.LOW, "voices": 2},
 	"explosion": {"volume_db": -6.0, "priority": Priority.NORMAL, "voices": 3},
 	"diver_lock": {"volume_db": -3.0, "priority": Priority.IMPORTANT, "voices": 1},
+	"roll": {"volume_db": -9.0, "priority": Priority.NORMAL, "voices": 1},
 	"player_hit": {"volume_db": -2.0, "priority": Priority.IMPORTANT, "voices": 1},
 	"crystal": {"volume_db": -6.0, "priority": Priority.NORMAL, "voices": 2},
 	"boss_warning": {"volume_db": -3.0, "priority": Priority.IMPORTANT, "voices": 1},
 	"boss_hit": {"volume_db": -7.0, "priority": Priority.NORMAL, "voices": 2},
 	"boss_shield": {"volume_db": -14.0, "priority": Priority.LOW, "voices": 1},
+	"level_clear": {"volume_db": -4.0, "priority": Priority.IMPORTANT, "voices": 1},
+	"upgrade": {"volume_db": -6.0, "priority": Priority.NORMAL, "voices": 2},
 	"victory": {"volume_db": -4.0, "priority": Priority.IMPORTANT, "voices": 1},
 	"game_over": {"volume_db": -4.0, "priority": Priority.IMPORTANT, "voices": 1},
 }
@@ -223,8 +226,11 @@ func _listen_to(game: Game) -> void:
 	game.volley_fired.connect(_on_volley_fired)
 	game.ship_destroyed.connect(_on_ship_destroyed)
 	game.diver_locked.connect(_on_diver_locked)
+	game.jet_rolled.connect(_on_jet_rolled)
 	game.player_hit.connect(_on_player_hit)
 	game.crystal_collected.connect(_on_crystal_collected)
+	game.level_cleared.connect(_on_level_cleared)
+	game.loadout_changed.connect(_on_loadout_changed)
 	game.victory.connect(_on_victory)
 	game.run_ended.connect(_on_run_ended)
 	game.run_started.connect(stop_all)
@@ -245,12 +251,24 @@ func _on_diver_locked() -> void:
 	play("diver_lock")
 
 
+func _on_jet_rolled() -> void:
+	play("roll")
+
+
 func _on_player_hit(_lives: int) -> void:
 	play("player_hit")
 
 
 func _on_crystal_collected() -> void:
 	play("crystal")
+
+
+func _on_level_cleared(_number: int) -> void:
+	play("level_clear")
+
+
+func _on_loadout_changed(_what: String) -> void:
+	play("upgrade")
 
 
 func _on_victory(_score: int) -> void:
@@ -266,7 +284,7 @@ func _on_boss_phase_changed(phase: Boss.Phase) -> void:
 		play("boss_warning")
 
 
-## The last hit is the victory, which has its own sound.
+## The last hit ends the level or the run, which have their own sounds.
 func _on_boss_damaged(health: int) -> void:
 	if health > 0:
 		play("boss_hit")
