@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Flies the whole mission in a browser build the way a person does: start to victory and
-// replay, then start to game over and restart. Normal key or touch events only; it reads
-// the drawn picture to see the jet and the "RUN ..." lines the game prints.
+// Flies a browser build the way a person does: all of level 1 with its boss, the hangar,
+// level 2 in a better jet, game over and restart. Normal key or touch events only; it
+// reads the drawn picture to see the jet and the "RUN ..." lines the game prints.
 //
 //   node tools/mission_check.cjs build/web --gpu                        keyboard
 //   node tools/mission_check.cjs build/web --gpu --iphone               two thumbs
@@ -13,17 +13,21 @@
 //   --iphone                    emulated iPhone 13, played by touch
 //   --gpu                       Chromium draws with the real graphics card
 //   --shots DIR                 save pictures of every stage
-//   --log FILE                  save the RUN lines with the game clock; tools/run_total.py replays them
+//   --log FILE                  save the RUN lines with the game clock;
+//                               "python tools/run_total.py --any FILE" replays them
 //   --headed                    show the browser window
 //
 // The plan:
-//   1. Fly the mission along ROUTES below, up to ATTEMPTS times, until the victory. The
-//      winning run must collect both crystals and fly wave 2 unarmed without a hit.
-//   2. Start again from the victory panel.
-//   3. Shoot down three ships, then fly unarmed until the last life is lost, so the log
-//      also holds a run with a lost chain.
-//   4. Start again from the game-over panel; the first kill scores 10.
+//   1. Fly level 1 along ROUTES below, up to ATTEMPTS times, until its boss is down. The
+//      run that counts must collect both crystals and fly wave 2 unarmed without a hit.
+//   2. In the hangar take EXTRA GUNS and, with a second pick, EXTRA LIFE; change to the
+//      Raptor; take off. Level 2 must start with that jet, those guns and those lives.
+//   3. In level 2, wave 2, roll through a ship of the first row without a hit, and wait
+//      for the same ship of the second row without a roll: that one must hit.
+//   4. Fly on unarmed until the last life is lost, then start again from the game-over
+//      panel: level 1, the plain Nighthawk, and a first kill that scores 10.
 //   5. Through all of it: no ship and no Diver ring drawn against a side of the picture.
+// The levels after that and the victory panel are flown by the self-test (check_levels.gd).
 //
 // It needs a computer that draws the game at 12 pictures a second or more, so it is not
 // one of GitHub's checks: run it before merging a change to the mission, the enemies, the
@@ -33,19 +37,20 @@
 
 const fs = require('fs');
 const path = require('path');
-const { readOptions, openGame, restartRun, count, waitFor } = require('./browser_play.cjs');
+const { readOptions, openGame, restartRun, leaveHangar, count, waitFor } = require('./browser_play.cjs');
 
 const ATTEMPTS = 3;
-const MISSION_SECONDS = 150;
+const LEVEL_SECONDS = 150;
 const DEFEAT_SECONDS = 120;
 // The view is 11.25 world units wide (scripts/playfield.gd); ships keep 0.1 clear of a side.
 const HALF_VIEW = 5.625;
 const FURTHEST_ALLOWED = HALF_VIEW - 0.1 + 0.04; // half a pixel of the picture that is read
 
 // ---- Where to fly ------------------------------------------------------------------
-// One function per stage (the text the game reports): from `t`, the game seconds since the
-// stage began, and the run so far, to where the jet should be (`x`, world units from the
-// middle) and whether to hold fire. The formations and their times are Mission.WAVES.
+// For each level one function per stage (the text the game reports): from `t`, the game
+// seconds since the stage began, and the run so far, to where the jet should be (`x`, world
+// units from the middle), whether to hold fire and whether to roll now. The formations and
+// their times are Levels.LEVELS in scripts/levels.gd.
 
 // A row swings from side to side; the jet swings with the gap it sits under (Scout.SWAY_PERIOD).
 const SWAY = 0.4;
@@ -59,7 +64,7 @@ const BOSS_PLACES = [
 	{ boss: 0, gap: 0 },
 ];
 
-const ROUTES = {
+const LEVEL_1 = {
 	'GET READY': () => ({ x: 0, fire: true }),
 	// Under the first V, then under the second one, whose carrier drops the twin-shot crystal.
 	'WAVE 1': (t) => ({ x: t < 1.6 ? -2.5 : 2.5, fire: true }),
@@ -94,10 +99,30 @@ const ROUTES = {
 	},
 };
 
+// Level 2 up to its second wave. There the jet sits right under slot 2 of the first two
+// rows, 1.5 left of the middle. A ship falls 7.56 units a second (Scout.SPEED x the pace) from
+// 11 to the jet at -6, so it arrives 2.25 s after its row appears; a roll lasts 0.5 s.
+const SHIP_X = -1.5;
+const SHIP_ARRIVES = 2.25;
+const ROLL_AT = SHIP_ARRIVES - 0.25;
+const SECOND_ROW = 2.8;
+const LEVEL_2 = {
+	'GET READY': () => ({ x: 2.25, fire: true }),
+	'WAVE 1': (t) => ({ x: t < 1.8 ? 2.25 : t < 3.3 ? -2.25 : 0, fire: true }),
+	'WAVE 1 CLEAR': () => ({ x: SHIP_X, fire: false }),
+	'WAVE 2': (t) => ({
+		x: SHIP_X + (t < SECOND_ROW ? -sway(t) : sway(t - SECOND_ROW)),
+		fire: false,
+		roll: t >= ROLL_AT && t < SHIP_ARRIVES,
+	}),
+};
+const ROUTES = { 1: LEVEL_1, 2: LEVEL_2 };
+
 // ---- Seeing ------------------------------------------------------------------------
 // Runs in the page before the game. After every drawn picture it copies the canvas to a
 // small one and reads it:
-//   jet       the middle of the dark grey pixels in the band where the jet flies
+//   jet       the middle of the jet-wide strip with the most grey, in the band where the
+//             jet flies; ships that pass through the band have some grey parts too
 //   furthest  the outermost dark purple (scout, boss) and red (Diver, its ring, also the
 //             glow of the jet's engines) pixel so far, in each stage; every third picture
 // It also keeps the game's own clock (the engine never advances more than 8 ticks for one
@@ -107,11 +132,12 @@ function watchGame() {
 	const HEIGHT = 640;
 	const JET_TOP = 472;
 	const JET_BOTTOM = 560;
+	const JET_WIDTH = 52; // 1.6 world units
 	const BOSS_BOTTOM = 230;
 	const VIEW = 11.25;
 	const LONGEST_STEP = 8 / 60;
 	const FURTHEST_EVERY = 3;
-	const watch = { clock: 0, step: 0, jet: null, lines: [], stage: '', quietUntil: 0, furthest: {} };
+	const watch = { clock: 0, step: 0, jet: null, lines: [], level: '1', stage: '', quietUntil: 0, furthest: {} };
 	window.__watch = watch;
 
 	const log = console.log.bind(console);
@@ -119,6 +145,7 @@ function watchGame() {
 		const text = String(args[0]);
 		if (text.startsWith('RUN ')) {
 			watch.lines.push({ clock: watch.clock, text });
+			if (text.startsWith('RUN level=')) watch.level = text.slice(10).split(' ')[0];
 			if (text.startsWith('RUN stage=')) watch.stage = text.slice(10);
 			// A lost life tints the whole picture red for a moment.
 			if (text.startsWith('RUN hit')) watch.quietUntil = watch.clock + 1.5;
@@ -133,16 +160,20 @@ function watchGame() {
 
 	const findJet = () => {
 		const pixels = picture.getImageData(0, JET_TOP, WIDTH, JET_BOTTOM - JET_TOP).data;
-		let sum = 0;
-		let found = 0;
+		const grey = new Array(WIDTH).fill(0);
 		for (let i = 0; i < pixels.length; i += 4) {
 			const brightest = Math.max(pixels[i], pixels[i + 1], pixels[i + 2]);
 			const darkest = Math.min(pixels[i], pixels[i + 1], pixels[i + 2]);
-			if (brightest < 85 && brightest - darkest < 22) {
-				sum += (i / 4) % WIDTH;
-				found++;
-			}
+			if (brightest < 130 && brightest - darkest < 22) grey[(i / 4) % WIDTH]++;
 		}
+		let start = 0;
+		let found = grey.slice(0, JET_WIDTH).reduce((sum, each) => sum + each, 0);
+		for (let x = 1, here = found; x + JET_WIDTH <= WIDTH; x++) {
+			here += grey[x + JET_WIDTH - 1] - grey[x - 1];
+			if (here > found) [start, found] = [x, here];
+		}
+		let sum = 0;
+		for (let x = start; x < start + JET_WIDTH; x++) sum += x * grey[x];
 		watch.jet = found > 100 ? ((sum / found + 0.5) / WIDTH) * VIEW - VIEW / 2 : null;
 	};
 
@@ -161,7 +192,7 @@ function watchGame() {
 			if (!what) continue;
 			const x = (i / 4) % WIDTH;
 			const reach = Math.max(VIEW / 2 - (x / WIDTH) * VIEW, ((x + 1) / WIDTH) * VIEW - VIEW / 2);
-			const key = `${watch.stage || 'GET READY'} ${what}`;
+			const key = `level ${watch.level} ${watch.stage || 'GET READY'} ${what}`;
 			if (reach > (watch.furthest[key] || 0)) watch.furthest[key] = reach;
 		}
 	};
@@ -190,15 +221,14 @@ function watchGame() {
 // Thumbs steer by degrees: full over `fullAt` units, never less than `least`, because the
 // stick has a dead middle. When few pictures are drawn the jet goes far between two looks,
 // so full steering starts further out. Keys are all or nothing, so they let go earlier.
-const JET_SPEED = 9; // Player.SPEED
 const THUMB = { closeEnough: 0.08, fullAt: 0.9, least: 0.15 };
 const KEYS_CLOSE_ENOUGH = 0.28;
 
-function steering(distance, iphone, step) {
+function steering(distance, iphone, step, speed) {
 	const side = Math.sign(distance);
 	if (!iphone) return Math.abs(distance) < KEYS_CLOSE_ENOUGH ? 0 : side;
 	if (Math.abs(distance) < THUMB.closeEnough) return 0;
-	return Math.max(-1, Math.min(1, distance / Math.max(THUMB.fullAt, 2 * step * JET_SPEED) + side * THUMB.least));
+	return Math.max(-1, Math.min(1, distance / Math.max(THUMB.fullAt, 2 * step * speed) + side * THUMB.least));
 }
 
 // Reads the clock, the jet and the new RUN lines from the page, and sums up the current run.
@@ -223,36 +253,49 @@ function makePilot(game, iphone) {
 	const summary = () => {
 		const run = thisRun();
 		const latest = (pattern) => run.filter((line) => pattern.test(line.text)).pop();
+		const level = latest(/^RUN level=/);
 		const stage = latest(/^RUN stage=/);
 		const phase = latest(/^RUN boss /);
-		const end = latest(/^RUN (victory|over)/);
+		const end = latest(/^RUN (level_clear|victory|over)/);
 		return {
+			level: level ? Number(/level=(\d+)/.exec(level.text)[1]) : 1,
+			speed: level ? Number(/speed=([\d.]+)/.exec(level.text)[1]) : 9,
 			stage: stage ? stage.text.slice(10) : 'GET READY',
 			stageSeconds: since(stage),
 			crystals: count(run, /^RUN crystal collected/),
 			guards: count(run, /^RUN boss guard/),
 			phase: phase ? phase.text.slice(9) : 'enter',
 			sinceFan: since(latest(/^RUN boss fan/)),
-			end: end ? end.text : null,
+			// How the fighting ended, unless the next level has begun since.
+			end: end && run.indexOf(end) > run.indexOf(level) ? end.text : null,
 		};
 	};
-	const flyTo = (x, fire) => game.input.steer(jet === null ? 0 : steering(x - jet, iphone, step), fire);
+	const flyTo = (x, fire) => game.input.steer(jet === null ? 0 : steering(x - jet, iphone, step, summary().speed), fire);
 	return { lines, see, thisRun, summary, flyTo };
 }
 
-async function flyMission(pilot, shot) {
-	const end = Date.now() + MISSION_SECONDS * 1000;
+// Flies the level along its routes until it is cleared, the run is over or `done(run)`.
+async function flyLevel(pilot, input, shot, done = () => false) {
+	const end = Date.now() + LEVEL_SECONDS * 1000;
 	let pictured = '';
+	let rolled = false;
 	while (Date.now() < end) {
 		await pilot.see();
 		const run = pilot.summary();
 		if (run.end) return run.end;
-		const route = ROUTES[run.stage];
-		if (!route) throw new Error(`no route for the stage "${run.stage}": add one to ROUTES`);
-		const { x, fire } = route(run.stageSeconds, run);
+		if (done(run)) return 'done';
+		const route = ROUTES[run.level][run.stage];
+		if (!route) throw new Error(`no route for level ${run.level}, stage "${run.stage}": add one to ROUTES`);
+		const { x, fire, roll = false } = route(run.stageSeconds, run);
 		await pilot.flyTo(x, fire);
-		const scene = run.stage === 'BOSS' ? `boss-${run.phase}` : run.stage.toLowerCase().replace(/ /g, '-');
-		if (scene !== pictured && run.stageSeconds > 1.9) {
+		if (roll && !rolled) {
+			await input.roll();
+			await shot('roll');
+		}
+		rolled = roll;
+		const stage = run.stage === 'BOSS' ? `boss-${run.phase}` : run.stage.toLowerCase().replace(/ /g, '-');
+		const scene = run.level === 1 ? stage : `level-${run.level}-${stage}`;
+		if (scene !== pictured && run.stageSeconds > (run.level === 1 ? 1.9 : 1.0)) {
 			pictured = scene;
 			await shot(scene);
 		}
@@ -285,12 +328,32 @@ async function main() {
 	const result = { url: game.url, browser: options.browser, input: input.name };
 	await input.focus();
 
-	// 1. To the victory.
+	// Flies unarmed from side to side until the last life is lost.
+	const lose = async () => {
+		const by = Date.now() + DEFEAT_SECONDS * 1000;
+		let side = -1;
+		for (let turn = 0; Date.now() < by; turn++) {
+			await pilot.see();
+			const { end } = pilot.summary();
+			if (/^RUN level_clear/.test(end || '')) await leaveHangar(game);
+			else if (end) break;
+			await input.steer(side, false);
+			if (turn % 30 === 0) side = -side;
+			await page.waitForTimeout(20);
+		}
+		await input.release();
+		return pilot.summary().end;
+	};
+
+	// 1. Level 1 and its boss.
 	result.missions = [];
 	let clean = false;
 	while (!clean && result.missions.length < ATTEMPTS) {
-		if (result.missions.length > 0) await restart('a mission');
-		const end = await flyMission(pilot, shot);
+		if (result.missions.length > 0) {
+			await lose();
+			await restart('a mission');
+		}
+		const end = await flyLevel(pilot, input, shot);
 		await input.release();
 		const run = pilot.thisRun();
 		const wave2 = linesBetween(run, 'RUN stage=WAVE 2', 'RUN stage=WAVE 2 CLEAR');
@@ -301,32 +364,43 @@ async function main() {
 			wave_2: { kills: count(wave2, /^RUN kill/), hits: count(wave2, /^RUN hit/) },
 		};
 		result.missions.push(mission);
-		clean = /^RUN victory/.test(end) && mission.crystals === 2 && mission.wave_2.kills + mission.wave_2.hits === 0;
+		clean = /^RUN level_clear/.test(end) && mission.crystals === 2 && mission.wave_2.kills + mission.wave_2.hits === 0;
 	}
-	need(clean, `no victory with both crystals and wave 2 unarmed and unhurt in ${ATTEMPTS} missions`);
-	await page.waitForTimeout(900);
-	await shot('victory');
+	need(clean, `level 1 not cleared with both crystals and wave 2 unarmed and unhurt in ${ATTEMPTS} missions`);
 
-	// 2 and 3. Again from the panel: three kills, then unarmed to the end.
-	await restart('the victory');
-	const defeatBy = Date.now() + DEFEAT_SECONDS * 1000;
-	let side = -1;
-	for (let turn = 0; Date.now() < defeatBy && !pilot.summary().end; turn++) {
-		const armed = count(pilot.thisRun(), /^RUN kill/) < 3;
-		if (armed) await pilot.flyTo(pilot.summary().stageSeconds < 1.6 ? -2.5 : 2.5, true);
-		else await input.steer(side, false);
-		if (turn % 30 === 0) side = -side;
-		await page.waitForTimeout(20);
+	// 2. The hangar, and level 2 in the jet that left it.
+	if (clean) {
+		await waitFor(game.events, 0, /^RUN hangar/, 20000);
+		await page.waitForTimeout(500);
+		await shot('hangar');
+		const livesLeft = 3 - count(pilot.thisRun(), /^RUN hit/);
+		result.level_2 = await leaveHangar(game, { upgrades: ['guns', 'life'], plane: 'raptor' });
 		await pilot.see();
+		const picked = pilot.thisRun().filter((line) => /^RUN upgrade/.test(line.text)).map((line) => line.text);
+		result.picked = picked;
+		need(/^RUN level=2 plane=raptor speed=10.35 .* guns=3 /.test(result.level_2 || ''), `level 2 began with: ${result.level_2}`);
+		need(/^RUN upgrade guns step=1 /.test(picked[0] || ''), `the first pick was: ${picked[0]}`);
+		need(picked.length === (livesLeft === 3 ? 2 : 1), `${picked.length} picks after a level that left ${livesLeft} lives`);
+		need(new RegExp(`lives=${livesLeft + picked.length - 1}$`).test(picked.at(-1) || ''), `lives after the hangar: ${picked.at(-1)}`);
+
+		// 3. The same ship twice: rolled through, then not.
+		const end = await flyLevel(pilot, input, shot, (run) => run.stage === 'WAVE 2' && run.stageSeconds > SECOND_ROW + SHIP_ARRIVES + 0.4);
+		const wave = pilot.thisRun();
+		const start = wave.findLast((line) => line.text === 'RUN stage=WAVE 2');
+		const at = (pattern) => wave.filter((line) => start && line.clock > start.clock && pattern.test(line.text)).map((line) => Number((line.clock - start.clock).toFixed(2)));
+		result.roll = { end, rolls_at: at(/^RUN roll/), hits_at: at(/^RUN hit/) };
+		need(result.roll.rolls_at.length === 1, `rolls in wave 2: ${result.roll.rolls_at}`);
+		need(result.roll.hits_at.length === 1 && result.roll.hits_at[0] > SECOND_ROW, `hit at ${result.roll.hits_at}, not only by the ship without a roll`);
 	}
-	await input.release();
-	result.defeat = pilot.summary().end;
+
+	// 4. To the game over, and the first kill of the new run.
+	result.defeat = await lose();
 	need(/^RUN over/.test(result.defeat || ''), 'the unarmed run did not end');
 	await page.waitForTimeout(900);
 	await shot('defeat');
-
-	// 4. And again: the first kill of the new run.
 	await restart('the game over');
+	const again = pilot.thisRun().find((line) => /^RUN level=/.test(line.text));
+	need(/^RUN level=1 plane=nighthawk speed=9.00 .* guns=2 /.test(again ? again.text : ''), `the new run began with: ${again && again.text}`);
 	const from = game.events.length;
 	const killed = waitFor(game.events, from, /^RUN kill/, 30000).catch(() => null);
 	let first;
