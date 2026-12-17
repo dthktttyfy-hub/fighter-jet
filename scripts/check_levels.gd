@@ -40,10 +40,7 @@ func check_data() -> void:
 		var numbers := [Levels.pace(number), boss["health"], boss["pulse_speed"], boss["guard_time"], boss["exposed_time"]]
 		_t._expect(numbers == DOCUMENTED[number - 1], "level %d has the documented numbers (%s)" % [number, numbers])
 		names[Levels.title(number)] = true
-		var ships := 0
-		for wave: Array in Levels.waves(number):
-			for formation: Dictionary in wave:
-				ships += 1 if formation["kind"] == "diver" else Mission.layout(formation).size()
+		var ships := _ships_in(number)
 		_t._expect(ships > ships_before, "level %d sends more ships than the one before (%d, %d)" % [
 				number, ships, ships_before])
 		ships_before = ships
@@ -54,6 +51,15 @@ func check_data() -> void:
 					and boss["exposed_time"] < before["exposed_time"],
 					"level %d is harder than level %d in speed, health, pulses, guard and open time" % [number, number - 1])
 	_t._expect(names.size() == 5, "every level has its own name")
+
+
+## How many ships the waves of a level send.
+func _ships_in(number: int) -> int:
+	var ships := 0
+	for wave: Array in Levels.waves(number):
+		for formation: Dictionary in wave:
+			ships += 1 if formation["kind"] == "diver" else Mission.layout(formation).size()
+	return ships
 
 
 ## A fan's pulses are gone before the next fan leaves, at every level, watched on
@@ -124,6 +130,12 @@ func _check_next_level(level: int, chain: int) -> void:
 	await _t._ticks(1)
 	_t._expect(_t._hud.level_text() == "LEVEL %d" % (level + 1) and _game.mission.wave == 0
 			and _game.mission.phase == Mission.Phase.OPENING, "level %d starts before its first wave" % (level + 1))
+	var scout := _game.enemies.launch_scout(Vector2(4.0, 7.0))
+	await _t._ticks(30)
+	var speed := (7.0 - scout.position.y) / 0.5
+	var documented: float = Scout.SPEED * DOCUMENTED[level][0]
+	_t._expect(absf(speed - documented) < 0.01,
+			"ships of level %d really fly %.2f units a second (%.2f)" % [level + 1, documented, speed])
 
 
 ## One whole run the way a player flies it: five levels, armed, picks and new planes
@@ -137,6 +149,11 @@ func check_whole_run() -> void:
 	var connections: int = _t._connection_count()
 	var pilot := AutoPilot.new(_game, _player)
 	var levels_flown := [1]
+	var sent := {}
+	var count_scout := func(_at: Vector2, _sway: float, _carrier: bool) -> void: sent[_game.level] = sent.get(_game.level, 0) + 1
+	var count_diver := func(_x: float) -> void: sent[_game.level] = sent.get(_game.level, 0) + 1
+	_game.mission.scout_requested.connect(count_scout)
+	_game.mission.diver_requested.connect(count_diver)
 	var waves := {}
 	var ticks := 0
 	var picks := 0
@@ -155,6 +172,8 @@ func check_whole_run() -> void:
 		await _t._ticks(1)
 		ticks += 1
 	Input.action_release("fire")
+	_game.mission.scout_requested.disconnect(count_scout)
+	_game.mission.diver_requested.disconnect(count_diver)
 	print("LEVELS a whole run took %.0f s: score %d, kills %d, longest chain %d, lives %d, picks %d" % [
 			ticks / 60.0, _game.score, _game.kills, _game.chain.longest, _game.lives, picks])
 	_t._expect(_game.state == Game.State.VICTORY and levels_flown == [1, 2, 3, 4, 5],
@@ -162,6 +181,8 @@ func check_whole_run() -> void:
 	for level in range(1, 6):
 		_t._expect(range(1, 4).all(func(wave: int) -> bool: return waves.has("%d.%d" % [level, wave])),
 				"all three waves of level %d were flown" % level)
+		_t._expect(sent.get(level, 0) == _ships_in(level),
+				"level %d really sends its own %d ships (%d)" % [level, _ships_in(level), sent.get(level, 0)])
 	_t._expect(picks >= 4 and _game.ships_skipped == 0, "every hangar gave a pick and no ship was left out (%d picks)" % picks)
 	_t._expect(_t.get_tree().get_node_count() == nodes and _t._connection_count() == connections,
 			"a whole run makes no node and no connection (%d, %d)" % [
