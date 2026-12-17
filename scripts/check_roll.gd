@@ -216,19 +216,22 @@ func check_button() -> void:
 	var stick: TouchJoystick = _t._joystick
 	_check_button_place(fire, stick)
 
-	# A tap rolls once and neither fires nor steers.
+	# A tap rolls once and neither fires nor steers. Rolls are counted: in a slow browser
+	# a whole roll can fit between two pictures, so "is it rolling now" comes too late.
+	_rolled = 0
+	_game.jet_rolled.connect(_count_roll)
 	var fired := _game.guns.shots_fired
 	_t._touch_event(1, RollButton.CENTRE, true)
 	await _t._settle()
 	await _t._ticks(2)
-	_t._expect(_player.is_rolling(), "a tap on the button rolls")
+	_t._expect(_rolled == 1, "a tap on the button rolls (%d)" % _rolled)
 	_t._expect(not fire.is_held() and not stick.is_active() and _game.guns.shots_fired == fired,
 			"the rolling finger neither fires nor steers")
 	_t._drag_event(1, fire.button_centre())
 	await _t._settle()
 	_t._expect(not fire.is_held(), "a finger that slides from ROLL to FIRE does not fire")
 	await _t._ticks(200)
-	_t._expect(not _player.is_rolling(), "a finger that stays down rolls only once")
+	_t._expect(_rolled == 1, "a finger that stays down rolls only once (%d)" % _rolled)
 	_t._touch_event(1, fire.button_centre(), false)
 	await _t._settle()
 
@@ -241,7 +244,7 @@ func check_button() -> void:
 	_t._touch_event(3, RollButton.CENTRE, true)
 	await _t._settle()
 	await _t._ticks(8)
-	_t._expect(_player.is_rolling() and _player._roll_side == -1.0, "with the stick to the left the roll goes left")
+	_t._expect(_rolled == 2 and _player._roll_side == -1.0, "with the stick to the left the roll goes left")
 	_t._expect(stick.is_active() and fire.is_held() and _game.guns.shots_fired > fired,
 			"steering and firing go on during the roll")
 	for finger in [3, 2, 1]:
@@ -249,11 +252,13 @@ func check_button() -> void:
 	await _t._settle()
 
 	await _t._reset_run()
+	_rolled = 0
 	var beside := RollButton.CENTRE - Vector2(RollButton.RADIUS + 6.0, 0.0)
 	_t._touch_event(4, beside, true)
 	_t._touch_event(4, beside, false)
 	await _t._settle()
-	_t._expect(not _player.is_rolling(), "a tap beside the button does not roll")
+	_t._expect(_rolled == 0, "a tap beside the button does not roll (%d)" % _rolled)
+	_game.jet_rolled.disconnect(_count_roll)
 	await _t._reset_run()
 
 
