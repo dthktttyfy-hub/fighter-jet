@@ -8,6 +8,9 @@
 /build/
 export.cfg
 
+# Python
+__pycache__/
+
 # Editor / OS noise
 .DS_Store
 Thumbs.db
