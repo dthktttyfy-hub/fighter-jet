@@ -7,6 +7,8 @@ extends Node3D
 
 
 func _ready() -> void:
+	# In every build, so the browser checks can compare it with build.json.
+	print(BuildInfo.load_from().log_line())
 	if not OS.is_debug_build():
 		return
 	for argument in OS.get_cmdline_user_args():
