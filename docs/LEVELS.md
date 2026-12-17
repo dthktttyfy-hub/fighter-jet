@@ -81,7 +81,8 @@ lost life and **one** otherwise, may change the plane, and takes off.
 | **Spirit** | after level 3 | x0.88 | one gun step more | twin shots 3 s longer |
 
 Upgrades belong to the pilot, not to the plane: they stay when the plane changes. All planes have
-the same small hit circle (radius 0.22), so a wide one is not easier to hit.
+the same small hit circle (radius 0.22), so a wide one is not easier to hit. Five shots is the most
+any jet fires, so the Spirit has its guns full after one EXTRA GUNS, and the tile says so.
 
 ## The barrel roll (#47)
 

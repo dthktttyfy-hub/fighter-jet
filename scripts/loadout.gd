@@ -21,8 +21,10 @@ func step(id: String) -> int:
 	return _steps.get(id, 0)
 
 
+## True when one more step does nothing for this jet. A plane that brings guns along
+## is full one step sooner, so no pick is ever wasted.
 func is_full(id: String) -> bool:
-	return step(id) >= Upgrades.steps(id)
+	return step(id) >= Upgrades.steps(id) or (id == Upgrades.GUNS and gun_step() == Guns.MUZZLE_STEPS.size() - 1)
 
 
 ## True when no upgrade can be picked any more.

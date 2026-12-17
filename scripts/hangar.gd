@@ -191,7 +191,7 @@ func _draw_upgrade(id: String) -> void:
 	var open := _game.can_upgrade(id)
 	_draw_box(id, ITEM if open else ITEM_DIM, Color.TRANSPARENT)
 	_text(Upgrades.TABLE[id]["title"], area.position + Vector2(18.0, 40.0), -1.0, 28, TEXT if open else TEXT_DIM)
-	_text("full" if has >= steps else Upgrades.TABLE[id]["effect"], area.position + Vector2(18.0, 76.0), -1.0, 24,
+	_text("full" if _game.loadout.is_full(id) else Upgrades.TABLE[id]["effect"], area.position + Vector2(18.0, 76.0), -1.0, 24,
 			TEXT_SOFT if open else TEXT_DIM)
 	# One mark for every step; the ones the jet has are filled.
 	for i in steps:

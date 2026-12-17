@@ -103,7 +103,7 @@ async function main() {
 	};
 	const over = () => {
 		const texts = events.map((event) => event.text);
-		return texts.lastIndexOf('RUN start') < texts.findLastIndex((text) => /^RUN over/.test(text));
+		return texts.lastIndexOf('RUN start') < texts.findLastIndex((text) => /^RUN (over|victory)/.test(text));
 	};
 
 	// The jet can win the boss fight on the way: the hangar is then open until it takes off.
@@ -153,7 +153,7 @@ async function main() {
 		await expect(`${name}: all lifted`, (seen) => !seen.firing && seen.jet !== null && seen.muted !== muted);
 		// After a game over the same fingers start the next run, as they should, and after a won
 		// boss fight the jet is in the hangar: try again.
-		if (count(events.slice(from), /^RUN (over|level_clear)/)) {
+		if (count(events.slice(from), /^RUN (over|victory|level_clear)/)) {
 			problems.length = problemsBefore;
 			return false;
 		}

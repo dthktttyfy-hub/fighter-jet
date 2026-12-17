@@ -256,6 +256,11 @@ func check_planes() -> void:
 	_game.take_off()
 	_t._expect(is_equal_approx(_player.top_speed, 7.92 * 1.08) and _game.guns.muzzles.size() == 5,
 			"the Spirit keeps the upgrades (speed %.2f, %d guns)" % [_player.top_speed, _game.guns.muzzles.size()])
+	# It has the most guns now: another step would do nothing, but it would for the others.
+	await _t._open_hangar(0)
+	_t._expect(not _game.choose_upgrade("guns") and _game.picks_left == 2, "the Spirit cannot waste a pick on guns it has")
+	_game.choose_plane("nighthawk")
+	_t._expect(_game.choose_upgrade("guns") and _game.picks_left == 1, "the Nighthawk can pick that step")
 	await _t._reset_run()
 
 
