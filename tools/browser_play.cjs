@@ -252,6 +252,12 @@ async function restartRun({ input, events }, limit = 4) {
 	return { started: null, presses: limit };
 }
 
+// Whether a level is won and the next one has not begun.
+function inHangar({ events }) {
+	const last = (pattern) => events.findLastIndex((event) => pattern.test(event.text));
+	return last(/^RUN level=/) < last(/^RUN level_clear/);
+}
+
 // Goes through the hangar with the normal input: waits until it opens, takes `upgrades` in
 // this order until no pick is left (a full one is passed over), changes to `plane` when one
 // is given, and takes off. Returns the game's line about the next level, or null.
@@ -293,6 +299,6 @@ function waitFor(events, from, pattern, timeout) {
 }
 
 module.exports = {
-	readOptions, serve, launchOptions, openGame, restartRun, leaveHangar, count, waitFor,
+	readOptions, serve, launchOptions, openGame, restartRun, inHangar, leaveHangar, count, waitFor,
 	STICK, STICK_REACH, FIRE, MUTE, STICK_FINGER, FIRE_FINGER, SPARE_FINGER,
 };

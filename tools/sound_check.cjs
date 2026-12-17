@@ -22,7 +22,7 @@
 // The keyboard run presses M; the iPhone run taps the button. Needs playwright, see docs/WEB.md.
 'use strict';
 
-const { readOptions, openGame, restartRun, leaveHangar } = require('./browser_play.cjs');
+const { readOptions, openGame, restartRun, inHangar, leaveHangar } = require('./browser_play.cjs');
 
 const SIGNAL = 0.01;
 const SILENT = 0.0005;
@@ -140,7 +140,6 @@ async function playOn(game, minutes, supported) {
 	const counts = () => page.evaluate(() => ({ started: window.__audio.started, running: window.__audio.started - window.__audio.ended }));
 	const texts = () => events.map((event) => event.text);
 	const over = () => texts().lastIndexOf('RUN start') < texts().findLastIndex((text) => /^RUN (over|victory)/.test(text));
-	const inHangar = () => texts().findLastIndex((text) => /^RUN level=/.test(text)) < texts().findLastIndex((text) => /^RUN level_clear/.test(text));
 	const end = Date.now() + minutes * 60000;
 	const started = [];
 	const leftRunning = [];
@@ -150,18 +149,18 @@ async function playOn(game, minutes, supported) {
 			await page.waitForTimeout(1500);
 			await restartRun(game);
 			runs++;
-		} else if (inHangar()) {
+		} else if (inHangar(game)) {
 			await leaveHangar(game);
 		}
 		const before = await counts();
 		const stretchEnd = Date.now() + STRETCH_MS;
-		for (let side = -1; Date.now() < stretchEnd && !over() && !inHangar(); side = -side) {
+		for (let side = -1; Date.now() < stretchEnd && !over() && !inHangar(game); side = -side) {
 			await input.steer(side, true);
 			await page.waitForTimeout(500);
 		}
 		await input.release();
 		const after = await counts();
-		if (!over() && !inHangar()) started.push(after.started - before.started);
+		if (!over() && !inHangar(game)) started.push(after.started - before.started);
 		const quietBy = Date.now() + QUIET_MS;
 		let running = after.running;
 		while (running > 0 && Date.now() < quietBy) {

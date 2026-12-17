@@ -17,7 +17,7 @@
 'use strict';
 
 const {
-	readOptions, openGame, restartRun, count, waitFor,
+	readOptions, openGame, restartRun, inHangar, leaveHangar, count, waitFor,
 	STICK, STICK_REACH, FIRE, MUTE, STICK_FINGER, FIRE_FINGER, SPARE_FINGER,
 } = require('./browser_play.cjs');
 
@@ -106,6 +106,14 @@ async function main() {
 		return texts.lastIndexOf('RUN start') < texts.findLastIndex((text) => /^RUN over/.test(text));
 	};
 
+	// The jet can win the boss fight on the way: the hangar is then open until it takes off.
+	const backToFlying = async () => {
+		if (inHangar(game)) await leaveHangar(game);
+		if (!over()) return;
+		await page.waitForTimeout(800);
+		await restartRun(game);
+	};
+
 	// 1. The very first touch of the page.
 	const atStart = events.length;
 	const start = await look();
@@ -121,7 +129,7 @@ async function main() {
 	let passed = 0;
 	const tryOrder = async (down, up) => {
 		const from = events.length;
-		if (over()) return false;
+		if (over() || inHangar(game)) return false;
 		const name = `down ${down.map((i) => NAMES[i]).join(', ')}; up ${up.map((i) => NAMES[i]).join(', ')}`;
 		const before = await look();
 		const side = (before.jet || 0) > 0 ? -1 : 1;
@@ -143,8 +151,9 @@ async function main() {
 		}
 		await expectStill(`${name}: all lifted`);
 		await expect(`${name}: all lifted`, (seen) => !seen.firing && seen.jet !== null && seen.muted !== muted);
-		// After a game over the same fingers start the next run, as they should: try again.
-		if (count(events.slice(from), /^RUN over/)) {
+		// After a game over the same fingers start the next run, as they should, and after a won
+		// boss fight the jet is in the hangar: try again.
+		if (count(events.slice(from), /^RUN (over|level_clear)/)) {
 			problems.length = problemsBefore;
 			return false;
 		}
@@ -157,10 +166,7 @@ async function main() {
 		for (const up of ORDERS) {
 			for (let finished = false; !finished && tries < MAX_TRIES && problems.length < MAX_PROBLEMS;) {
 				tries++;
-				if (over()) {
-					await page.waitForTimeout(800);
-					await restartRun(game);
-				}
+				await backToFlying();
 				muted = (await look()).muted;
 				finished = await tryOrder(down, up);
 			}
@@ -170,7 +176,7 @@ async function main() {
 	if (passed < ORDERS.length ** 2) problems.push(`only ${result.orders} orders passed, after ${tries} tries`);
 
 	// 3. Focus lost with both thumbs down.
-	if (over()) await restartRun(game);
+	await backToFlying();
 	await input.steer(1, true);
 	await page.waitForTimeout(150);
 	await page.evaluate(() => {
