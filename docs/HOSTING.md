@@ -51,9 +51,28 @@ needs the owner's go-ahead like any other deployment.
 Cloudflare sends `/index.html` on to `/` (a 308 redirect) and keeps anything after `?`, so
 both addresses open the same page.
 
-## Going public
+## Put a release on the main address
 
-Putting a build on the main address happens only after the owner approves it, and only
-after Web 1 is merged to `main`. Then build and test the merged `main` commit as above and
-upload it with `--branch` set to the project's production branch (`main`, unless the
-project's settings in Cloudflare say otherwise) instead of `web1-review`.
+This is the normal case. It happens only after the owner approves it, and only with a commit
+that is on `main` and passed its checks there.
+
+1. **Build from a clean checkout** of that commit and test the folder, as in steps 1 and 2 above.
+2. **Keep the exact files.** Copy the folder to a place outside the checkout, named after the commit,
+   and write the hash of every file beside it:
+
+   ```sh
+   (cd <release-folder> && sha256sum *) > <release-folder>.sha256.txt
+   ```
+
+   Keep the folder of the release that is live now as well: uploading it again is the way back.
+3. **Upload** as in steps 3 and 4 above, with `--branch` set to the project's production branch
+   (`main`, unless the project's settings in Cloudflare say otherwise) instead of `web1-review`.
+4. **Wait until the new files are everywhere.** For some minutes after an upload, Cloudflare can
+   answer with the old file in one moment and the new one in the next, and not with all files at the
+   same time. Ask for `build.json` **and** `index.pck` again and again, and go on only when both were
+   the new ones ten times in a row. A test that starts earlier can load a mix of two releases and
+   fail for no reason.
+5. **Compare every file** on the live site with the hash file. Download with normal HTTPS and without
+   unpacking, so that `index.wasm.gz` is compared as it was uploaded.
+6. **Play it.** Run `mission_check`, `touch_check` and `sound_check` ([WEB.md](WEB.md)) with the live
+   address instead of a folder.

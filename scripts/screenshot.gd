@@ -49,8 +49,11 @@ func _requested_path() -> String:
 ## "--diver-dive" (a Diver in that phase, aimed at the jet), "--chain=4|10|25" (that many
 ## kills in a row) and "--chain-lost" (12, then a hit), "--crystal" (a marked carrier
 ## and a crystal), "--twin" (twin shots firing), "--boss-warning", "--boss-open"
-## and "--victory". "--muted" turns the sound off first. The jet gets many lives so
-## the picture is not cut short.
+## and "--victory" (always the last level). "--hangar" (after the boss of the level),
+## "--roll" (leaning into a barrel roll) and "--hangar-ready" (picks used).
+## Before any of them: "--level=2" starts that level, "--plane=raptor" and
+## "--guns=2" change the jet, and "--muted" turns the sound off. The jet gets many
+## lives so the picture is not cut short.
 func _stage_combat() -> void:
 	var args := OS.get_cmdline_user_args()
 	var game := get_parent().get_node_or_null("Game") as Game
@@ -58,6 +61,7 @@ func _stage_combat() -> void:
 		return
 	if args.has("--muted"):
 		get_parent().get_node("SoundFx").set_muted(true)
+	_fit_out(game)
 	if args.has("--combat"):
 		game.set_spawning(false)
 		game.clear_field()
@@ -130,16 +134,53 @@ func _stage_combat() -> void:
 		await _until(func() -> bool: return game.boss.phase == Boss.Phase.EXPOSED \
 				and game.boss.phase_time() > 0.4)
 	elif args.has("--victory"):
-		game.lives = 1000
-		game.skip_to_wave(4)
-		await _until(func() -> bool: return game.boss.phase == Boss.Phase.EXPOSED)
-		game.boss.health = 1
-		var player := get_parent().get_node("Playfield/Player") as Node3D
-		player.position.x = game.boss.position.x
-		Input.action_press("fire")
-		await _until(func() -> bool: return game.state == Game.State.VICTORY)
-		Input.action_release("fire")
+		game.skip_to_level(Levels.count())
+		await _beat_boss(game)
 		await get_tree().create_timer(Game.RESTART_LOCKOUT + 0.3).timeout
+	elif args.has("--hangar") or args.has("--hangar-ready"):
+		await _beat_boss(game)
+		await _until(game.is_hangar_open)
+		if args.has("--hangar-ready"):
+			for id in Upgrades.ids():
+				game.choose_upgrade(id)
+		await get_tree().create_timer(0.1).timeout
+	elif args.has("--roll"):
+		game.set_spawning(false)
+		game.clear_field()
+		for at in COMBAT_DRONES:
+			game.enemies.launch_scout(at)
+		Input.action_press("move_right")
+		Input.action_press("roll")
+		await get_tree().create_timer(Player.ROLL_TIME * 0.25).timeout
+
+
+## The level, plane and guns asked for on the command line.
+func _fit_out(game: Game) -> void:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--plane="):
+			game.loadout.plane = argument.trim_prefix("--plane=")
+		elif argument.begins_with("--guns="):
+			for step in int(argument.trim_prefix("--guns=")):
+				game.loadout.upgrade(Upgrades.GUNS)
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--level="):
+			game.level = int(argument.trim_prefix("--level="))
+	game.skip_to_level(game.level)
+
+
+## Shoots the boss of the level down from right under it.
+func _beat_boss(game: Game) -> void:
+	game.lives = 1000
+	game.skip_to_wave(Levels.waves(game.level).size() + 1)
+	await _until(func() -> bool: return game.boss.phase == Boss.Phase.EXPOSED)
+	game.boss.health = 1
+	var player := get_parent().get_node("Playfield/Player") as Node3D
+	player.position.x = game.boss.position.x
+	Input.action_press("fire")
+	await _until(func() -> bool: return game.state != Game.State.PLAYING)
+	Input.action_release("fire")
+	game.lives = Game.START_LIVES
+	game.lives_changed.emit(game.lives)
 
 
 ## Waits for `done` to be true, up to 30 seconds.

@@ -20,10 +20,11 @@ func _init(runner: Node) -> void:
 # --- Data -------------------------------------------------------------------
 
 
-## The mission's Divers: where they are, that they never overlap a row crossing,
-## and that the pool is enough. The overlap rule is fed a bad example too.
+## The Divers of level 1: where they are. Then, for every level: that they never
+## overlap a row crossing and that the pool is enough. The overlap rule is fed a bad
+## example too.
 func check_data() -> void:
-	var waves: Array = Mission.WAVES
+	var waves := Levels.waves(1)
 	_t._expect(_divers(waves[0]).is_empty(), "wave 1 has no Diver, it stays the warm-up")
 	var wave2 := _divers(waves[1])
 	_t._expect(wave2.size() == 2 and float(wave2[0]["x"]) * float(wave2[1]["x"]) < 0.0,
@@ -48,24 +49,28 @@ func check_data() -> void:
 				"no Diver comes after the last carrier V (%.1f <= %.1f)" % [float(diver["delay"]), last_carrier])
 
 	var worst_gap := INF
-	for number in waves.size():
-		for diver in _divers(waves[number]):
-			var gap := _gap_to_rows(waves[number], diver)
-			worst_gap = minf(worst_gap, gap)
-			_t._expect(gap >= ROW_MARGIN, "wave %d Diver at %.1f s never dives while a row crosses the jet's area (%.2f s to spare)" % [
-					number + 1, float(diver["delay"]), gap])
-		var alive := _most_alive(waves[number])
-		_t._expect(alive <= Enemies.DIVER_POOL_SIZE,
-				"wave %d never needs more Divers than the pool (%d of %d)" % [number + 1, alive, Enemies.DIVER_POOL_SIZE])
+	for level in range(1, Levels.count() + 1):
+		var pace := Levels.pace(level)
+		for number in Levels.waves(level).size():
+			var wave: Array = Levels.waves(level)[number]
+			for diver in _divers(wave):
+				var gap := _gap_to_rows(wave, diver, pace)
+				worst_gap = minf(worst_gap, gap)
+				_t._expect(gap >= ROW_MARGIN,
+						"level %d wave %d: the Diver at %.1f s never dives while a row crosses the jet's area (%.2f s to spare)" % [
+								level, number + 1, float(diver["delay"]), gap])
+			var alive := _most_alive(wave, pace)
+			_t._expect(alive <= Enemies.DIVER_POOL_SIZE, "level %d wave %d never needs more Divers than the pool (%d of %d)" % [
+					level, number + 1, alive, Enemies.DIVER_POOL_SIZE])
 	print("DIVER least time between a dive and a row crossing: %.2f s" % worst_gap)
 
 	# The rule can fail: a Diver that dives while the second row of wave 2 crosses.
 	var bad := {"kind": "diver", "delay": 3.0, "x": 3.0}
-	_t._expect(_gap_to_rows(waves[1], bad) < ROW_MARGIN, "a dive during a row crossing is caught")
+	_t._expect(_gap_to_rows(waves[1], bad, 1.0) < ROW_MARGIN, "a dive during a row crossing is caught")
 	var crowd: Array = []
 	for i in Enemies.DIVER_POOL_SIZE + 1:
 		crowd.append({"kind": "diver", "delay": 0.1 * i, "x": 0.0})
-	_t._expect(_most_alive(crowd) > Enemies.DIVER_POOL_SIZE, "a wave that needs more Divers than the pool is caught")
+	_t._expect(_most_alive(crowd, 1.0) > Enemies.DIVER_POOL_SIZE, "a wave that needs more Divers than the pool is caught")
 	# The model size and the drawn half width agree: half the diagonal, at any angle.
 	_t._expect(0.5 * Vector2(Diver.MODEL_WIDTH, Diver.MODEL_LENGTH).length() <= Diver.DRAWN_HALF_WIDTH,
 			"the drawn half width covers the model at any angle")
@@ -78,12 +83,12 @@ func _divers(wave: Array) -> Array:
 
 ## Seconds from the spawn to the end of the dive that takes longest: the jet at
 ## any corner of its area, so the line may be steepened.
-func _worst_dive_end(diver: Dictionary) -> float:
+func _worst_dive_end(diver: Dictionary, pace: float) -> float:
 	var enter := (Playfield.TOP_Y - Diver.HOVER_Y) / Diver.ENTER_SPEED
-	var longest := Diver.straight_dive_time()
+	var longest := Diver.straight_dive_time() / pace
 	for corner in _corners():
 		var direction := Diver.plan_dive(Vector2(float(diver["x"]), Diver.HOVER_Y), corner)
-		longest = maxf(longest, (Diver.HOVER_Y - Playfield.BOTTOM_Y) / (-direction.y * Diver.DIVE_SPEED))
+		longest = maxf(longest, (Diver.HOVER_Y - Playfield.BOTTOM_Y) / (-direction.y * Diver.DIVE_SPEED * pace))
 	return float(diver["delay"]) + enter + Diver.HOVER_TIME + longest
 
 
@@ -93,17 +98,17 @@ func _dive_start(diver: Dictionary) -> float:
 
 ## The shortest time between this Diver's dive and any row being in the area where
 ## the jet can fly (negative when they overlap).
-func _gap_to_rows(wave: Array, diver: Dictionary) -> float:
+func _gap_to_rows(wave: Array, diver: Dictionary, pace: float) -> float:
 	var top: float = Playfield.PLAYER_BOUNDS.end.y + Scout.RADIUS + _t._player_radius_for_tests()
 	var bottom: float = Playfield.PLAYER_BOUNDS.position.y - Scout.RADIUS - _t._player_radius_for_tests()
 	var start := _dive_start(diver)
-	var end := _worst_dive_end(diver)
+	var end := _worst_dive_end(diver, pace)
 	var gap := INF
 	for formation: Dictionary in wave:
 		if formation["kind"] != "row":
 			continue
-		var enters: float = float(formation["delay"]) + (Playfield.TOP_Y - top) / Scout.SPEED
-		var leaves: float = float(formation["delay"]) + (Playfield.TOP_Y - bottom) / Scout.SPEED
+		var enters: float = float(formation["delay"]) + (Playfield.TOP_Y - top) / (Scout.SPEED * pace)
+		var leaves: float = float(formation["delay"]) + (Playfield.TOP_Y - bottom) / (Scout.SPEED * pace)
 		if start < leaves and end > enters:
 			gap = minf(gap, -1.0)
 		else:
@@ -112,12 +117,12 @@ func _gap_to_rows(wave: Array, diver: Dictionary) -> float:
 
 
 ## The most Divers of a wave alive at one moment, from spawn to the end of the dive.
-func _most_alive(wave: Array) -> int:
+func _most_alive(wave: Array, pace: float) -> int:
 	var most := 0
 	for a in _divers(wave):
 		var alive := 0
 		for b in _divers(wave):
-			if float(b["delay"]) <= float(a["delay"]) and _worst_dive_end(b) > float(a["delay"]):
+			if float(b["delay"]) <= float(a["delay"]) and _worst_dive_end(b, pace) > float(a["delay"]):
 				alive += 1
 		most = maxi(most, alive)
 	return most
@@ -128,8 +133,10 @@ func _most_alive(wave: Array) -> int:
 
 ## A fresh run with a Diver launched at `x`, the jet at `jet`, and lives to spare
 ## unless `lives` is given. Returns the Diver.
-func _start(x: float, jet: Vector2, lives := 1000) -> Diver:
+func _start(x: float, jet: Vector2, lives := 1000, level := 1) -> Diver:
 	await _t._reset_run()
+	if level > 1:
+		_t._game.skip_to_level(level)
 	_t._game.lives = lives
 	_t._player.position = Vector3(jet.x, jet.y, 0.0)
 	var diver: Diver = _t._game.enemies.launch_diver(x)
@@ -318,7 +325,8 @@ func check_cleanup() -> void:
 	for phase in [Diver.Phase.ENTER, Diver.Phase.AIM, Diver.Phase.LOCK, Diver.Phase.DIVE]:
 		var name: String = Diver.Phase.keys()[phase].to_lower()
 		for how in ["restart", "wave skip", "game over", "victory"]:
-			var diver: Diver = await _start(0.0, Vector2(0.0, -6.0), Game.START_LIVES)
+			var level := Levels.count() if how == "victory" else 1
+			var diver: Diver = await _start(0.0, Vector2(0.0, -6.0), Game.START_LIVES, level)
 			await _tick_until(func() -> bool: return diver.phase == phase)
 			if phase == Diver.Phase.DIVE:
 				await _t._ticks(5)

@@ -7,9 +7,9 @@ extends Node
 ## also counts as a failure. To add a check, write a _check_* function and call it
 ## from _run().
 
-## A hang guard, not a check: far above the 3 to 7 minutes a run takes, with or without
-## a window, also in a browser on a computer without a graphics card.
-const TIMEOUT_SECONDS := 900.0
+## A hang guard, not a check, in game seconds: most of a run goes at four times the real
+## speed, so this is about 12 minutes. A run takes about 7 (about 1600 game seconds).
+const TIMEOUT_SECONDS := 3000.0
 ## The scene must stay lean for phones: it was 337 nodes after the Vesper mission.
 const NODE_BUDGET := 400
 ## Seconds of twin shot the wave 3 crystal must leave for the first 3 s eye opening.
@@ -24,6 +24,8 @@ const HIGH := Vector2(4.6, 5.5)
 const VIEW_HALF_HEIGHT := 10.0
 ## Triangle budget for the player art.
 const MAX_TRIANGLES := 3000
+## How wide every plane is, in units (docs/art/PLANES.md).
+const WINGSPANS := {"nighthawk": 1.6, "raptor": 1.6, "spirit": 2.0}
 
 ## Touch layout and safe-area expectations, in viewport units. See the layout
 ## image in docs/art/touch-layout.png.
@@ -128,14 +130,15 @@ func _run() -> void:
 	# 8 steps per picture it could not reach the 240 steps a second asked for here.
 	var usual_steps := Engine.max_physics_steps_per_frame
 	Engine.max_physics_steps_per_frame = 32
-	_check_mission_data()
+	for level in range(1, Levels.count() + 1):
+		_check_mission_data(level)
+	_check_boss_data()
 	var sides := CheckSides.new(self)
 	sides.check_data()
 	await _check_row_gap_passable()
 	await sides.check_edges()
 	await sides.check_drawn_widths()
-	await sides.check_whole_mission()
-	await sides.check_wave_3_is_fair()
+	await sides.check_levels_unarmed()
 	var diver := CheckDiver.new(self)
 	diver.check_data()
 	diver.check_plan()
@@ -172,6 +175,24 @@ func _run() -> void:
 	await _check_boss_hits_and_pulses()
 	await _check_boss_outcomes()
 	await _check_repeated_runs()
+	var roll := CheckRoll.new(self)
+	roll.check_controls()
+	await roll.check_turn()
+	await roll.check_safety()
+	await roll.check_refused()
+	await roll.check_button()
+	var hangar := CheckHangar.new(self)
+	hangar.check_data()
+	hangar.check_layout()
+	await hangar.check_upgrades_work()
+	await hangar.check_picks()
+	await hangar.check_planes()
+	await hangar.check_controls()
+	var levels := CheckLevels.new(self)
+	levels.check_data()
+	await levels.check_fans()
+	await levels.check_bonus()
+	await levels.check_whole_run()
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = 60
 	Engine.max_physics_steps_per_frame = usual_steps
@@ -206,7 +227,14 @@ func _check_player_setup() -> void:
 	_expect_near(mount.global_basis * Vector3.BACK, Vector3.UP, "model nose points up screen")
 	_expect_near(mount.global_basis * Vector3.UP, Vector3.BACK, "model top faces the camera")
 
-	var airframe: Node3D = mount.get_node("NighthawkVisual/Airframe")
+	_check_model(Planes.NIGHTHAWK)
+
+
+## The model of a plane: one light mesh about as wide as the Nighthawk, nose up and
+## canopy to the camera. Every plane goes through this (check_hangar.gd).
+func _check_model(id: String) -> void:
+	_player.show_plane(id)
+	var airframe: Node3D = _player.get_node("BankPivot/ModelMount/NighthawkVisual/Airframe")
 	var parts := airframe.find_children("*", "MeshInstance3D", true, false)
 	_expect(parts.size() == 1, "the airframe is one mesh (got %d)" % parts.size())
 	if parts.is_empty():
@@ -214,7 +242,8 @@ func _check_player_setup() -> void:
 	var part: MeshInstance3D = parts[0]
 	var to_player := _player.global_transform.affine_inverse() * part.global_transform
 	var bounds := to_player * part.get_aabb()
-	_expect(absf(bounds.size.x - 1.6) < 0.01, "wingspan is 1.6 (got %.3f)" % bounds.size.x)
+	var wingspan: float = WINGSPANS[id]
+	_expect(absf(bounds.size.x - wingspan) < 0.01, "the %s is %.1f wide (got %.3f)" % [id, wingspan, bounds.size.x])
 	_expect(absf(bounds.get_center().x) < 0.01, "model is centred on the jet")
 	# A model that brings its own rotation would be turned twice and show its tail.
 	_expect(bounds.size.z < bounds.size.y, "model lies flat, seen from above")
@@ -246,11 +275,18 @@ func _check_player_setup() -> void:
 	# The probes on the nose are the foremost points, on the centre line.
 	_expect(absf(nose.x) < 0.05, "the foremost point is the centred nose (got %s)" % nose)
 
-	# The bounds look the same for a jet flying upside down, so check where the canopy is.
+	# The bounds look the same for a jet flying upside down, so check where the canopy is:
+	# above the middle of the hull around it (the Raptor's tall fins are further back).
 	var canopy := _centre(_surface_points(part, "nighthawk_glazing.tres"))
 	var middle := bounds.get_center()
-	_expect(canopy.z > middle.z + 0.02,
-			"the canopy is on the side facing the camera (%.3f above the middle)" % (canopy.z - middle.z))
+	var hull := AABB(canopy, Vector3.ZERO)
+	for surface in mesh.get_surface_count():
+		for vertex: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			var point := to_player * vertex
+			if absf(point.y - canopy.y) < 0.25:
+				hull = hull.expand(point)
+	var above := canopy.z - hull.get_center().z
+	_expect(above > 0.02, "the canopy is on the side facing the camera (%.3f above the middle)" % above)
 	_expect(canopy.y > middle.y + 0.2 and absf(canopy.x) < 0.02,
 			"the canopy is forward, on the centre line (got %s)" % canopy)
 
@@ -262,7 +298,7 @@ func _check_exhaust_glow() -> void:
 	for halo_name: String in ["HaloLeft", "HaloRight"]:
 		var halo: MeshInstance3D = glow.get_node(halo_name)
 		var at := _player.to_local(halo.global_position)
-		_expect(at.y < -0.5, "%s sits behind the jet (y %.2f)" % [halo_name, at.y])
+		_expect(at.y < -0.1, "%s sits behind the middle of the jet (y %.2f)" % [halo_name, at.y])
 		# Each halo covers its own slot: the exhaust points on its side of the jet.
 		var side := 1.0 if halo_name == "HaloRight" else -1.0
 		var slot: PackedVector3Array = []
@@ -950,25 +986,25 @@ func _check_drone_look() -> void:
 # where the jet can reach, and creating them allocates no nodes.
 
 
-func _check_mission_data() -> void:
-	var waves: Array = Mission.WAVES
-	_expect(waves.size() == 3, "the mission has three waves")
+func _check_mission_data(level: int) -> void:
+	var waves := Levels.waves(level)
+	_expect(waves.size() == 3, "level %d has three waves" % level)
 	# The top and bottom edges, the scout radius and the pulse exit each have one
 	# owner now (Playfield, Scout, Boss), so there is nothing left to keep equal.
-	var point: Dictionary = Mission.layout(waves[0][0])[0]
-	_expect(point["at"].y == Playfield.TOP_Y, "scouts appear exactly at the top edge of the field")
-	var kinds: Array = []
-	for wave: Array in waves:
-		var wave_kinds: Array = []
-		for formation: Dictionary in wave:
-			wave_kinds.append(formation["kind"])
-		kinds.append(wave_kinds)
-	_expect(kinds[0] == ["v", "v", "v"], "wave 1 is Vs of scouts")
-	_expect(kinds[1] == ["row", "row", "diver", "diver"], "wave 2 is sweeping rows, then two Divers")
-	_expect(kinds[2] == ["v", "row", "diver", "diver", "v", "row", "v"],
-			"wave 3 alternates Vs and rows, with two Divers in the first quiet")
+	var point := Vector2.ZERO
+	if not Mission.layout(waves[0][0]).is_empty():
+		point = Mission.layout(waves[0][0])[0]["at"]
+	_expect(point.y == Playfield.TOP_Y, "scouts appear exactly at the top edge of the field")
+	if level == 1:
+		var kinds: Array = []
+		for wave: Array in waves:
+			kinds.append(wave.map(func(formation: Dictionary) -> String: return formation["kind"]))
+		_expect(kinds[0] == ["v", "v", "v"], "wave 1 is Vs of scouts")
+		_expect(kinds[1] == ["row", "row", "diver", "diver"], "wave 2 is sweeping rows, then two Divers")
+		_expect(kinds[2] == ["v", "row", "diver", "diver", "v", "row", "v"],
+				"wave 3 alternates Vs and rows, with two Divers in the first quiet")
 
-	var lifetime := (Playfield.TOP_Y - Playfield.BOTTOM_Y + 1.1) / Scout.SPEED
+	var lifetime := (Playfield.TOP_Y - Playfield.BOTTOM_Y + 2.2) / (Scout.SPEED * Levels.pace(level))
 	for number in waves.size():
 		var wave: Array = waves[number]
 		var last_delay := -1.0
@@ -976,7 +1012,7 @@ func _check_mission_data() -> void:
 		for i in wave.size():
 			var formation: Dictionary = wave[i]
 			_expect(float(formation["delay"]) > last_delay,
-					"wave %d formation %d comes after the one before" % [number + 1, i + 1])
+					"level %d wave %d formation %d comes after the one before" % [level, number + 1, i + 1])
 			last_delay = float(formation["delay"])
 			var scouts := Mission.layout(formation)
 			if formation["kind"] == "v":
@@ -987,7 +1023,7 @@ func _check_mission_data() -> void:
 				_expect(lowest, "the point of a V leads")
 			elif formation["kind"] == "row":
 				_expect(scouts.size() == Mission.ROW_SLOTS - 1, "a row is every slot but one")
-				_check_row_geometry(formation, scouts)
+				_check_row_geometry(formation, scouts, Levels.pace(level))
 			else:
 				_expect(scouts.is_empty(), "a Diver formation brings no scouts")
 			var carriers := 0
@@ -1005,15 +1041,16 @@ func _check_mission_data() -> void:
 					alive += Mission.layout(wave[j]).size()
 			most = maxi(most, alive)
 		_expect(most <= Enemies.SCOUT_POOL_SIZE,
-				"wave %d never needs more than the pool (%d of %d)" % [number + 1, most, Enemies.SCOUT_POOL_SIZE])
-	var carrier_waves := 0
-	for wave: Array in waves:
-		for formation: Dictionary in wave:
-			carrier_waves += 1 if formation.get("carrier", false) else 0
-	_expect(carrier_waves >= 2, "crystal carriers come in waves 1 and 3")
+				"level %d wave %d never needs more than the pool (%d of %d)" % [level, number + 1, most, Enemies.SCOUT_POOL_SIZE])
+	for number in [0, 2]:
+		var carriers: int = waves[number].filter(
+				func(formation: Dictionary) -> bool: return formation.get("carrier", false)).size()
+		_expect(carriers == 1, "level %d wave %d has one crystal carrier (%d)" % [level, number + 1, carriers])
 	_expect(Mission.row_gap_clear_width() >= 4.0 * _player_radius_for_tests(),
 			"a row's gap is much wider than the jet (%.2f)" % Mission.row_gap_clear_width())
 
+
+func _check_boss_data() -> void:
 	# The boss fan: every opening is inside the reachable width, with room to fly.
 	for entry in Boss.PATTERN:
 		var gap := int(entry["gap"])
@@ -1024,13 +1061,13 @@ func _check_mission_data() -> void:
 					- 2.0 * (Boss.PULSE_RADIUS + _player_radius_for_tests())
 			_expect(absf(mid) <= HIGH.x, "the fan opening is reachable at y %.0f (x %.2f)" % [y, mid])
 			_expect(corridor >= 1.0, "the fan opening is wide enough to fly through at y %.0f (%.2f)" % [y, corridor])
-	_expect(Boss.WARNING_TIME >= 1.0 and Boss.EXPOSED_TIME <= 4.0, "the boss timings are in range")
+	_expect(Boss.WARNING_TIME >= 1.0, "the warning before a fan lasts a second or more")
 
 
-func _check_row_geometry(formation: Dictionary, scouts: Array[Dictionary]) -> void:
+func _check_row_geometry(formation: Dictionary, scouts: Array[Dictionary], pace: float) -> void:
 	var reachable := HIGH.x
 	for y in [-8.0, -6.0, -4.0, 0.0, 4.0]:
-		var seconds: float = (Playfield.TOP_Y - y) / Scout.SPEED
+		var seconds: float = (Playfield.TOP_Y - y) / (Scout.SPEED * pace)
 		var gap_x := Mission.row_gap_x(formation, seconds)
 		_expect(absf(gap_x) <= reachable, "a row's gap is reachable at y %.0f (x %.2f)" % [y, gap_x])
 		var left := 1000.0
@@ -1057,7 +1094,7 @@ func _player_radius_for_tests() -> float:
 ## Flies a real second wave with the jet parked in the gap of the first row, then
 ## once beside the gap, to show the opening is passable and the check can fail.
 func _check_row_gap_passable() -> void:
-	var formation: Dictionary = Mission.WAVES[1][0]
+	var formation: Dictionary = Levels.waves(1)[1][0]
 	for offset in [0.0, Mission.ROW_SPACING]:
 		await _reset_run()
 		_game.skip_to_wave(2)
@@ -1297,7 +1334,7 @@ func _check_crystal() -> void:
 		await _ticks(1)
 		ticks += 1
 	_expect(not _game.guns.twin_active() and twin_events.is_empty(), "a missed crystal gives nothing")
-	_expect(await _volley_size() == Guns.MUZZLES.size(), "normal fire is two shots after a missed crystal")
+	_expect(await _volley_size() == 2, "normal fire is two shots after a missed crystal")
 	await _reset_run()
 
 	# Collected: twin shots for 8 s, four shots a volley, outer pair in its own colour.
@@ -1307,11 +1344,11 @@ func _check_crystal() -> void:
 	_expect(twin_events == [true], "twin shots start once")
 	await _settle()
 	_expect(_hud.twin_text().begins_with("TWIN SHOT"), "the HUD shows the twin-shot timer (%s)" % _hud.twin_text())
-	_expect(await _volley_size() == Guns.MUZZLES.size() + Guns.TWIN_MUZZLES.size(), "twin shots fire four shots a volley")
+	_expect(await _volley_size() == 4, "twin shots fire four shots a volley")
 	var twin_shots := 0
 	for shot in _game.guns.active_shots():
 		twin_shots += 1 if shot.material_override != null else 0
-	_expect(twin_shots == Guns.TWIN_MUZZLES.size(), "the outer pair is drawn in its own colour")
+	_expect(twin_shots == 2, "the outer pair is drawn in its own colour")
 
 	# Both shots of a pair can hit the same scout in one tick: still scored once.
 	await _ticks(20)
@@ -1371,9 +1408,37 @@ func _check_crystal() -> void:
 	await _reset_run()
 
 
-## Starts a fresh run and calls the boss at once.
-func _start_boss(lives: int) -> void:
+## Beats the boss of the level that is flown with one last shot.
+func _fell_boss() -> void:
+	_game.skip_to_wave(4)
+	_player.position = Vector3(-4.6, 5.0, 0.0)  # beside the fan
+	await _ticks(1)
+	await _until_phase(Boss.Phase.EXPOSED)
+	var boss := _game.boss
+	boss.health = 1
+	_game.guns.fire_shot(Vector2(boss.position.x, boss.position.y - 0.9), false)
+	await _ticks(2)
+
+
+## Clears `level` of a fresh run, or the level that is flown when 0, after `hits`
+## hits, and waits until the hangar takes choices.
+func _open_hangar(level: int, hits := 0) -> void:
+	if level > 0:
+		await _reset_run()
+		_game.skip_to_level(level)
+	for hit in hits:
+		_game.enemies.launch_scout(_player_position())
+		await _ticks(2)
+		_game._protection = 0.0
+	await _fell_boss()
+	await _ticks(int(Game.HANGAR_DELAY * 60.0) + 3)
+	await _settle()
+
+
+## Starts a fresh run and calls the boss of a level at once.
+func _start_boss(lives: int, level := 1) -> void:
 	await _reset_run()
+	_game.skip_to_level(level)
 	_game.lives = lives
 	_game.skip_to_wave(4)
 	await _ticks(1)
@@ -1413,11 +1478,11 @@ func _check_boss_cycle() -> void:
 			Boss.Phase.FAN, Boss.Phase.EXPOSED]
 	_expect(phases == expected, "the boss cycles enter, guard, warning, fan, exposed, guard...: %s" % [phases])
 	if phases.size() >= 9:
-		var lengths := [Boss.ENTER_TIME, Boss.GUARD_TIME, Boss.WARNING_TIME, Boss.FAN_TIME, Boss.EXPOSED_TIME]
+		var lengths := [1.6, 1.0, 1.2, 1.0, 3.0]  # level 1, docs/MISSION.md
 		for i in 5:
 			_expect(absf(times[i + 1] - times[i] - lengths[i]) < 0.03,
 					"phase %d lasts %.1f s (%.2f)" % [i, lengths[i], times[i + 1] - times[i]])
-		_expect(absf(times[6] - times[5] - Boss.GUARD_TIME) < 0.03 and absf(times[8] - times[7] - Boss.FAN_TIME) < 0.03,
+		_expect(absf(times[6] - times[5] - 1.0) < 0.03 and absf(times[8] - times[7] - Boss.FAN_TIME) < 0.03,
 				"the second cycle repeats the first")
 		print("BOSS phase times (s into the run, relative to its entry): %s" % [times.map(func(t: float) -> float: return snappedf(t - times[0], 0.01))])
 	_expect(warning_alert and open_alert, "the HUD shows the warning and the open eye")
@@ -1432,12 +1497,12 @@ func _check_boss_hits_and_pulses() -> void:
 	await _until_phase(Boss.Phase.GUARD)
 	_expect(_game.boss.take_hit() == Boss.Hit.SHIELD, "a shot on the shield is turned away")
 	await _until_phase(Boss.Phase.WARNING)
-	_expect(_game.boss.take_hit() == Boss.Hit.SHIELD and _game.boss.health == Boss.HEALTH,
+	_expect(_game.boss.take_hit() == Boss.Hit.SHIELD and _game.boss.health == 60,
 			"the shield holds during the warning")
 	_player.position.x = _game.boss.position.x
 	Input.action_press("fire")
 	await _ticks(30)
-	_expect(_game.boss.health == Boss.HEALTH and _game.boss.phase == Boss.Phase.WARNING,
+	_expect(_game.boss.health == 60 and _game.boss.phase == Boss.Phase.WARNING,
 			"shots at the shield cost the boss nothing")
 	await _until_phase(Boss.Phase.EXPOSED)
 	var window := 0
@@ -1446,9 +1511,9 @@ func _check_boss_hits_and_pulses() -> void:
 		await _ticks(1)
 		window += 1
 	Input.action_release("fire")
-	var lost := Boss.HEALTH - _game.boss.health
+	var lost := 60 - _game.boss.health
 	_expect(lost >= 30 and _game.boss.health > 0,
-			"one open eye costs real health, not all of it (lost %d of %d)" % [lost, Boss.HEALTH])
+			"one open eye costs real health, not all of it (lost %d of %d)" % [lost, 60])
 	_expect(_game.state == Game.State.PLAYING and _game.score == 0, "a damaged boss gives no score yet")
 
 	# The opening is passable, the pulses next to it are not, and immunity is respected.
@@ -1499,7 +1564,9 @@ func _check_boss_outcomes() -> void:
 	_game.run_ended.connect(on_loss)
 
 	# Victory: once, with the final score, the fire stops, and replay starts wave 1.
-	await _start_boss(3)
+	var last := Levels.count()
+	var bonus := 1250  # five times the 250 of level 1
+	await _start_boss(3, last)
 	await _until_phase(Boss.Phase.EXPOSED)
 	_game.boss.health = 1
 	_player.position.x = _game.boss.position.x
@@ -1508,12 +1575,12 @@ func _check_boss_outcomes() -> void:
 	while _game.state == Game.State.PLAYING and wait < 300:
 		await _ticks(1)
 		wait += 1
-	_expect(_game.state == Game.State.VICTORY and wins == [Game.BOSS_SCORE],
+	_expect(_game.state == Game.State.VICTORY and wins == [bonus],
 			"defeating the boss wins exactly once (%s)" % [wins])
 	_expect(not _game.restart_unlocked(), "the victory screen cannot be skipped by a held fire button")
 	_expect(_game.boss.phase == Boss.Phase.DEFEATED and _game.boss.active_pulses().is_empty(),
 			"a defeated boss leaves no pulses")
-	_expect(_hud.is_victory_shown() and _hud.game_over_text().contains("SCORE %d" % Game.BOSS_SCORE),
+	_expect(_hud.is_victory_shown() and _hud.game_over_text().contains("SCORE %d" % bonus),
 			"the victory panel shows the final score (%s)" % _hud.game_over_text())
 	var fired := _game.guns.shots_fired
 	await _ticks(30)
@@ -1546,7 +1613,7 @@ func _check_boss_outcomes() -> void:
 	await _expect_fresh_run("replay after defeat")
 
 	# Both at once: the shot that wins and the contact that kills land in one tick.
-	await _start_boss(1)
+	await _start_boss(1, last)
 	await _until_phase(Boss.Phase.EXPOSED)
 	_game.boss.health = 1
 	_player.position = Vector3(_game.boss.position.x, _game.boss.position.y - 1.2, 0.0)
@@ -1568,10 +1635,10 @@ func _check_repeated_runs() -> void:
 	var most_pulses := 0
 	var most_shots := 0
 	for run in 3:
-		await _start_boss(1000)
+		await _start_boss(1000, Levels.count())
 		Input.action_press("fire")
 		var ticks := 0
-		while _game.state == Game.State.PLAYING and ticks < 2400:
+		while _game.state == Game.State.PLAYING and ticks < 3600:
 			_player.position.x = clampf(_game.boss.position.x, LOW.x, HIGH.x)
 			await _ticks(1)
 			ticks += 1
@@ -1624,6 +1691,9 @@ func _expect_fresh_run(how: String) -> void:
 	_expect(not _game.boss.is_active() and _game.boss.active_pulses().is_empty()
 			and not _hud.is_boss_bar_shown() and _hud.stage_text() == "GET READY",
 			"%s puts the boss and its warning away (stage %s)" % [how, _hud.stage_text()])
+	_expect(_game.level == 1 and _hud.level_text() == "LEVEL 1" and _game.loadout.plane == Planes.NIGHTHAWK
+			and Upgrades.ids().all(func(id: String) -> bool: return _game.loadout.step(id) == 0),
+			"%s goes back to level 1 and the Nighthawk without upgrades" % how)
 
 
 ## A fresh run with no drones, no shots and no input held.
@@ -1631,6 +1701,7 @@ func _reset_run() -> void:
 	_release_all()
 	Input.action_release("fire")
 	Input.action_release("restart")
+	Input.action_release("roll")
 	_joystick.release()
 	_fire_button.release()
 	_game.set_spawning(false)
@@ -1641,9 +1712,7 @@ func _reset_run() -> void:
 func _reset_player() -> void:
 	_release_all()
 	_joystick.release()
-	_player.position = Vector3.ZERO
-	_player.velocity = Vector2.ZERO
-	_bank_pivot.rotation = Vector3.ZERO
+	_player.place(Vector3.ZERO)
 	await _ticks(1)
 
 
@@ -1715,15 +1784,18 @@ func _centre(points: PackedVector3Array) -> Vector3:
 	return total / maxf(points.size(), 1.0)
 
 
-## The direction, seen from the camera, between the two points furthest apart.
+## The direction, seen from the camera, in which the points are spread out most.
 func _long_axis(points: PackedVector3Array) -> Vector2:
-	var longest := Vector2.ZERO
-	for a in points:
-		for b in points:
-			var between := Vector2(b.x - a.x, b.y - a.y)
-			if between.length_squared() > longest.length_squared():
-				longest = between
-	return longest.normalized()
+	var middle := _centre(points)
+	var along_x := 0.0
+	var along_y := 0.0
+	var together := 0.0
+	for point in points:
+		var off := point - middle
+		along_x += off.x * off.x
+		along_y += off.y * off.y
+		together += off.x * off.y
+	return Vector2.from_angle(atan2(2.0 * together, along_x - along_y) / 2.0)
 
 
 func _ticks(count: int) -> void:

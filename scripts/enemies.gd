@@ -16,6 +16,9 @@ const DIVER_POOL_SIZE := 4
 
 ## Every pooled ship, alive or not, in a fixed order.
 var ships: Array[Enemy] = []
+## How fast this level's ships are: a factor on the speed of a Scout and of a dive.
+## Game sets it when a level starts; it counts for ships launched after that.
+var pace := 1.0
 
 var _scouts: Array[Scout] = []
 var _divers: Array[Diver] = []
@@ -42,7 +45,7 @@ func build(parent: Node3D) -> void:
 func launch_scout(at: Vector2, sway := 0.0, carrier := false) -> Scout:
 	for scout in _scouts:
 		if not scout.is_alive():
-			scout.launch_scout(at, sway, carrier)
+			scout.launch_scout(at, sway, carrier, pace)
 			return scout
 	return null
 
@@ -51,7 +54,7 @@ func launch_scout(at: Vector2, sway := 0.0, carrier := false) -> Scout:
 func launch_diver(x: float) -> Diver:
 	for diver in _divers:
 		if not diver.is_alive():
-			diver.launch_diver(x)
+			diver.launch_diver(x, pace)
 			return diver
 	return null
 

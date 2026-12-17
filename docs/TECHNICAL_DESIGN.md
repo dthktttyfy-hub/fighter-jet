@@ -33,7 +33,7 @@ fighter-jet/
 │   ├── player/player.tscn
 │   ├── enemies/{drone,weaver,diver,gunship,cruiser}.tscn
 │   ├── fx/{explosion,muzzle_flash}.tscn
-│   └── ui/{touch_joystick,fire_button,mute_button}.tscn
+│   └── ui/{touch_joystick,fire_button,roll_button,mute_button,hangar}.tscn
 ├── scripts/
 │   ├── game.gd                   # the run: score, lives, order of a tick, hit decisions, restart
 │   ├── enemies.gd, enemy.gd, scout.gd, diver.gd   # pooled ships: shared state, the Scout, the Diver, the pools
@@ -42,9 +42,12 @@ fighter-jet/
 │   ├── sound_fx.gd, mute_button.gd  # sound effects, one node listening to signals; the mute button (#39, docs/SOUND.md)
 │   ├── crystals.gd, effects.gd   # pick-up pool; burst pool
 │   ├── flat_material.gd          # the one plain unlit colour
-│   ├── mission.gd, boss.gd       # the waves; the eye boss
+│   ├── levels.gd, planes.gd, upgrades.gd   # what the levels, planes and upgrades are: data only (docs/LEVELS.md)
+│   ├── loadout.gd                # the jet of this run: plane + upgrades, and what they add up to
+│   ├── mission.gd, boss.gd       # runs the waves of a level; the eye boss
 │   ├── hud.gd                    # score, lives, hint, game over; built in code (M2)
-│   ├── touch_joystick.gd, fire_button.gd
+│   ├── hangar.gd                 # the screen between two levels; draws, and asks Game
+│   ├── touch_joystick.gd, fire_button.gd, roll_button.gd
 │   ├── player.gd
 │   ├── camera_shake.gd
 │   └── self_test.gd, check_*.gd, screenshot.gd   # debug-only, see §9
@@ -85,7 +88,9 @@ Main (Node3D)
 │   ├── Burst0..11              pooled hit flashes (scripts/effects.gd)
 │   └── Boss                    the eye and its pulses (scripts/boss.gd)
 ├── FireButton (CanvasLayer)    hold-to-fire button on touch screens (M2)
-├── Hud (CanvasLayer)           score, lives, chain, hint, end panels; scripts/hud.gd
+├── RollButton (CanvasLayer)    barrel roll on touch screens; after FIRE, so it sees a touch first (#47)
+├── Hud (CanvasLayer)           score, lives, level, chain, hint, end panels; scripts/hud.gd
+├── Hangar (CanvasLayer)        upgrades and planes between two levels (#46); scripts/hangar.gd
 ├── SoundFx (Node)              8 voices, listens to Game and Boss; scripts/sound_fx.gd
 └── MuteButton (CanvasLayer)    sound on/off; last, so it sees a touch before the stick and FIRE
 ```
@@ -133,8 +138,8 @@ Player (Area3D)            moves; scripts/player.gd
 ├── CollisionShape3D       0.22 sphere, never banks
 └── BankPivot (Node3D)     rolls around Y
     └── ModelMount         fixed rotation for imported models, see §8
-        └── NighthawkVisual  the F-117A art; see docs/art/NIGHTHAWK.md
-            ├── Airframe     fighter_jet.glb, kept in its imported orientation
+        └── NighthawkVisual  the art; see docs/art/NIGHTHAWK.md and docs/art/PLANES.md
+            ├── Airframe     fighter_jet.glb, kept in its imported orientation; show_plane() swaps its mesh
             └── ExhaustGlow  two additive amber halos with a gentle flicker
 ```
 
@@ -144,6 +149,11 @@ Player (Area3D)            moves; scripts/player.gd
 - Banking rolls `BankPivot` around **Y**, the axis the nose points along. Positive drops the
   right wing. (Rotating around Z would spin the jet flat on the screen.) It follows actual
   sideways speed, up to 0.70 rad (about 40°), so the jet levels out against an edge.
+- The barrel roll (#47) turns the same pivot once around in 0.5 s, on top of the bank. While it lasts
+  `is_rolling()` is true and `Game.is_protected()` counts no hit; `Game` still decides everything.
+- `configure(speed, roll_wait)` sets the jet's numbers for a level. The player knows nothing about
+  planes or upgrades, and neither does `Guns` (`configure` there takes the interval, the muzzles and
+  the twin time).
 - Planned: the pitch dips 0.1 rad while firing. Not in M2; it waits for the M3 feel pass.
 
 ## 5. Collision layers
@@ -176,10 +186,18 @@ score and lives, and it tells the HUD through signals (`score_changed`, `lives_c
 
 ## 6. Spawning, waves, and pooling
 
-**Waves are data in one script.** `scripts/mission.gd` (a `RefCounted`, no nodes) holds the wave
-table, `Mission.WAVES`, and says when and where a ship appears; `Game` launches it from the
-`Enemies` pools. [MISSION.md](MISSION.md) lists the waves. Resource files for waves can come with
-a second mission.
+**Levels are data in one script.** `scripts/levels.gd` holds the waves, the enemy speed and the boss
+numbers of every level (#45). `scripts/mission.gd` (a `RefCounted`, no nodes) runs the waves it is
+given and says when and where a ship appears; `Game` launches it from the `Enemies` pools.
+[MISSION.md](MISSION.md) and [LEVELS.md](LEVELS.md) list them. A script and not resource files: a
+level is a short table that reads and compares well in one place, and the self-test checks all of it.
+
+**A run is a loop of levels.** `Game` has the states `PLAYING`, `HANGAR`, `GAME_OVER` and `VICTORY`.
+`_begin_level(n)` is the one place that sets up a level: clean sky, the jet's numbers from the
+`Loadout`, the pace, the boss, the waves. The hangar screen never changes the run itself; it calls
+`choose_upgrade`, `choose_plane` and `take_off`, which refuse what is not allowed, and redraws on
+`loadout_changed`. The pools, the scene and its nodes are the same ones in every level, so a new level
+costs no memory and loads nothing.
 
 **Bullets are pooled**: 64 player + 128 enemy preallocated up front, recycled on a hit or
 when leaving bounds. M2 builds the 64 player shots, 24 drones, 12 hit flashes and 2 muzzle
@@ -200,6 +218,7 @@ support come free):
 | `move_left/right/up/down` | `A`/`D`/`W`/`S`, arrow keys, left stick, D-pad | M1 |
 | `fire` | `Space`, `A`, `RT` | M2 |
 | `restart` | `R`, `Enter`, `Start` | M2 |
+| `roll` | `E`, `X`, `B`, `RB` | #47 |
 | `mute` | `M` | M3 |
 | `pause` | `Escape`, `Start` (hold) | M5 |
 
@@ -222,6 +241,13 @@ touch, the window losing focus, or the page being hidden lets go of fire.
 **No mouse fire.** The left mouse button is not bound to `fire`. On touch screens the browser
 turns taps into mouse clicks, and those would fire from the steering thumb. A desktop player
 uses `Space` or a gamepad.
+
+**Rolling by touch (#47).** `scripts/roll_button.gd` draws a ROLL button above FIRE. One press is one
+roll; the newest finger on it counts. A finger on ROLL does not fire.
+
+**The hangar (#46).** The menu is one `Control` that draws its tiles and works by mouse, touch, keys
+and gamepad. It only takes a press that begins after it opened, so a thumb still on FIRE picks
+nothing.
 
 **Restart.** After game over, `restart` starts a new run at once. `fire` or a tap also
 restarts, but only after 0.7 s, so a player still holding fire when the last life goes does
@@ -335,7 +361,11 @@ themselves, so their results never depend on a wave.
 The self-test cannot see a real browser. `tools/play_check.cjs` plays the release web build
 the way a person does, through key presses or page-level touches, and reads the `RUN ...`
 lines the game prints (`RUN start`, `RUN kill score=N`, `RUN hit lives=N`, `RUN over score=N`).
-`tools/mission_check.cjs` flies on to the victory. [WEB.md](WEB.md) shows how to run them.
+`tools/mission_check.cjs` flies on through the boss and the hangar into level 2. [WEB.md](WEB.md) shows
+how to run them.
+
+Most of a self-test run is flying: every level unarmed and one whole run. It goes at four times the
+real speed and takes about 7 minutes.
 
 `--selftest` must print a single `SELFTEST ... -> PASS` line and exit 0. Anything else is
 a failure. This is the gate for every milestone in the roadmap, and it is why the

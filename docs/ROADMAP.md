@@ -67,6 +67,18 @@ A small approved slice that stands in for part of M3: three Scout waves with bre
 carrier and eight-second twin shots, the alien eye boss with victory, defeat and replay. Timings,
 tests and limits are in [MISSION.md](MISSION.md). It replaced the random drone spawner.
 
+## M7 — Levels, hangar and new planes (issues #45 #46 #47)
+
+Asked for by the owner: every level harder, and a jet that gets better from one to the next.
+
+- Five levels as data, each harder than the last in speed, waves and boss
+- The hangar between two levels: six upgrades, two picks after a clean level
+- The barrel roll, and two more planes: the Raptor and the Spirit
+
+**Done when:** a whole five-level run ends in the victory panel with the right score, a player
+can pick an upgrade by touch and by keyboard and fly the next level with it, and a roll carries
+the jet unhurt through a ship. Details: [LEVELS.md](LEVELS.md).
+
 ## M3 — The five enemies and the run loop
 
 - Weaver, Diver, Gunship with their distinct behaviours (per GAME_DESIGN §5)
@@ -109,6 +121,5 @@ Windows.
 
 ## Explicitly deferred
 
-Addressed only if the game earns it: power-ups, multiple weapon types, a second boss,
-persistent high scores, touch controls beyond the Web 1 movement stick (touch firing is
-designed with M2), gamepad rumble, glow/bloom post-processing.
+Addressed only if the game earns it: multiple weapon types, a second boss,
+persistent high scores and saved progress, gamepad rumble, glow/bloom post-processing.

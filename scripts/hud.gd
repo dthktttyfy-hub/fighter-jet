@@ -1,6 +1,6 @@
 class_name Hud
 extends CanvasLayer
-## Score, lives, the mission stage and twin-shot timer, the boss warning and health
+## Score, lives, the level and its stage, twin-shot timer, the boss warning and health
 ## bar, the game-over and victory panel, a short controls hint and a red edge glow
 ## when the jet is hit. It only shows what the Game reports; it holds no run state.
 ##
@@ -24,6 +24,8 @@ const CHAIN_TOP := 98.0
 const POP_TIME := 0.3
 const POP_SCALE := 0.4
 const CHAIN_LOST_NOTE_TIME := 1.5
+## The level sits under the chain readout and left of the boss bar.
+const LEVEL_TOP := 152.0
 
 @export var game_path := NodePath("../Game")
 
@@ -43,6 +45,7 @@ var _over_title: Label
 ## True when the panel shows the mission result rather than game over.
 var _victory := false
 var _glow: Control
+var _level: Label
 var _stage: Label
 var _banner: Label
 var _twin: Label
@@ -69,12 +72,16 @@ func _ready() -> void:
 	_game.run_started.connect(_on_run_started)
 	_game.run_ended.connect(_on_run_ended)
 	_game.victory.connect(_on_victory)
+	_game.level_started.connect(_on_level_started)
+	_game.level_cleared.connect(_on_level_cleared)
+	_game.hangar_opened.connect(_show_fight.bind(false))
 	_game.stage_changed.connect(_on_stage_changed)
 	_game.twin_changed.connect(_on_twin_changed)
 	_game.chain_changed.connect(_on_chain_changed)
 	_game.chain_lost.connect(_on_chain_lost)
 	_on_score_changed(_game.score)
 	_on_lives_changed(_game.lives)
+	_on_level_started(_game.level)
 	_over_panel.visible = _game.state == Game.State.GAME_OVER
 	_on_stage_changed(_game.mission.status_text())
 	_on_chain_changed(_game.chain.chain, _game.chain.multiplier(), _game.chain.next_step_at())
@@ -192,6 +199,10 @@ func is_victory_shown() -> bool:
 	return _over_panel.visible and _victory
 
 
+func level_text() -> String:
+	return _level.text if _level.visible else ""
+
+
 func stage_text() -> String:
 	return _stage.text
 
@@ -240,7 +251,6 @@ func _on_run_started() -> void:
 	_over_panel.visible = false
 	_victory = false
 	_banner_left = 0.0
-	_twin_note_left = 0.0
 	_chain_lost_left = 0.0
 	_pop_left = 0.0
 	_glow_left = 0.0
@@ -261,8 +271,37 @@ func _on_chain_lost(_length: int) -> void:
 	_chain_lost_left = CHAIN_LOST_NOTE_TIME
 
 
+## A level opens with its number and name on the banner, every stage after that with
+## its own text.
 func _on_stage_changed(text: String) -> void:
 	_stage.text = text
+	var opening := _game.mission.phase == Mission.Phase.OPENING
+	_show_banner("LEVEL %d\n%s" % [_game.level, Levels.title(_game.level)] if opening else text)
+
+
+func _on_level_started(number: int) -> void:
+	_level.text = "LEVEL %d" % number
+	# The guns were made ready just now, which also ends twin shots of the run before.
+	_twin_note_left = 0.0
+	_show_fight(true)
+
+
+func _on_level_cleared(number: int) -> void:
+	_stage.text = ""
+	_show_banner("LEVEL %d\nCLEAR" % number)
+
+
+## Shows or hides what only means something in a fight; the hangar has its own text.
+func _show_fight(on: bool) -> void:
+	_level.visible = on
+	_stage.visible = on
+	_chain_box.visible = on
+	_hint.visible = _hint.visible and on
+	if not on:
+		_banner_left = 0.0
+
+
+func _show_banner(text: String) -> void:
 	_banner.text = text
 	_banner_left = BANNER_TIME
 
@@ -339,6 +378,10 @@ func _build() -> void:
 	_progress.size_flags_vertical = Control.SIZE_SHRINK_END
 	_chain_box.add_child(_progress)
 
+	_level = _label("Level", 26)
+	_level.position = Vector2(MARGIN, LEVEL_TOP)
+	root.add_child(_level)
+
 	_stage = _label("Stage", 32)
 	_stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_stage.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -395,12 +438,12 @@ func _build() -> void:
 	root.add_child(_alert)
 
 	_hint = _label("Hint", 32)
-	_hint.text = ("Left thumb: steer\nRight thumb: hold to fire" if _touch_controls()
-			else "Move: arrows, WASD or stick\nFire: hold Space or A")
+	_hint.text = ("Left thumb: steer\nRight thumb: hold to fire\nROLL: nothing can hit you" if _touch_controls()
+			else "Move: arrows, WASD or stick\nFire: hold Space or A\nRoll past danger: E, X or B")
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_hint.offset_top = 150.0
+	_hint.offset_top = 186.0
 	root.add_child(_hint)
 
 	_over_panel = PanelContainer.new()

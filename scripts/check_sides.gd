@@ -11,13 +11,14 @@ extends RefCounted
 ##            the check itself can fail (it is fed deliberately bad formations);
 ##   widths   the half width each ship claims is measured against what is really
 ##            drawn, ring and shield included, so the data check cannot be fooled;
-##   mission  a whole mission flown without a shot and without a hit looks at every
-##            live ship on every tick and prints the furthest sideways point;
-##   fairness a jet pushed against either edge cannot get past a row outside it, and
-##            wave 3 has a way through without a shot from anywhere the jet may be.
+##   levels   the waves of every level flown without a shot and without a hit, then
+##            the boss: it looks at every live ship on every tick and prints the
+##            furthest sideways point;
+##   edges    a jet pushed against either edge cannot get past a row outside it.
 
-## Where the jet may be when wave 3 starts: each edge, between, and the middle.
-const WAVE_3_STARTS: Array[float] = [-4.6, -2.3, 0.0, 2.3, 4.6]
+## Where the jet is put when a wave starts, one after the other: the edges, between
+## and the middle, so no way through depends on where the last wave ended.
+const STARTS: Array[float] = [-4.6, 2.3, 4.6, 0.0, -2.3]
 
 ## The points of every mesh measured so far: mesh -> its corner points, each once.
 static var _points_of := {}
@@ -25,9 +26,6 @@ static var _points_of := {}
 var _t: Node
 ## The furthest the jet's centre gets from the middle.
 var _jet_reach := Playfield.PLAYER_BOUNDS.end.x
-## The wave the bot is flying through and the run time when it started.
-var _wave := 0
-var _wave_start := 0.0
 
 
 func _init(runner: Node) -> void:
@@ -37,16 +35,18 @@ func _init(runner: Node) -> void:
 ## Every formation fits, the boss fits, and the measure is able to fail.
 func check_data() -> void:
 	var worst := INF
-	for wave: Array in Mission.WAVES:
-		for formation: Dictionary in wave:
-			var room := Mission.side_room(formation)
-			worst = minf(worst, room)
-			_t._expect(room >= 0.0, "every %s fits between the sides (room %.3f)" % [formation["kind"], room])
-			if formation["kind"] == "row":
-				var gap := int(formation["gap"])
-				_t._expect(gap >= 1 and gap <= Mission.ROW_SLOTS - 2,
-						"a row's gap is never an end slot, so no lane is free beside the row")
-				_check_row_ends(formation)
+	for level in range(1, Levels.count() + 1):
+		for wave: Array in Levels.waves(level):
+			for formation: Dictionary in wave:
+				var room := Mission.side_room(formation)
+				worst = minf(worst, room)
+				_t._expect(room >= 0.0, "level %d: every %s fits between the sides (room %.3f)" % [
+						level, formation["kind"], room])
+				if formation["kind"] == "row":
+					var gap := int(formation["gap"])
+					_t._expect(gap >= 1 and gap <= Mission.ROW_SLOTS - 2,
+							"a row's gap is never an end slot, so no lane is free beside the row")
+					_check_row_ends(formation)
 	print("SIDES least room left by a formation: %.3f" % worst)
 
 	# The check must be able to fail: the old V at x 2.5 puts a wing past the side,
@@ -150,7 +150,7 @@ func _check_row_ends(formation: Dictionary) -> void:
 
 ## A real row against a jet parked at each edge: it cannot slip past outside.
 func check_edges() -> void:
-	var formation: Dictionary = Mission.WAVES[1][0]
+	var formation: Dictionary = Levels.waves(1)[1][0]
 	for edge in [-_jet_reach, _jet_reach]:
 		await _t._reset_run()
 		_t._game.skip_to_wave(2)
@@ -166,32 +166,46 @@ func check_edges() -> void:
 	_t._expect(formation["kind"] == "row", "the edge check flew the first row of wave 2")
 
 
-## Flies the whole mission without a shot, steering through every gap and away
-## from every V, and looks at every live ship on every tick.
-func check_whole_mission() -> void:
-	await _t._reset_run()
-	_t._game.set_spawning(true)
-	_wave = 0
-	_t._game.stage_changed.connect(_on_stage_changed)
-
+## Flies the waves of every level without a shot and without a roll, and looks at
+## every live ship on every tick. The jet starts every wave from another place.
+func check_levels_unarmed() -> void:
 	var furthest := 0.0
 	var furthest_name := ""
 	var ships_seen := 0
-	var ticks := 0
-	while _t._game.mission.phase != Mission.Phase.BOSS and ticks < 6000:
-		await _dodge_one_tick()
-		ticks += 1
-		for ship in _t._game.enemies.alive():
-			ships_seen += 1
-			var edge: float = absf(ship.position.x) + ship.half_width
-			if edge > furthest:
-				furthest = edge
-				furthest_name = "%s at y %.1f" % [ship.name, ship.position.y]
-	var lives_after_waves: int = _t._game.lives
-	var shots: int = _t._game.guns.shots_fired
-	var kills: int = _t._game.kills
+	for level in range(1, Levels.count() + 1):
+		await _t._reset_run()
+		_t._game.skip_to_level(level)
+		_t._game.set_spawning(true)
+		var pilot := AutoPilot.new(_t._game, _t._player)
+		var hits := PackedStringArray()
+		var lives := Game.START_LIVES
+		var wave := 0
+		var ticks := 0
+		while _t._game.mission.phase != Mission.Phase.BOSS and not _t._game.is_over() and ticks < 6000:
+			if _t._game.mission.wave != wave:
+				wave = _t._game.mission.wave
+				_t._player.position.x = STARTS[(level + wave) % STARTS.size()]
+			pilot.fly()
+			await _t._ticks(1)
+			ticks += 1
+			if _t._game.lives < lives:
+				lives = _t._game.lives
+				hits.append("wave %d at %.1f s" % [_t._game.mission.wave, _t._game.mission._wave_time])
+			for ship in _t._game.enemies.alive():
+				ships_seen += 1
+				var edge: float = absf(ship.position.x) + ship.half_width
+				if edge > furthest:
+					furthest = edge
+					furthest_name = "%s at y %.1f" % [ship.name, ship.position.y]
+		print("LEVEL %d flown unarmed in %.0f s, hits: %s" % [level, ticks / 60.0, hits])
+		_t._expect(_t._game.guns.shots_fired == 0 and _t._game.kills == 0 and _t._game.ships_skipped == 0,
+				"level %d: the pilot shot nothing and every ship came" % level)
+		_t._expect(hits.is_empty() and _t._game.mission.phase == Mission.Phase.BOSS,
+				"level %d: there is a way through every wave without a shot or a roll (hits: %s)" % [level, hits])
+	_t._expect(ships_seen > 5000, "every live ship was looked at on every tick (%d ship-ticks)" % ships_seen)
 
-	# The boss goes through its three side positions with its shield up and down.
+	# The boss goes through its three side positions with its shield up and down; they
+	# are the same in every level.
 	_t._game.lives = 1000
 	var exposed := 0
 	var last_phase: int = _t._game.boss.phase
@@ -209,84 +223,9 @@ func check_whole_mission() -> void:
 			if edge > furthest:
 				furthest = edge
 				furthest_name = "the boss shield"
-	_t._game.stage_changed.disconnect(_on_stage_changed)
-
 	var limit := Playfield.HALF_VIEW_X - Playfield.SIDE_MARGIN
-	print("SIDES furthest drawn point reached in a whole mission: %.3f of %.3f (%s, %d ship-ticks)" % [
+	print("SIDES furthest drawn point reached in every level: %.3f of %.3f (%s, %d ship-ticks)" % [
 			furthest, Playfield.HALF_VIEW_X, furthest_name, ships_seen])
-	_t._expect(shots == 0 and kills == 0, "the bot shot nothing and killed nothing (%d shots, %d kills)" % [shots, kills])
-	_t._expect(lives_after_waves == Game.START_LIVES, "the bot flew all three waves without a hit (lives %d)" % lives_after_waves)
-	_t._expect(ships_seen > 1000, "every live ship was looked at on every tick (%d ship-ticks)" % ships_seen)
 	_t._expect(exposed == Boss.PATTERN.size(), "the boss went through all its side positions (%d)" % exposed)
 	_t._expect(furthest <= limit, "no ship was ever drawn past the sides: %.3f <= %.3f" % [furthest, limit])
 	await _t._reset_run()
-
-
-## Wave 3 has two Divers and a V on the screen together from 5.2 s. Wherever the jet
-## is when the wave starts, the same simple bot gets through without a shot or a hit.
-func check_wave_3_is_fair() -> void:
-	var unhurt := 0
-	for start in WAVE_3_STARTS:
-		await _t._reset_run()
-		_t._player.position.x = start
-		_t._game.stage_changed.connect(_on_stage_changed)
-		_t._game.set_spawning(true)
-		_t._game.skip_to_wave(3)
-		var ticks := 0
-		while _t._game.mission.phase == Mission.Phase.WAVE and ticks < 1200:
-			await _dodge_one_tick()
-			ticks += 1
-		_t._game.stage_changed.disconnect(_on_stage_changed)
-		var clean: bool = _t._game.lives == Game.START_LIVES and _t._game.guns.shots_fired == 0 \
-				and _t._game.mission.phase == Mission.Phase.BREATHER
-		unhurt += int(clean)
-		_t._expect(clean, "wave 3 can be flown from x %.1f without a shot or a hit (lives %d)" % [start, _t._game.lives])
-	print("SIDES wave 3 flown unarmed and unhurt from %d of %d starting places" % [unhurt, WAVE_3_STARTS.size()])
-	await _t._reset_run()
-
-
-func _on_stage_changed(text: String) -> void:
-	if text.begins_with("WAVE ") and not text.ends_with("CLEAR"):
-		_wave = int(text.substr(5))
-		_wave_start = _t._game.run_time
-
-
-## One tick of the bot that flies the waves without shooting.
-func _dodge_one_tick() -> void:
-	_t._player.position.x = move_toward(_t._player.position.x,
-			_dodge_target(_wave, _t._game.run_time - _wave_start), Player.SPEED / 60.0)
-	await _t._ticks(1)
-
-
-## Where the bot wants the jet `seconds` into wave `number`: in the gap of a row
-## that is about to cross its height, away from a V, otherwise where it is.
-func _dodge_target(number: int, seconds: float) -> float:
-	var here: float = _t._player.position.x
-	if number < 1:
-		return here
-	var crossing: float = (Playfield.TOP_Y - _t._player.position.y) / Scout.SPEED
-	for formation: Dictionary in Mission.WAVES[number - 1]:
-		var age := seconds - float(formation["delay"])
-		if formation["kind"] == "row":
-			if age >= crossing - 1.2 and age <= crossing + 0.5:
-				return Mission.row_gap_x(formation, maxf(age, crossing))
-		elif formation["kind"] == "v" and age >= crossing - 0.9 and age <= crossing + 1.0:
-			var point := float(formation["x"])
-			return 4.0 if absf(point) < 1.0 else -signf(point) * 3.0
-	return _away_from_dives(here)
-
-
-## Steps out of the way of a Diver that has locked on: sideways of its path, with
-## room to spare, at the jet's height.
-func _away_from_dives(here: float) -> float:
-	for ship: Enemy in _t._game.enemies.alive():
-		if not ship is Diver:
-			continue
-		var diver := ship as Diver
-		if diver.phase != Diver.Phase.LOCK and diver.phase != Diver.Phase.DIVE:
-			continue
-		var line_x: float = diver.position.x + diver.dive_direction.x \
-				* (diver.position.y - _t._player.position.y) / -diver.dive_direction.y
-		if absf(line_x - here) < 1.6:
-			return clampf(line_x + (1.8 if line_x <= here else -1.8), -_jet_reach, _jet_reach)
-	return here

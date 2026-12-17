@@ -8,7 +8,7 @@ extends Enemy
 
 const RADIUS := 0.55
 const POINTS := 10
-## Units a second down the screen.
+## Units a second down the screen at pace 1 (level 1).
 const SPEED := 7.0
 ## Seconds one full sway takes, from side to side and back.
 const SWAY_PERIOD := 2.4
@@ -27,6 +27,7 @@ var sway := 0.0
 var _mark: Node3D
 var _centre_x := 0.0
 var _age := 0.0
+var _speed := SPEED
 
 
 func _init() -> void:
@@ -42,12 +43,13 @@ func _init() -> void:
 
 
 ## Launches the scout at `start`. A `carrier` is marked and drops a crystal.
-## `amplitude` is its sway (see above).
-func launch_scout(start: Vector2, amplitude: float, carrier: bool) -> void:
+## `amplitude` is its sway (see above), `pace` the level's factor on its speed.
+func launch_scout(start: Vector2, amplitude: float, carrier: bool, pace := 1.0) -> void:
 	launch(start)
 	sway = amplitude
 	_centre_x = start.x
 	_age = 0.0
+	_speed = SPEED * pace
 	drops_crystal = carrier
 	half_width = drawn_half_width(carrier)
 	_mark.visible = carrier
@@ -66,7 +68,7 @@ static func sway_offset(amplitude: float, age: float) -> float:
 
 func step(delta: float, _jet_at: Vector2) -> void:
 	from = at()
-	position.y -= SPEED * delta
+	position.y -= _speed * delta
 	_age += delta
 	position.x = _centre_x + sway_offset(sway, _age)
 	# A scout that gets past costs nothing; it just leaves, and a carrier that

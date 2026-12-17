@@ -19,13 +19,23 @@ const TYPES = {
 	'.png': 'image/png',
 	'.json': 'application/json',
 };
-// Touch layout in view units (720 x 1280), from scripts/touch_joystick.gd, fire_button.gd
-// and mute_button.gd.
+// Touch layout in view units (720 x 1280), from scripts/touch_joystick.gd, fire_button.gd,
+// roll_button.gd and mute_button.gd.
 const STICK = [136, 1144];
 const STICK_REACH = 100;
 const FIRE = [584, 1144];
+const ROLL = [616, 956];
 const MUTE = [640, 148];
 const MIDDLE = [360, 640];
+// The hangar between two levels, row by row as scripts/hangar.gd lays it out: the height of
+// the middle of a row and its items from left to right, which share the width evenly.
+const HANGAR = [
+	{ y: 608, items: ['engine', 'rapid'] },
+	{ y: 726, items: ['guns', 'life'] },
+	{ y: 844, items: ['twin', 'roll'] },
+	{ y: 982, items: ['nighthawk', 'raptor', 'spirit'] },
+	{ y: 1110, items: ['take_off'] },
+];
 // Which finger is which: one for the stick, one for FIRE, one for everything else.
 const STICK_FINGER = 1;
 const FIRE_FINGER = 2;
@@ -124,11 +134,25 @@ function keyboardInput(page) {
 		return [direction < 0 ? 'ArrowLeft' : 'ArrowRight'];
 	};
 	return {
-		name: 'keyboard: arrows to steer, Space to fire, M to mute',
+		name: 'keyboard: arrows to steer, Space to fire, E to roll, M to mute',
 		restartName: 'Space (fire)',
 		focus: () => page.locator('#canvas').click({ position: { x: 5, y: 5 } }),
 		steer: (direction, fire) => hold([...(fire ? ['Space'] : []), ...steering(direction)]),
 		release: () => hold([]),
+		roll: () => page.keyboard.press('KeyE', { delay: 60 }),
+		// The cursor goes to the first item, down the left side, along the row, and takes it.
+		pick: async (id) => {
+			const row = HANGAR.findIndex((each) => each.items.includes(id));
+			const column = HANGAR[row].items.indexOf(id);
+			const keys = [
+				...HANGAR.map(() => 'ArrowUp'), 'ArrowLeft', 'ArrowLeft',
+				...Array(row).fill('ArrowDown'), ...Array(column).fill('ArrowRight'), 'Space',
+			];
+			for (const key of keys) {
+				await page.keyboard.press(key, { delay: 70 });
+				await page.waitForTimeout(70);
+			}
+		},
 		mute: () => page.keyboard.press('KeyM'),
 		restart: async () => {
 			await hold([]);
@@ -185,10 +209,10 @@ function touchInput(page) {
 		held = fingers;
 		return send(fingers);
 	};
-	const tap = async (at) => {
+	const tap = async (at, ms = 150) => {
 		const resting = held;
 		await place({ ...resting, [SPARE_FINGER]: at });
-		await page.waitForTimeout(150);
+		await page.waitForTimeout(ms);
 		await place(resting);
 	};
 	return {
@@ -201,6 +225,11 @@ function touchInput(page) {
 			...(fire ? { [FIRE_FINGER]: FIRE } : {}),
 		}),
 		release: () => place({}),
+		roll: () => tap(ROLL, 60),
+		pick: (id) => {
+			const { y, items } = HANGAR.find((each) => each.items.includes(id));
+			return tap([((items.indexOf(id) + 0.5) / items.length) * 720, y]);
+		},
 		mute: () => tap(MUTE),
 		restart: async () => {
 			await place({});
@@ -223,6 +252,36 @@ async function restartRun({ input, events }, limit = 4) {
 	return { started: null, presses: limit };
 }
 
+// Whether a level is won and the next one has not begun.
+function inHangar({ events }) {
+	const last = (pattern) => events.findLastIndex((event) => pattern.test(event.text));
+	return last(/^RUN level=/) < last(/^RUN level_clear/);
+}
+
+// Goes through the hangar with the normal input: waits until it opens, takes `upgrades` in
+// this order until no pick is left (a full one is passed over), changes to `plane` when one
+// is given, and takes off. Returns the game's line about the next level, or null.
+async function leaveHangar({ input, events }, { upgrades = Object.freeze(['life', 'guns', 'rapid', 'engine', 'twin', 'roll']), plane = null } = {}) {
+	await input.release();
+	const texts = () => events.map((event) => event.text);
+	const from = texts().findLastIndex((text) => /^RUN level_clear/.test(text));
+	const open = await waitFor(events, Math.max(from, 0), /^RUN hangar/, 20000);
+	let left = Number(/picks=(\d+)/.exec(open.text)[1]);
+	const take = async (id, answer, timeout = 1500) => {
+		const before = events.length;
+		await input.pick(id);
+		return waitFor(events, before, answer, timeout).catch(() => null);
+	};
+	for (const id of upgrades) {
+		if (left === 0) break;
+		const taken = await take(id, /^RUN upgrade/);
+		if (taken) left = Number(/picks_left=(\d+)/.exec(taken.text)[1]);
+	}
+	if (plane) await take(plane, /^RUN plane/);
+	const next = await take('take_off', /^RUN level=/, 5000);
+	return next && next.text;
+}
+
 function count(list, pattern) {
 	return list.filter((event) => pattern.test(event.text)).length;
 }
@@ -240,6 +299,6 @@ function waitFor(events, from, pattern, timeout) {
 }
 
 module.exports = {
-	readOptions, serve, launchOptions, openGame, restartRun, count, waitFor,
+	readOptions, serve, launchOptions, openGame, restartRun, inHangar, leaveHangar, count, waitFor,
 	STICK, STICK_REACH, FIRE, MUTE, STICK_FINGER, FIRE_FINGER, SPARE_FINGER,
 };

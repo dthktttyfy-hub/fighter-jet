@@ -1,31 +1,33 @@
-# The Vesper mission (issues #27, #28, #29)
+# The Vesper mission: what happens in a level (issues #27, #28, #29)
 
-The run is now one short, scripted mission instead of endless random drones. It takes
-about a minute to win (the boss arrives at about 35 s) and ends in a victory or a game over.
-Controls are unchanged.
+A level is a short, scripted mission: three waves and a boss. It takes about a minute to clear
+(in level 1 the boss arrives at about 35 s). Since #45 a run has **five levels** with a hangar
+between them; that, the upgrades, the planes and the barrel roll are in [LEVELS.md](LEVELS.md).
+The wave tables and times below are those of **level 1**, which is the mission as it was first built.
 
 ```
-GET READY -> WAVE 1 -> breather -> WAVE 2 -> breather -> WAVE 3 -> breather -> BOSS -> MISSION COMPLETE
+GET READY -> WAVE 1 -> breather -> WAVE 2 -> breather -> WAVE 3 -> breather -> BOSS -> HANGAR (last level: MISSION COMPLETE)
                                                                               |
-                                              3 lives lost at any point -> GAME OVER -> restart
+                                          last life lost at any point -> GAME OVER -> restart at level 1
 ```
 
 ## Where things live
 
 | What | File | Tune here |
 |---|---|---|
-| Waves, formations, timing, breathers | `scripts/mission.gd` | the `WAVES` table and the constants at the top |
+| Waves, formations, enemy speed and boss numbers of every level | `scripts/levels.gd` | the `LEVELS` list |
+| Breathers, slots and sway of a row | `scripts/mission.gd` | the constants at the top |
 | Alien eye boss, pulse fan, phases | `scripts/boss.gd` | the constants at the top |
 | Scout (look, speed, radius, points) and the ship pool | `scripts/scout.gd`, `scripts/enemies.gd` | `Scout.SPEED`, `Scout.RADIUS`, `Scout.POINTS`, `Enemies.SCOUT_POOL_SIZE` |
 | Diver (phases, speeds, hover time, radius, points) | `scripts/diver.gd` | `Diver.HOVER_TIME`, `Diver.LOCK_TIME`, `Diver.DIVE_SPEED`, `Diver.HOVER_Y`, `Enemies.DIVER_POOL_SIZE` |
-| Guns and twin shots | `scripts/guns.gd` | `Guns.TWIN_TIME`, `Guns.FIRE_INTERVAL`, the muzzles |
+| Guns and twin shots | `scripts/guns.gd` | `Guns.TWIN_TIME`, `Guns.FIRE_INTERVAL`, `Guns.MUZZLE_STEPS` |
 | Crystals | `scripts/crystals.gd` | `Crystals.SPEED`, `Crystals.RADIUS` |
 | Top and bottom edges of the field | `scripts/playfield.gd` | `Playfield.TOP_Y`, `Playfield.BOTTOM_Y` |
 | Chain steps (kills in a row and the multiplier at each) | `scripts/score_chain.gd` | the `ScoreChain.STEPS` table, one row per step |
 | Sound volumes, importance, voices; the sounds; the mute button | `scripts/sound_fx.gd`, `tools/make_sounds.py`, `scripts/mute_button.gd` | the `SoundFx.SOUNDS` table; see [SOUND.md](SOUND.md) |
 | Win, loss, lives, score rules | `scripts/game.gd` | `START_LIVES`, `PROTECTION_TIME`, `BOSS_SCORE` |
 | Wave banner, twin timer, boss bar, victory panel | `scripts/hud.gd` | |
-| Checks | `scripts/self_test.gd` and its parts `check_sides.gd`, `check_diver.gd`, `check_chain.gd`, `check_sound.gd`; in a browser `tools/play_check.cjs` and `tools/mission_check.cjs` | |
+| Checks | `scripts/self_test.gd` and its parts `check_*.gd`; in a browser `tools/play_check.cjs` and `tools/mission_check.cjs` | |
 
 `Mission` knows nothing about nodes. It only emits `scout_requested(at, sway, carrier)`, `diver_requested(x)`,
 `wave_started`, `breather_started` and `boss_called`, and `Game` launches the ships from the `Enemies` pool.
@@ -60,8 +62,8 @@ opening delay is 1.5 s. Restarting during a breather starts a clean run.
 Measured by the self-test with a shooting bot (seconds into the run):
 
 ```
-WAVE 1 1.53 | WAVE 1 CLEAR 7.38 | WAVE 2 10.40 | WAVE 2 CLEAR 17.07
-WAVE 3 20.08 | WAVE 3 CLEAR 32.47 | BOSS 34.48
+WAVE 1 1.53 | WAVE 1 CLEAR 7.18 | WAVE 2 10.20 | WAVE 2 CLEAR 17.67
+WAVE 3 20.68 | WAVE 3 CLEAR 32.80 | BOSS 34.82
 ```
 
 A human who misses shots takes longer, because a wave waits for its ships to die or leave.
@@ -86,12 +88,12 @@ Scout; the model kit is described in `docs/ENEMY_VESPER_DIVER.md`). A fixed pool
   one life and breaks it up, as with a Scout, and the blink protection after a hit works the same.
 - The warning is shape and movement as well as colour (a pulsing ring, a shaking ship, then a thin lane), and
   nothing flashes the whole screen.
-- Where they come from is data in `mission.gd`: `{"kind": "diver", "delay": s, "x": x}`. Wave 1 has none. Wave 2
+- Where they come from is data in `levels.gd`: `{"kind": "diver", "delay": s, "x": x}`. Wave 1 has none. Wave 2
   has two (x -3 at 6.0 s, x 3 at 6.9 s), after the second row has passed the jet. Wave 3 has two between its
   rows (x 3 at 4.0 s, x -3 at 4.7 s) and none after the last carrier V (10.4 s), so the crystal still reaches the boss.
 - **A Diver never dives while a row is crossing the jet's area.** The data check measures this for every Diver
   with the jet at any corner of its area (the line may be steepened, so the longest dive counts): at least 0.15 s
-  must be left, and the final data has 0.30 s. The suggested wave 3 times in the issue (4.0 s and 4.9 s) left
+  must be left, and level 1 has 0.30 s. The suggested wave 3 times in the issue (4.0 s and 4.9 s) left
   0.10 s, so the second Diver comes at 4.7 s.
 - At most 4 Divers are alive at once in the mission data; a fifth launch is refused (`ships_skipped`).
 - Phone-size pictures: [aiming](art/diver-aim.png), [locked](art/diver-lock.png), [diving](art/diver-dive.png).
@@ -110,7 +112,8 @@ update, on purpose, because they are the independent copy.
 | 25 and more | x3 |
 
 - Scout (10) and Diver (35) each add 1. The kill that reaches 10 or 25 already counts at the new step.
-- The boss bonus (`BOSS_SCORE` 250) is multiplied by the chain at that moment. Hits on the boss add nothing.
+- The boss bonus (`BOSS_SCORE` 250 x the level) is multiplied by the chain at that moment. Hits on the boss add nothing.
+- The chain goes on through the hangar into the next level.
 - A lost life sets the chain to 0. A ship that breaks up on the jet scores nothing and adds nothing. A ship that gets past
   is no hit and no kill. A new run starts at 0.
 - **Same tick:** the shots are resolved first, then contacts. A kill and a hit in one tick therefore count the kill at the
@@ -122,9 +125,11 @@ update, on purpose, because they are the independent copy.
   game-over and victory panels show `LONGEST CHAIN n`. The readout sits at x 32, y 98 (`Hud.CHAIN_TOP`) and a check
   proves it clears score, lives, wave text, twin timer and the boss bar at 720x1280 with a 4-digit score.
 - `RUN` lines: `RUN kill score=S points=P base=B mult=M chain=N`, `RUN hit lives=L chain_lost=N`,
-  `RUN victory score=S bonus=P base=B mult=M longest=N`, `RUN over score=S longest=N`. The script
+  `RUN level_clear level=N score=S bonus=P base=B mult=M picks=N`, `RUN victory score=S bonus=P base=B mult=M longest=N`,
+  `RUN over score=S longest=N`. The script
   `python tools/run_total.py LOG` replays them with its own copy of the steps and fails when a score differs;
-  `tools/check.sh` runs it on the self-test log, which must hold runs with and without a lost chain.
+  `tools/check.sh` runs it on the self-test log, which must hold runs with and without a lost chain and one run
+  through all five levels.
 
 Pictures: [4 kills](art/chain-4.png), [x2](art/chain-10.png), [x3](art/chain-25.png), [chain lost](art/chain-lost.png)
 (the start hint and the wave banner in them come from the staging, not from the chain).
@@ -135,12 +140,12 @@ Pictures: [4 kills](art/chain-4.png), [x2](art/chain-10.png), [x3](art/chain-25.
 - Only a **shot** kill drops the crystal. Ramming it or letting it escape drops nothing.
 - The crystal falls at 3.0 units/s. Flying the jet into it starts **twin shots for 8.0 s**.
   Collecting another one during that time resets the timer to 8.0 s; it never stacks.
-- Twin shots end on timer, game over, victory and restart. The HUD shows `TWIN SHOT n.n`,
+- Twin shots end on timer, at the end of a level, game over and restart. The HUD shows `TWIN SHOT n.n`,
   blinks under 2 s and shows `TWIN SHOT ENDED` for 1.2 s.
 - The jet already fired two guns, so twin shots add a second, outer pair (four shots per
   volley, drawn in cyan). Cadence is unchanged. The Architect accepted this reading.
 - **The wave 3 crystal is for the boss.** A bot that keeps the jet at its normal height and picks
-  the crystal up leaves **2.42 s** of twin shot when the eye first opens (needs at least 2.0 s of
+  the crystal up leaves **2.37 s** of twin shot when the eye first opens (needs at least 2.0 s of
   the 3.0 s opening; the check is `_check_crystal_reaches_boss`). Before the retune it left 0.40 s.
   Three timings produce this: the crystal falls at 3.0 (was 3.5), the boss enters in 1.6 s (was
   2.5) and the breather before it is 2.0 s (was 2.5).
@@ -166,15 +171,15 @@ is about 48 hits with normal fire and more with twin shots: expect one to two wi
 shield do nothing.
 
 Victory is checked before contacts in the same tick, so killing the boss on the tick the jet is hit
-still wins. When the run ends the boss and its pulses freeze. Victory scores `BOSS_SCORE` 250, shows
+still wins. When the run ends the boss and its pulses freeze. The boss of the last level shows
 `MISSION COMPLETE`, and restart uses the same lockout as game over, so a held fire button cannot skip
-the screen. Replay starts a fresh run from `GET READY`.
+the screen. Replay starts a fresh run from level 1.
 
 ## Tests
 
 ```
 export GODOT="$HOME/Apps/Godot/Godot_v4.7.2-stable_win64_console.exe"
-bash tools/check.sh                       # import + self-test, 911 checks
+bash tools/check.sh                       # import + self-test, about 2200 checks, 7 minutes
 bash tools/build_web.sh                   # build/web
 bash tools/build_web.sh --debug           # build/web-debug (self-test hook)
 node tools/web_check.cjs build/web-debug --selftest
@@ -197,7 +202,8 @@ only this script stops early.
 Console lines used by the browser check: `RUN start`, `RUN stage=<text>`, `RUN kill score=N ...`,
 `RUN hit lives=N ...`, `RUN over score=N ...`, `RUN victory score=N ...` (the fields after the first are in the
 chain section above), `RUN twin on|off`,
-`RUN crystal dropped|collected`, `RUN boss <phase>`.
+`RUN crystal dropped|collected`, `RUN boss <phase>`, `RUN roll`, `RUN level=N plane=.. speed=.. interval=.. guns=.. twin=.. roll=..`
+(the jet at the start of every level), `RUN hangar level=N picks=N`, `RUN upgrade <id> step=N picks_left=N lives=N`, `RUN plane <id>`.
 
 ## Pictures
 
@@ -205,7 +211,7 @@ chain section above), `RUN twin on|off`,
 "$HOME/Apps/Godot/Godot_v4.7.2-stable_win64.exe" --path . --resolution 720x1280 -- --shot=out.png --wave=2
 ```
 
-Stages: `--wave=1|2|3`, `--diver-aim`, `--diver-lock`, `--diver-dive`, `--chain=4|10|25`, `--chain-lost`, `--muted` (sound off, with any stage), `--crystal`, `--twin`, `--boss-warning`, `--boss-open`, `--victory`.
+Stages: `--wave=1|2|3`, `--diver-aim`, `--diver-lock`, `--diver-dive`, `--chain=4|10|25`, `--chain-lost`, `--muted` (sound off, with any stage), `--crystal`, `--twin`, `--boss-warning`, `--boss-open`, `--victory`, and those in [LEVELS.md](LEVELS.md).
 The debug hook `Game.skip_to_wave(n)` (n above 3 calls the boss) exists for these and for tests.
 
 Phone-size (720x1280) pictures from those stages: [wave 1](art/mission-wave1.png), [wave 2](art/mission-wave2.png), [wave 3](art/mission-wave3.png),
@@ -215,7 +221,7 @@ Phone-size (720x1280) pictures from those stages: [wave 1](art/mission-wave1.png
 
 ## Known limits
 
-- The browser self-test takes about 5 minutes in Chromium and 3 in WebKit on GitHub, where the whole browser job takes about 11 of its 25 minutes.
+- The browser self-test takes about 7 minutes in Chromium and 7 in WebKit on GitHub, where the whole browser job takes about 17 of its 45 minutes.
 - Boss health, the 3 s window and the fan gaps are untested on a real phone; they are values to tune.
-- `play_check` stops as wave 2 starts; `mission_check` flies on through the boss. GitHub runs neither: its computers have no graphics card and draw too slowly to play on.
+- `play_check` stops as wave 2 starts; `mission_check` flies on through the boss and the hangar into level 2. GitHub runs neither: its computers have no graphics card and draw too slowly to play on.
 - The five-wave plan, the other enemy types and the cruiser in `GAME_DESIGN.md` are future work.

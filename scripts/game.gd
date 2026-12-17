@@ -1,7 +1,7 @@
 class_name Game
 extends Node3D
-## The arcade loop and its rules: run state, lives, score, hit and contact
-## decisions, game over, victory and restart.
+## The arcade loop and its rules: run state, levels, lives, score, hit and contact
+## decisions, the choices in the hangar, game over, victory and restart.
 ##
 ## Game calls its parts and decides what happens between them; the parts never
 ## reach back into Game. Enemies (scripts/enemies.gd, one type per ship) own the
@@ -9,6 +9,12 @@ extends Node3D
 ## Crystals (scripts/crystals.gd) the pick-ups, Effects (scripts/effects.gd) the
 ## bursts, Mission (scripts/mission.gd) the waves and Boss (scripts/boss.gd) the
 ## eye and its pulses. Tuning lives with each owner; docs/MISSION.md lists every number.
+##
+## A run is the levels of scripts/levels.gd, one after the other. _begin_level() is
+## the one place that hands the numbers of a level and of the jet (scripts/loadout.gd)
+## to the parts. After each boss but the last the run waits in the hangar: the screen
+## (scripts/hangar.gd) calls choose_upgrade(), choose_plane() and take_off(), and the
+## rules for those choices are here.
 ##
 ## Everything that moves is a simple primitive taken from a fixed pool, so a long
 ## run never creates or frees nodes. Hits are circle tests on the gameplay plane
@@ -21,7 +27,7 @@ extends Node3D
 ##
 ## One physics tick, in order: guns, mission, twin timer and boss; then every
 ## shot, ship and crystal moves; then shots are resolved (ships, then the boss,
-## which may win the run); then, only if the run is still going, the jet's
+## which may clear the level or win the run); then, only if the run is still going, the jet's
 ## contacts (crystals, ships, pulses, boss body). So when a shot that defeats the
 ## boss lands in the same tick as a fatal contact, victory wins. For the same reason
 ## a kill and a hit in one tick are scored in that order: the kill counts at the
@@ -36,12 +42,22 @@ signal lives_changed(lives: int)
 ## The player lost a life; `lives` is what is left.
 signal player_hit(lives: int)
 signal run_ended(score: int)
-## The boss fell; `score` is the final score.
+## A level starts: the first one of a run, or the next one after the hangar.
+signal level_started(number: int)
+## The boss of a level that is not the last one fell.
+signal level_cleared(number: int)
+## The jet is in the hangar and choices are taken from now on.
+signal hangar_opened
+## A choice in the hangar was accepted: `what` is the id of an upgrade or a plane.
+signal loadout_changed(what: String)
+## The boss of the last level fell; `score` is the final score.
 signal victory(score: int)
 ## Twin shots turned on (a crystal was collected) or off (the time ran out).
 signal twin_changed(active: bool)
 ## The guns fired a volley (one signal for the whole volley, twin or not).
 signal volley_fired(twin: bool)
+## The jet started a barrel roll.
+signal jet_rolled
 ## A ship was shot down.
 signal ship_destroyed
 ## A Diver locked on to the jet.
@@ -56,7 +72,7 @@ signal chain_lost(length: int)
 ## The mission moved on: "GET READY", "WAVE 2", "WAVE 2 CLEAR" or "BOSS".
 signal stage_changed(text: String)
 
-enum State { PLAYING, GAME_OVER, VICTORY }
+enum State { PLAYING, HANGAR, GAME_OVER, VICTORY }
 
 const START_LIVES := 3
 ## After a hit the jet cannot be hit again for this long, and it blinks.
@@ -66,7 +82,14 @@ const BLINK_HZ := 10.0
 ## after this long. The restart key works at once.
 const RESTART_LOCKOUT := 0.7
 const PLAYER_START := Vector3(0.0, -6.0, 0.0)
+## For the boss of level 1; every level's boss is worth this times its number.
 const BOSS_SCORE := 250
+## The boss goes up in smoke for this long before the hangar opens. Presses before
+## that do nothing, so a fire button held from the fight never picks anything.
+const HANGAR_DELAY := 1.5
+## Where the jet is shown in the hangar, and how much larger than in flight.
+const HANGAR_SPOT := Vector3(0.0, 6.5, 0.0)
+const HANGAR_SIZE := 2.0
 
 ## Where the player's jet is; its collision sphere sets the contact radius.
 @export var player_path := NodePath("../Playfield/Player")
@@ -74,6 +97,10 @@ const BOSS_SCORE := 250
 var state := State.PLAYING
 var score := 0
 var lives := START_LIVES
+## The level that is played, from 1; in the hangar the one just cleared.
+var level := 1
+## Upgrades the player may still pick in the hangar.
+var picks_left := 0
 var kills := 0
 ## The best score in this session; not saved.
 var best_score := 0
@@ -91,12 +118,17 @@ var crystals := Crystals.new()
 var effects := Effects.new()
 ## The scoring chain (scripts/score_chain.gd): the rules for the points of a kill.
 var chain := ScoreChain.new()
+## The plane and the upgrades of this run (scripts/loadout.gd).
+var loadout := Loadout.new()
 
 var _player: Player
 var _player_radius := 0.22
 var _spawning := true
 var _protection := 0.0
+## Seconds since the fighting stopped, in the hangar or on an end screen.
 var _over_time := 0.0
+var _hangar_open := false
+var _hit_this_level := false
 var _touch_restart := false
 var _fire_button: FireButton
 
@@ -122,6 +154,7 @@ func _ready() -> void:
 	guns.twin_changed.connect(_on_twin_changed)
 	guns.volley_fired.connect(volley_fired.emit)
 	enemies.diver_locked.connect(_on_diver_locked)
+	_player.rolled.connect(_on_jet_rolled)
 	restart()
 
 
@@ -137,6 +170,10 @@ func _physics_process(delta: float) -> void:
 		_update_mission(delta)
 		guns.update_twin(delta)
 		boss.update(delta)
+	elif state == State.HANGAR:
+		_over_time += delta
+		if not _hangar_open and _over_time >= HANGAR_DELAY:
+			_open_hangar()
 	else:
 		# A finished run freezes the boss and its pulses where they are.
 		_over_time += delta
@@ -152,34 +189,56 @@ func _physics_process(delta: float) -> void:
 	effects.update(delta)
 
 
-## Starts a fresh run: full lives, no score, an empty sky, wave 1 next and the
-## jet back home.
+## Starts a fresh run: full lives, no score, the Nighthawk without upgrades and
+## level 1.
 func restart() -> void:
-	clear_field()
-	state = State.PLAYING
 	score = 0
 	lives = START_LIVES
 	kills = 0
 	run_time = 0.0
 	ships_skipped = 0
-	mission.reset()
-	guns.reset()
 	chain.reset()
-	_protection = 0.0
-	_over_time = 0.0
-	_touch_restart = false
-	_player.position = PLAYER_START
-	_player.velocity = Vector2.ZERO
-	(_player.get_node("BankPivot") as Node3D).rotation = Vector3.ZERO
-	_player.visible = true
-	_player.set_physics_process(true)
-	_player.reset_physics_interpolation()
+	loadout.reset()
 	print("RUN start")
 	run_started.emit()
-	_announce_stage()
+	_begin_level(1)
 	score_changed.emit(score)
 	lives_changed.emit(lives)
 	_emit_chain()
+
+
+## Starts a level from an empty sky, with wave 1 next and the jet back home. Score,
+## lives, chain and upgrades stay as they are.
+func _begin_level(number: int) -> void:
+	level = number
+	state = State.PLAYING
+	picks_left = 0
+	_protection = 0.0
+	_over_time = 0.0
+	_hangar_open = false
+	_hit_this_level = false
+	_touch_restart = false
+	mission.waves = Levels.waves(level)
+	enemies.pace = Levels.pace(level)
+	boss.configure(Levels.boss(level))
+	_fit_jet()
+	clear_field()
+	mission.reset()
+	guns.reset()
+	_player.place(PLAYER_START)
+	_player.set_physics_process(true)
+	print("RUN level=%d plane=%s speed=%.2f interval=%.4f guns=%d twin=%.1f roll=%.1f" % [
+			level, loadout.plane, loadout.speed(), loadout.fire_interval(),
+			guns.muzzles.size(), loadout.twin_time(), loadout.roll_wait()])
+	level_started.emit(level)
+	_announce_stage()
+
+
+## Hands the jet's plane and upgrades to the parts that use them.
+func _fit_jet() -> void:
+	_player.configure(loadout.speed(), loadout.roll_wait())
+	_player.show_plane(loadout.plane)
+	guns.configure(loadout.fire_interval(), loadout.gun_step(), loadout.twin_time())
 
 
 ## Removes every shot, ship, crystal, pulse and effect, leaving the run state alone.
@@ -198,7 +257,13 @@ func set_spawning(on: bool) -> void:
 	_spawning = on
 
 
-## Jumps the mission to a wave (1 to 3), or to the boss for a larger number, from
+## Starts a level at once, as if the ones before it were cleared. For the automated
+## checks and the picture tool; the normal game never calls it.
+func skip_to_level(number: int) -> void:
+	_begin_level(number)
+
+
+## Jumps the mission to a wave of this level, or to the boss for a larger number, from
 ## a clean sky. For the automated checks and the picture tool; the normal game
 ## never calls it.
 func skip_to_wave(number: int) -> void:
@@ -207,14 +272,66 @@ func skip_to_wave(number: int) -> void:
 	_announce_stage()
 
 
-## True while the jet blinks after a hit and cannot be hit again.
+## True while nothing can hit the jet: it blinks after a hit, or it rolls.
 func is_protected() -> bool:
-	return _protection > 0.0
+	return _protection > 0.0 or _player.is_rolling()
+
+
+## True when the run is over, won or lost.
+func is_over() -> bool:
+	return state == State.GAME_OVER or state == State.VICTORY
 
 
 ## True when fire or a tap may restart a finished run.
 func restart_unlocked() -> bool:
-	return state != State.PLAYING and _over_time >= RESTART_LOCKOUT
+	return is_over() and _over_time >= RESTART_LOCKOUT
+
+
+## How many levels of this run are done: what opens the planes.
+func levels_cleared() -> int:
+	return level - 1 if state == State.PLAYING or state == State.GAME_OVER else level
+
+
+## True while the hangar takes choices.
+func is_hangar_open() -> bool:
+	return state == State.HANGAR and _hangar_open
+
+
+func can_upgrade(id: String) -> bool:
+	return is_hangar_open() and picks_left > 0 and not loadout.is_full(id)
+
+
+## Picks an upgrade in the hangar. Returns whether it was taken.
+func choose_upgrade(id: String) -> bool:
+	if not can_upgrade(id):
+		return false
+	loadout.upgrade(id)
+	picks_left = 0 if loadout.is_complete() else picks_left - 1
+	if id == Upgrades.LIFE:
+		lives += 1
+		lives_changed.emit(lives)
+	print("RUN upgrade %s step=%d picks_left=%d lives=%d" % [id, loadout.step(id), picks_left, lives])
+	loadout_changed.emit(id)
+	return true
+
+
+## Picks a plane in the hangar. Returns whether it is open and not flown already.
+func choose_plane(id: String) -> bool:
+	if not is_hangar_open() or id == loadout.plane or not Planes.is_open(id, levels_cleared()):
+		return false
+	loadout.plane = id
+	_player.show_plane(id)
+	print("RUN plane %s" % id)
+	loadout_changed.emit(id)
+	return true
+
+
+## Leaves the hangar for the next level, once every pick is used. Returns whether it did.
+func take_off() -> bool:
+	if not is_hangar_open() or picks_left > 0:
+		return false
+	_begin_level(level + 1)
+	return true
 
 
 ## True when a circle moving from `from` to `to` touches a circle of the given
@@ -243,6 +360,11 @@ func _update_mission(delta: float) -> void:
 func _on_twin_changed(active: bool) -> void:
 	print("RUN twin %s" % ("on" if active else "off"))
 	twin_changed.emit(active)
+
+
+func _on_jet_rolled() -> void:
+	print("RUN roll")
+	jet_rolled.emit()
 
 
 func _on_scout_requested(at: Vector2, sway: float, carrier: bool) -> void:
@@ -318,24 +440,55 @@ func _resolve_boss_hits() -> void:
 			Boss.Hit.DAMAGE:
 				effects.start(shot.at(), 0.35)
 			Boss.Hit.DEFEATED:
-				_win(boss_at)
+				if Levels.is_last(level):
+					_win(boss_at)
+				else:
+					_clear_level(boss_at)
 				return
 
 
+## The last boss fell: the run is won.
 func _win(boss_at: Vector2) -> void:
-	state = State.VICTORY
+	var paid := _finish_fight(State.VICTORY, boss_at)
+	print("RUN victory %s longest=%d" % [paid, chain.longest])
+	victory.emit(score)
+	score_changed.emit(score)
+
+
+## A boss fell and there is a next level: the run goes on in the hangar.
+func _clear_level(boss_at: Vector2) -> void:
+	var paid := _finish_fight(State.HANGAR, boss_at)
+	picks_left = 1 if _hit_this_level else 2
+	if loadout.is_complete():
+		picks_left = 0
+	print("RUN level_clear level=%d %s picks=%d" % [level, paid, picks_left])
+	level_cleared.emit(level)
+	score_changed.emit(score)
+
+
+## Stops the fight in `next` and pays the boss bonus. Returns the numbers for the log.
+func _finish_fight(next: State, boss_at: Vector2) -> String:
+	state = next
 	_over_time = 0.0
 	_protection = 0.0
 	_player.visible = true
-	var bonus := chain.scaled(BOSS_SCORE)
+	var base := BOSS_SCORE * level
+	var bonus := chain.scaled(base)
 	score += bonus
 	best_score = maxi(best_score, score)
 	guns.set_twin_time(0.0)
 	effects.start(boss_at, 3.0)
-	print("RUN victory score=%d bonus=%d base=%d mult=%d longest=%d" % [
-			score, bonus, BOSS_SCORE, chain.multiplier(), chain.longest])
-	victory.emit(score)
-	score_changed.emit(score)
+	return "score=%d bonus=%d base=%d mult=%d" % [score, bonus, base, chain.multiplier()]
+
+
+## The smoke is gone: the jet is parked, larger, and the player can choose.
+func _open_hangar() -> void:
+	_hangar_open = true
+	clear_field()
+	_player.set_physics_process(false)
+	_player.place(HANGAR_SPOT, HANGAR_SIZE)
+	print("RUN hangar level=%d picks=%d" % [level, picks_left])
+	hangar_opened.emit()
 
 
 ## A ship shot down: it is worth its points at the chain's multiplier and a carrier
@@ -365,7 +518,7 @@ func _resolve_contacts() -> void:
 		guns.start_twin()
 		print("RUN crystal collected")
 		crystal_collected.emit()
-	# A hit leaves the jet immune for a moment; it takes nothing and spends nothing.
+	# A jet that was just hit or that rolls is immune; it takes nothing and spends nothing.
 	if is_protected():
 		return
 	for ship in enemies.ships:
@@ -384,6 +537,7 @@ func _resolve_contacts() -> void:
 
 func _lose_life() -> void:
 	lives -= 1
+	_hit_this_level = true
 	var lost := chain.hit()
 	print("RUN hit lives=%d chain_lost=%d" % [lives, lost])
 	player_hit.emit(lives)

@@ -215,8 +215,21 @@ func check_events() -> void:
 
 	await _t._until_phase(Boss.Phase.EXPOSED)
 	boss.health = 1
-	await _expect_once("the boss falling", "victory", func() -> void:
+	await _expect_once("the boss falling", "level_clear", func() -> void:
 		game.guns.fire_shot(Vector2(boss.position.x, boss.position.y - 0.9), false))
+	await _t._ticks(int(Game.HANGAR_DELAY * 60.0) + 5)
+	await _expect_once("an upgrade picked", "upgrade", func() -> void:
+		game.choose_upgrade(Upgrades.ENGINE))
+
+	await _t._start_boss(1000, Levels.count())
+	await _t._until_phase(Boss.Phase.EXPOSED)
+	boss.health = 1
+	await _expect_once("the last boss falling", "victory", func() -> void:
+		game.guns.fire_shot(Vector2(boss.position.x, boss.position.y - 0.9), false))
+
+	await _t._reset_run()
+	await _expect_once("a barrel roll", "roll", func() -> void:
+		_t._player.roll(0.0))
 
 	await _t._reset_run()
 	game.lives = 1
@@ -407,7 +420,7 @@ func check_layout() -> void:
 	_t._expect(hud.score_text() == "SCORE 9999" and hud.twin_text().begins_with("TWIN SHOT"),
 			"the layout is measured with a 4-digit score and the twin timer (%s, %s)" % [hud.score_text(), hud.twin_text()])
 	var others := {"chain": hud.chain_rect()}
-	for name in ["Score", "Lives", "Stage", "Twin", "Hint", "BossBar", "Banner", "Alert", "GameOver"]:
+	for name in ["Score", "Lives", "Level", "Stage", "Twin", "Hint", "BossBar", "Banner", "Alert", "GameOver"]:
 		var node: Control = hud.find_child(name, true, false)
 		_t._expect(node != null, "the HUD has %s" % name)
 		if node != null:
