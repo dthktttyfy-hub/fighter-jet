@@ -69,24 +69,38 @@ There are no free picks: choose a tile, then press BUY or EQUIP, then CONTINUE (
 
 | Gear | CR | What it does | Most |
 |---|---|---|---|
-| ENGINE | 250 | 10% more speed | 2 |
-| HANDLING | 250 | roll ready 0.8 s sooner, 5% more speed | 1 |
-| HEAVY CANNON | 400 | bigger bolts; a hit on the boss counts twice | 1 |
-| RAPID FIRE | 350 | 12% less time between two volleys | 2 |
-| MISSILES | 500 | a straight missile leaves while you hold fire, one every 1.3 s | 1 |
-| HOMING | 450 | the missiles steer to a target; needs MISSILES | 1 |
-| SHIELD | 300 | takes one hit: no life and no chain lost | 1 at a time |
-| MAGNET | 200 | crystals within 3.5 units fly to the jet | 1 |
-| REPAIR | 400 | one life more | up to 5 lives |
+| ENGINE | 400 | 10% more speed | 2 |
+| HANDLING | 400 | roll ready 0.8 s sooner, 5% more speed | 1 |
+| HEAVY CANNON | 600 | bigger bolts; a hit on the boss counts twice | 1 |
+| RAPID FIRE | 500 | 12% less time between two volleys | 2 |
+| MISSILES | 750 | a straight missile leaves while you hold fire, one every 1.3 s | 1 |
+| HOMING | 650 | the missiles steer to a target; needs MISSILES | 1 |
+| SHIELD | 450 | takes one hit: no life and no chain lost | 1 at a time |
+| MAGNET | 300 | crystals within 3.5 units fly to the jet | 1 |
+| REPAIR | 600 | one life more | up to 5 lives |
 
 **Planes are yours for good.** Switching between owned planes is free.
 
 | Plane | CR | On sale after | Speed | Guns | Extra |
 |---|---|---|---|---|---|
 | **Nighthawk** | 0 | the start | 9.0 units/s | 2, every 0.125 s | balanced |
-| **Raptor** | 900 | level 1 | x1.15 | 12% slower fire | roll ready 0.5 s sooner |
-| **Spirit** | 2200 | level 2 | x0.88 | one gun step more | twin shots 3 s longer |
-| **SR-71 Blackbird** | 3600 | level 3 | x1.30 | 30% slower fire | roll ready 1.2 s sooner |
+| **Raptor** | 1200 | level 1 | x1.15 | 12% slower fire | roll ready 0.5 s sooner |
+| **Spirit** | 3000 | level 2 | x0.88 | one gun step more | twin shots 3 s longer |
+| **SR-71 Blackbird** | 7500 | level 3 | x1.30 | 30% slower fire | roll ready 1.2 s sooner |
+
+**Why these prices.** Level 1 pays about 1300 CR to an ordinary pilot (three kills in four, one
+hit a level) and at most about 2600 to a perfect one, so the first stop is a real choice: the Raptor
+or two or three pieces of gear. Saving everything buys the SR-71 at the stop after level 3 for a good
+or perfect pilot and after level 3 or 4 for an ordinary one; a weaker pilot gets there after level 4
+or over more than one run, since the balance is kept. Gear lasts one run, so a whole ordinary run
+(about 18700 CR) still buys most of it along the way. Nothing has to be bought: the self-test wins a
+whole run without a purchase.
+
+| Pilot, saving everything | after L1 | after L2 | after L3 | after L4 |
+|---|---|---|---|---|
+| perfect (every ship, no hit) | 2610 | 6690 | 11775 | 18000 |
+| ordinary (3 in 4 ships, 1 hit a level) | 1280 | 4050 | 7990 | 12760 |
+| weak (3 in 5 ships, 2 hits a level) | 985 | 2745 | 5105 | 8225 |
 
 All planes have the same small hit circle (radius 0.22). Planes and gear do not stack with
 themselves: the jet is worked out again from the plane and the fitted gear each time.
@@ -94,7 +108,9 @@ themselves: the jet is worked out again from the plane and the fitted gear each 
 **Controls.** Touch or mouse: tap a tile, then the button. Keyboard or gamepad: arrows or stick move
 the white frame; fire or Enter on a tile jumps to the button, and on the button it presses it. `H`
 or the gamepad's Y button opens the hangar where the button is shown. The menu takes no press for
-0.35 s after it opens or sells, so a held or double press buys nothing by accident.
+0.35 s after it opens or sells, so a held or double press buys nothing by accident. Between two
+levels the two buttons at the bottom wait 1 s after the menu opens (they are drawn dim until then):
+they lie under FIRE and the stick, and a tap still meant for the fight must not skip the shop.
 
 ## The save
 

@@ -27,15 +27,25 @@ const FIRE = [584, 1144];
 const ROLL = [616, 956];
 const MUTE = [640, 148];
 const MIDDLE = [360, 640];
-// The hangar between two levels, row by row as scripts/hangar.gd lays it out: the height of
-// the middle of a row and its items from left to right, which share the width evenly.
-const HANGAR = [
-	{ y: 608, items: ['engine', 'rapid'] },
-	{ y: 726, items: ['guns', 'life'] },
-	{ y: 844, items: ['twin', 'roll'] },
-	{ y: 982, items: ['nighthawk', 'raptor', 'spirit'] },
-	{ y: 1110, items: ['take_off'] },
-];
+// The hangar, as scripts/hangar.gd lays it out: the middle of every item it can show. Gear
+// (scripts/catalog.gd) and planes (scripts/planes.gd) fill two columns in their order there.
+const GEAR = ['engine', 'handling', 'cannon', 'rapid', 'rack', 'homing', 'shield', 'magnet', 'repair'];
+const PLANES = ['nighthawk', 'raptor', 'spirit', 'sr71'];
+const HANGAR = {
+	tab_gear: [192.5, 582],
+	tab_planes: [527.5, 582],
+	action: [232, 1172],
+	take_off: [567, 1172],
+	...Object.fromEntries(GEAR.map((id, i) => [id, [192.5 + (i % 2) * 335, 684 + Math.floor(i / 2) * 96]])),
+	...Object.fromEntries(PLANES.map((id, i) => [id, [192.5 + (i % 2) * 335, 750 + Math.floor(i / 2) * 234]])),
+};
+// Where the button into the hangar is at the start of a run and on the end panels
+// (scripts/hangar_button.gd).
+const HANGAR_BUTTON = { start: [360, 608], end: [360, 964] };
+// The hangar ignores presses on its two big buttons for a moment after it opens and after
+// a purchase (Hangar.OPEN_LOCK and PRESS_LOCK, in game time); these waits are longer.
+const OPEN_WAIT_MS = 1500;
+const BUY_WAIT_MS = 700;
 // Which finger is which: one for the stick, one for FIRE, one for everything else.
 const STICK_FINGER = 1;
 const FIRE_FINGER = 2;
@@ -140,19 +150,19 @@ function keyboardInput(page) {
 		steer: (direction, fire) => hold([...(fire ? ['Space'] : []), ...steering(direction)]),
 		release: () => hold([]),
 		roll: () => page.keyboard.press('KeyE', { delay: 60 }),
-		// The cursor goes to the first item, down the left side, along the row, and takes it.
-		pick: async (id) => {
-			const row = HANGAR.findIndex((each) => each.items.includes(id));
-			const column = HANGAR[row].items.indexOf(id);
-			const keys = [
-				...HANGAR.map(() => 'ArrowUp'), 'ArrowLeft', 'ArrowLeft',
-				...Array(row).fill('ArrowDown'), ...Array(column).fill('ArrowRight'), 'Space',
-			];
-			for (const key of keys) {
-				await page.keyboard.press(key, { delay: 70 });
-				await page.waitForTimeout(70);
-			}
+		// The cursor goes up to the tabs, opens the one the item is on, goes down to the
+		// item's row and across to it, and chooses it, which moves the cursor to the button.
+		choose: async (id) => {
+			const list = PLANES.includes(id) ? PLANES : GEAR;
+			const index = list.indexOf(id);
+			await keys(page, [
+				...Array(9).fill('ArrowUp'), 'ArrowLeft', 'ArrowLeft', ...(list === PLANES ? ['ArrowRight'] : []), 'Space',
+				...Array(Math.floor(index / 2) + 1).fill('ArrowDown'), 'ArrowLeft', ...Array(index % 2).fill('ArrowRight'), 'Space',
+			]);
 		},
+		// The bottom row: the button that buys or equips, or CONTINUE (FLY on a visit).
+		press: (id) => keys(page, [...Array(9).fill('ArrowDown'), id === 'action' ? 'ArrowLeft' : 'ArrowRight', 'Space']),
+		visit: () => page.keyboard.press('KeyH', { delay: 60 }),
 		mute: () => page.keyboard.press('KeyM'),
 		restart: async () => {
 			await hold([]);
@@ -226,10 +236,13 @@ function touchInput(page) {
 		}),
 		release: () => place({}),
 		roll: () => tap(ROLL, 60),
-		pick: (id) => {
-			const { y, items } = HANGAR.find((each) => each.items.includes(id));
-			return tap([((items.indexOf(id) + 0.5) / items.length) * 720, y]);
+		choose: async (id) => {
+			await tap(HANGAR[PLANES.includes(id) ? 'tab_planes' : 'tab_gear']);
+			await page.waitForTimeout(150);
+			await tap(HANGAR[id]);
 		},
+		press: (id) => tap(HANGAR[id]),
+		visit: (where) => tap(HANGAR_BUTTON[where]),
 		mute: () => tap(MUTE),
 		restart: async () => {
 			await place({});
@@ -258,28 +271,94 @@ function inHangar({ events }) {
 	return last(/^RUN level=/) < last(/^RUN level_clear/);
 }
 
-// Goes through the hangar with the normal input: waits until it opens, takes `upgrades` in
-// this order until no pick is left (a full one is passed over), changes to `plane` when one
-// is given, and takes off. Returns the game's line about the next level, or null.
-async function leaveHangar({ input, events }, { upgrades = Object.freeze(['life', 'guns', 'rapid', 'engine', 'twin', 'roll']), plane = null } = {}) {
+// Presses keys one by one, the way a person does.
+async function keys(page, list) {
+	for (const key of list) {
+		await page.keyboard.press(key, { delay: 70 });
+		await page.waitForTimeout(70);
+	}
+}
+
+// Goes through the hangar with the normal input: waits until it opens, tries to buy each
+// item of `buy` in this order (gear or planes; one it may not buy is passed over), equips
+// `plane` when one is given (buying it first if needed) and leaves. Returns the game's lines:
+// `hangar` as it opened, each `bought`, the ids `refused`, `plane` and `next`, the first line of
+// the next level (null when there was none).
+async function leaveHangar({ page, input, events }, { buy = [], plane = null } = {}) {
 	await input.release();
 	const texts = () => events.map((event) => event.text);
-	const from = texts().findLastIndex((text) => /^RUN level_clear/.test(text));
-	const open = await waitFor(events, Math.max(from, 0), /^RUN hangar/, 20000);
-	let left = Number(/picks=(\d+)/.exec(open.text)[1]);
-	const take = async (id, answer, timeout = 1500) => {
+	const from = Math.max(texts().findLastIndex((text) => /^RUN (level_clear|over|victory|start$)/.test(text)), 0);
+	const result = { hangar: (await waitFor(events, from, /^RUN hangar/, 20000)).text, bought: [], refused: [], plane: null, next: null };
+	await page.waitForTimeout(OPEN_WAIT_MS);
+	const act = async (answer) => {
 		const before = events.length;
-		await input.pick(id);
-		return waitFor(events, before, answer, timeout).catch(() => null);
+		await input.press('action');
+		const line = await waitFor(events, before, answer, 1500).catch(() => null);
+		if (line && /^RUN buy/.test(line.text)) await page.waitForTimeout(BUY_WAIT_MS);
+		return line && line.text;
 	};
-	for (const id of upgrades) {
-		if (left === 0) break;
-		const taken = await take(id, /^RUN upgrade/);
-		if (taken) left = Number(/picks_left=(\d+)/.exec(taken.text)[1]);
+	for (const id of buy) {
+		await input.choose(id);
+		const line = await act(new RegExp(`^RUN buy item=${id} `));
+		if (line) result.bought.push(line);
+		else result.refused.push(id);
 	}
-	if (plane) await take(plane, /^RUN plane/);
-	const next = await take('take_off', /^RUN level=/, 5000);
-	return next && next.text;
+	if (plane) {
+		await input.choose(plane);
+		let line = await act(new RegExp(`^RUN (plane ${plane}$|buy item=${plane} )`));
+		if (line && /^RUN buy/.test(line)) {
+			result.bought.push(line);
+			line = await act(new RegExp(`^RUN plane ${plane}$`));
+		}
+		result.plane = line;
+	}
+	for (let presses = 0; presses < 4 && !result.next; presses++) {
+		const before = events.length;
+		await input.press('take_off');
+		const line = await waitFor(events, before, /^RUN level=/, 2500).catch(() => null);
+		result.next = line && line.text;
+	}
+	return result;
+}
+
+// Opens the hangar from the start of a run (`start`) or an end panel (`end`) with the normal
+// input and returns its line, or null when it did not open.
+async function visitHangar({ input, events }, where) {
+	const before = events.length;
+	await input.release();
+	await input.visit(where);
+	const line = await waitFor(events, before, /^RUN hangar .*visit=1$/, 3000).catch(() => null);
+	return line && line.text;
+}
+
+// Loads the page again in the same browser, so with the same saved data, and waits until
+// the first run has started. Returns the index of the first event of the new page.
+async function reloadGame({ page, events }) {
+	const from = events.length;
+	await page.reload();
+	await page.waitForFunction(() => !document.getElementById('status'), null, { timeout: 120000 });
+	await waitFor(events, from, /^RUN start$/, 20000);
+	return from;
+}
+
+// Writes a career save where the game keeps it (Godot's user:// lives in IndexedDB on the
+// web) and loads the page again, so the game starts from that save.
+async function seedSave(game, save) {
+	await game.page.evaluate(async (career) => {
+		const db = await new Promise((ok, no) => {
+			const request = indexedDB.open('/userfs');
+			request.onsuccess = () => ok(request.result);
+			request.onerror = () => no(request.error);
+		});
+		const store = db.transaction('FILE_DATA', 'readwrite').objectStore('FILE_DATA');
+		const folder = '/userfs/godot/app_userdata/Fighter Jet';
+		for (const key of ['/userfs/godot', '/userfs/godot/app_userdata', folder]) store.put({ timestamp: new Date(), mode: 16893 }, key);
+		const bytes = new TextEncoder().encode(JSON.stringify(career));
+		store.put({ timestamp: new Date(), mode: 33206, contents: new Int8Array(bytes.buffer) }, `${folder}/career.json`);
+		await new Promise((ok, no) => { store.transaction.oncomplete = ok; store.transaction.onerror = no; });
+		db.close();
+	}, save);
+	return reloadGame(game);
 }
 
 function count(list, pattern) {
@@ -299,6 +378,6 @@ function waitFor(events, from, pattern, timeout) {
 }
 
 module.exports = {
-	readOptions, serve, launchOptions, openGame, restartRun, inHangar, leaveHangar, count, waitFor,
-	STICK, STICK_REACH, FIRE, MUTE, STICK_FINGER, FIRE_FINGER, SPARE_FINGER,
+	readOptions, serve, launchOptions, openGame, restartRun, inHangar, leaveHangar, visitHangar, reloadGame, seedSave, count, waitFor,
+	STICK, STICK_REACH, FIRE, MUTE, STICK_FINGER, FIRE_FINGER, SPARE_FINGER, HANGAR, GEAR, PLANES,
 };

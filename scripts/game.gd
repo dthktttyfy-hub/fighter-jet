@@ -88,7 +88,7 @@ const PLAYER_START := Vector3(0.0, -6.0, 0.0)
 ## For the boss of level 1; every level's boss is worth this times its number.
 const BOSS_SCORE := 250
 ## The boss goes up in smoke for this long before the hangar opens. Presses before
-## that do nothing, so a fire button held from the fight never picks anything.
+## that do nothing, so a fire button held from the fight never buys anything.
 const HANGAR_DELAY := 1.5
 ## Where the jet is shown in the hangar, and how much larger than in flight.
 const HANGAR_SPOT := Vector3(0.0, 6.5, 0.0)

@@ -29,6 +29,10 @@ const TAKE_OFF_AREA := Rect2(446.0, 1122.0, 242.0, 100.0)
 ## Presses right after the menu opens or after a purchase do nothing, so a second
 ## tap of a double tap never buys.
 const PRESS_LOCK := 0.35
+## The two buttons at the bottom lie under the thumbs that fire and steer. When the
+## menu opens between two levels they wait longer, so a tap still meant for FIRE
+## neither skips the shop nor buys. A visit is opened on purpose and does not wait.
+const OPEN_LOCK := 1.0
 
 const COVER := Color(0.03, 0.05, 0.1, 0.94)
 const ITEM := Color(0.1, 0.16, 0.27)
@@ -55,6 +59,7 @@ var _cursor := Catalog.ENGINE
 ## The cursor hides while the menu is used with touch or mouse.
 var _show_cursor := true
 var _lock := 0.0
+var _bottom_lock := 0.0
 ## The frame the menu opened in. A press of that frame was still meant for the fight.
 var _opened_in := -1
 var _box := StyleBoxFlat.new()
@@ -70,10 +75,17 @@ func _ready() -> void:
 	visible = false
 
 
-func _process(delta: float) -> void:
+## The locks count game time, like the delay before the menu opens: a slow browser
+## that runs the game below full speed gets the same game seconds.
+func _physics_process(delta: float) -> void:
+	if visible:
+		_lock = maxf(_lock - delta, 0.0)
+		_bottom_lock = maxf(_bottom_lock - delta, 0.0)
+
+
+func _process(_delta: float) -> void:
 	if not visible:
 		return
-	_lock = maxf(_lock - delta, 0.0)
 	queue_redraw()
 	if Engine.get_process_frames() == _opened_in:
 		return
@@ -157,7 +169,7 @@ func _press(at: Vector2) -> void:
 
 
 func _press_item(id: String, by_key: bool) -> void:
-	if _lock > 0.0:
+	if _lock > 0.0 or (_bottom_lock > 0.0 and (id == TAKE_OFF or id == ACTION)):
 		return
 	if id == TAKE_OFF:
 		_game.take_off()
@@ -214,6 +226,7 @@ func _on_hangar_opened() -> void:
 	visible = true
 	_opened_in = Engine.get_process_frames()
 	_lock = PRESS_LOCK
+	_bottom_lock = 0.0 if _game.is_visiting() else OPEN_LOCK
 
 
 func _lay_out() -> void:
@@ -248,12 +261,13 @@ func _draw() -> void:
 	else:
 		for id in Planes.ids():
 			_draw_plane(id)
-	_draw_box(ACTION, BUY if _can_act() else ITEM_DIM, Color.TRANSPARENT)
+	var ready := _bottom_lock == 0.0
+	_draw_box(ACTION, BUY if _can_act() and ready else ITEM_DIM, Color.TRANSPARENT)
 	_text(action_text(), Vector2(ACTION_AREA.position.x, ACTION_AREA.position.y + 62.0), ACTION_AREA.size.x, 30,
-			DARK if _can_act() else TEXT_SOFT)
-	_draw_box(TAKE_OFF, ITEM, ACCENT)
+			DARK if _can_act() and ready else TEXT_SOFT)
+	_draw_box(TAKE_OFF, ITEM if ready else ITEM_DIM, ACCENT if ready else Color.TRANSPARENT)
 	_text("FLY" if visiting else "CONTINUE", Vector2(TAKE_OFF_AREA.position.x, TAKE_OFF_AREA.position.y + 56.0),
-			TAKE_OFF_AREA.size.x, 34, TEXT)
+			TAKE_OFF_AREA.size.x, 34, TEXT if ready else TEXT_DIM)
 	_text("CR is saved" if not visiting else "starts a run",
 			Vector2(TAKE_OFF_AREA.position.x, TAKE_OFF_AREA.position.y + 86.0), TAKE_OFF_AREA.size.x, 19, TEXT_SOFT)
 	_text(detail_text(), Vector2(0.0, 1248.0), width, 22, TEXT)

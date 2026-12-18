@@ -7,10 +7,10 @@ extends RefCounted
 ##
 ## The numbers are the documented ones (docs/LEVELS.md), written out on purpose.
 
-const PRICES := {"engine": 250, "handling": 250, "cannon": 400, "rapid": 350, "rack": 500,
-		"homing": 450, "shield": 300, "magnet": 200, "repair": 400}
+const PRICES := {"engine": 400, "handling": 400, "cannon": 600, "rapid": 500, "rack": 750,
+		"homing": 650, "shield": 450, "magnet": 300, "repair": 600}
 ## Price and the level that puts each plane on sale.
-const PLANE_PRICES := {"nighthawk": [0, 0], "raptor": [900, 1], "spirit": [2200, 2], "sr71": [3600, 3]}
+const PLANE_PRICES := {"nighthawk": [0, 0], "raptor": [1200, 1], "spirit": [3000, 2], "sr71": [7500, 3]}
 ## What a jet does: speed, seconds between volleys, shots a volley, twin seconds and
 ## seconds from roll to roll.
 const PLAIN := [9.0, 0.125, 2, 8.0, 3.0]
@@ -187,23 +187,23 @@ func check_buying() -> void:
 			"an unknown or wrong id buys nothing")
 	_t._expect(_game.career.cr == 100000, "refused purchases cost nothing")
 
-	_t._expect(_game.buy_gear("rack") and _game.buy_gear("homing") and _game.career.cr == 100000 - 950,
+	_t._expect(_game.buy_gear("rack") and _game.buy_gear("homing") and _game.career.cr == 100000 - 1400,
 			"the rack and then homing are bought at their price")
-	_t._expect(not _game.buy_gear("rack") and _game.career.cr == 100000 - 950, "a fitted item is not sold twice")
+	_t._expect(not _game.buy_gear("rack") and _game.career.cr == 100000 - 1400, "a fitted item is not sold twice")
 	var lives := _game.lives
 	_t._expect(_game.buy_gear("repair") and _game.buy_gear("repair") and _game.lives == lives + 2
 			and not _game.buy_gear("repair") and _game.lives == Catalog.MAX_LIVES,
 			"repair adds a life up to %d (%d)" % [Catalog.MAX_LIVES, _game.lives])
 
 	var cr := _game.career.cr
-	_t._expect(_game.buy_plane("raptor") and _game.loadout.plane == "nighthawk" and _game.career.cr == cr - 900,
+	_t._expect(_game.buy_plane("raptor") and _game.loadout.plane == "nighthawk" and _game.career.cr == cr - 1200,
 			"buying a plane does not equip it")
-	_t._expect(not _game.buy_plane("raptor") and _game.career.cr == cr - 900, "an owned plane is not sold again")
+	_t._expect(not _game.buy_plane("raptor") and _game.career.cr == cr - 1200, "an owned plane is not sold again")
 	_game.buy_gear("engine")
 	_t._expect(_game.choose_plane("raptor") and _game.choose_plane("nighthawk") and _game.choose_plane("raptor"),
 			"owned planes are switched freely")
 	_game.take_off()
-	_t._expect(is_equal_approx(_player.top_speed, 9.0 * 1.15 * 1.1) and _game.career.cr == cr - 900 - 250,
+	_t._expect(is_equal_approx(_player.top_speed, 9.0 * 1.15 * 1.1) and _game.career.cr == cr - 1200 - 400,
 			"switching keeps the gear and stacks nothing (speed %.2f)" % _player.top_speed)
 	_game.restart()
 	_t._expect(_game.loadout.plane == "raptor" and _game.loadout.step("rack") == 0 and _game.lives == Game.START_LIVES,
@@ -410,20 +410,43 @@ func _check_early_presses() -> void:
 	_t._expect(_hangar.visible and _gear_held() == 0, "presses as the menu opens buy nothing")
 	Input.action_release("fire")
 	await _t._settle()
+
+	# Taps still meant for the fight, after the short lock: FIRE lies on CONTINUE and the
+	# stick on the buy button. They wait a little longer, then work.
+	await _t._ticks(int(Hangar.PRESS_LOCK * 60.0) + 5)
+	var fire_at: Vector2 = _t._fire_button.button_centre()
+	_t._expect(_hangar.areas[Hangar.TAKE_OFF].has_point(fire_at)
+			and _hangar.areas[Hangar.ACTION].has_point(_t._joystick.base_centre()),
+			"the bottom buttons lie under FIRE and the stick (%s)" % fire_at)
+	_touch(fire_at)
+	await _t._settle()
+	_touch(_t._joystick.base_centre())
+	await _t._settle()
+	_t._expect(_game.is_hangar_open() and _hangar.visible and _gear_held() == 0,
+			"a tap on FIRE or the stick just after the menu opens neither skips it nor buys")
+	await _t._ticks(int(Hangar.OPEN_LOCK * 60.0))
+	_touch(fire_at)
+	await _t._settle()  # a touch reaches the game in the next picture, not the next tick
+	_t._expect(_game.state == Game.State.PLAYING and _game.level == 2, "a second later CONTINUE flies on")
 	Engine.max_physics_steps_per_frame = usual_steps
 
 
 func _check_keyboard() -> void:
+	# One step a picture: in a slow browser one picture can outlast the short lock after
+	# a sale, and then "right away" would not be right away.
+	var usual_steps := Engine.max_physics_steps_per_frame
 	await _t._open_hangar(1)
+	Engine.max_physics_steps_per_frame = 1
 	_game.career.cr = 5000
 	_hangar._show_cursor = true
 	_t._expect(_hangar.selected() == "engine", "the cursor starts on the first item (%s)" % _hangar.selected())
 	await _key("fire")
 	_t._expect(_hangar.selected() == Hangar.ACTION and _gear_held() == 0, "fire on a tile only moves to the button")
 	await _key("fire")
-	_t._expect(_game.loadout.step("engine") == 1 and _game.career.cr == 4750, "fire on the button buys")
+	_t._expect(_game.loadout.step("engine") == 1 and _game.career.cr == 4600, "fire on the button buys")
 	await _key("fire")
 	_t._expect(_game.loadout.step("engine") == 1, "a second press right away buys nothing more")
+	Engine.max_physics_steps_per_frame = usual_steps
 	await _t._ticks(30)
 	await _key("restart")
 	_t._expect(_game.loadout.step("engine") == 2, "Enter buys as well")
@@ -438,10 +461,10 @@ func _check_touch() -> void:
 	await _t._open_hangar(1)
 	_game.career.cr = 5000
 	await _tap("cannon")
-	_t._expect(_gear_held() == 0 and _hangar.action_text() == "BUY  400 CR",
+	_t._expect(_gear_held() == 0 and _hangar.action_text() == "BUY  600 CR",
 			"a tap on a tile only chooses (%s)" % _hangar.action_text())
 	await _tap(Hangar.ACTION)
-	_t._expect(_game.loadout.step("cannon") == 1 and _game.career.cr == 4600, "a tap on the button buys")
+	_t._expect(_game.loadout.step("cannon") == 1 and _game.career.cr == 4400, "a tap on the button buys")
 	await _t._ticks(30)
 	await _tap(Hangar.TAB_PLANES)
 	await _tap("raptor")
@@ -480,7 +503,7 @@ func _check_mouse() -> void:
 ## Before a run and after it: planes only, and flying starts a fresh run.
 func _check_visit() -> void:
 	await _t._reset_run()
-	_game.career.cr = 5000
+	_game.career.cr = 9000
 	_game.career.best_level = 3
 	await _t._settle()
 	_t._expect(_game.state == Game.State.PLAYING and _button.area() == HangarButton.OPENING_AREA,
@@ -499,7 +522,7 @@ func _check_visit() -> void:
 	await _tap(Hangar.TAKE_OFF)
 	await _t._ticks(2)
 	_t._expect(_game.state == Game.State.PLAYING and _game.level == 1 and _game.loadout.plane == "sr71"
-			and _game.career.cr == 1400 and is_equal_approx(_player.top_speed, 11.7),
+			and _game.career.cr == 1500 and is_equal_approx(_player.top_speed, 11.7),
 			"flying starts a run in the new plane (%s, %d CR)" % [_game.loadout.plane, _game.career.cr])
 	await _t._ticks(int(Game.OPENING_VISIT * 60.0) + 5)
 	_t._expect(not _game.can_visit_hangar() and not _game.visit_hangar(), "later in the run there is no visit")
@@ -509,7 +532,7 @@ func _check_visit() -> void:
 	_t._expect(_game.is_over() and not _game.can_visit_hangar(), "not the instant a run ends either")
 	await _t._ticks(int(Game.RESTART_LOCKOUT * 60.0) + 5)
 	_touch(HangarButton.END_AREA.get_center())
-	await _t._ticks(3)
+	await _t._settle()  # a touch reaches the game in the next picture, not the next tick
 	_t._expect(_game.is_visiting(), "after the run the button opens it too")
 
 

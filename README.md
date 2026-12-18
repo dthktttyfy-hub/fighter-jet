@@ -5,8 +5,8 @@ simple enemies. Galaga's shape, but rendered in 3D with real lighting instead of
 
 > **Status: five levels, a credit shop and four planes.** Fly an F-117A Nighthawk over scrolling clouds
 > through waves of Vesper Scouts and Divers, grab the crystal a marked carrier drops for twin shots,
-> barrel roll past danger and beat the alien eye boss. Then pick upgrades in the hangar, change to the
-> Raptor or the Spirit, and fly the next, harder level. Three lives, five levels, then replay. See
+> barrel roll past danger and beat the alien eye boss. Then spend the credits it pays on gear in the hangar, save up
+> for the Raptor, the Spirit or the SR-71 Blackbird, and fly the next, harder level. Three lives, five levels, then replay. See
 > [docs/LEVELS.md](docs/LEVELS.md) and [docs/MISSION.md](docs/MISSION.md). The larger plan in
 > [ROADMAP.md](docs/ROADMAP.md) is still ahead. The game also plays in a browser, including
 > Safari on iPhone (Web 1).

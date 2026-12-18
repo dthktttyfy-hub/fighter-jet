@@ -31,19 +31,19 @@ const TABLE: Dictionary[String, Dictionary] = {
 		"exhaust_at": Vector3(0.177, 0.04, -0.642), "exhaust_turn": -0.936,
 	},
 	RAPTOR: {
-		"title": "RAPTOR", "feel": "fast, slower guns", "opens_after": 1, "price": 900,
+		"title": "RAPTOR", "feel": "fast, slower guns", "opens_after": 1, "price": 1200,
 		"speed": 1.15, "interval": 1.12, "guns": 0, "twin_seconds": 0.0, "roll_seconds": 0.5,
 		"mesh": "res://assets/models/raptor.glb",
 		"exhaust_at": Vector3(0.09, 0.04, -0.86), "exhaust_turn": 0.0,
 	},
 	SPIRIT: {
-		"title": "SPIRIT", "feel": "more guns, slower", "opens_after": 2, "price": 2200,
+		"title": "SPIRIT", "feel": "more guns, slower", "opens_after": 2, "price": 3000,
 		"speed": 0.88, "interval": 1.0, "guns": 1, "twin_seconds": 3.0, "roll_seconds": 0.0,
 		"mesh": "res://assets/models/spirit.glb",
 		"exhaust_at": Vector3(0.243, 0.06, -0.19), "exhaust_turn": 0.0,
 	},
 	BLACKBIRD: {
-		"title": "SR-71 BLACKBIRD", "feel": "fastest, light guns", "opens_after": 3, "price": 3600,
+		"title": "SR-71 BLACKBIRD", "feel": "fastest, light guns", "opens_after": 3, "price": 7500,
 		"speed": 1.3, "interval": 1.3, "guns": 0, "twin_seconds": 0.0, "roll_seconds": 1.2,
 		"mesh": "res://assets/models/sr71.glb",
 		"exhaust_at": Vector3(0.36, 0.04, -1.165), "exhaust_turn": 0.0,

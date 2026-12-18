@@ -22,16 +22,16 @@ const REPAIR := "repair"
 
 ## In the order of the tiles, left to right and top to bottom.
 const GEAR: Dictionary[String, Dictionary] = {
-	ENGINE: {"title": "ENGINE", "effect": "+10% speed", "price": 250, "steps": 2},
-	HANDLING: {"title": "HANDLING", "effect": "quicker roll, +5% speed", "price": 250, "steps": 1},
-	CANNON: {"title": "HEAVY CANNON", "effect": "big bolts, 2x boss hit", "price": 400, "steps": 1},
-	RAPID: {"title": "RAPID FIRE", "effect": "fires 12% faster", "price": 350, "steps": 2},
-	RACK: {"title": "MISSILES", "effect": "auto while firing", "price": 500, "steps": 1},
-	HOMING: {"title": "HOMING", "effect": "missiles seek", "price": 450, "steps": 1, "needs": RACK},
-	SHIELD: {"title": "SHIELD", "effect": "blocks one hit", "price": 300, "steps": 1},
-	MAGNET: {"title": "MAGNET", "effect": "pulls crystals in", "price": 200, "steps": 1},
+	ENGINE: {"title": "ENGINE", "effect": "+10% speed", "price": 400, "steps": 2},
+	HANDLING: {"title": "HANDLING", "effect": "quicker roll, +5% speed", "price": 400, "steps": 1},
+	CANNON: {"title": "HEAVY CANNON", "effect": "big bolts, 2x boss hit", "price": 600, "steps": 1},
+	RAPID: {"title": "RAPID FIRE", "effect": "fires 12% faster", "price": 500, "steps": 2},
+	RACK: {"title": "MISSILES", "effect": "auto while firing", "price": 750, "steps": 1},
+	HOMING: {"title": "HOMING", "effect": "missiles seek", "price": 650, "steps": 1, "needs": RACK},
+	SHIELD: {"title": "SHIELD", "effect": "blocks one hit", "price": 450, "steps": 1},
+	MAGNET: {"title": "MAGNET", "effect": "pulls crystals in", "price": 300, "steps": 1},
 	# Not held as a level: every purchase is one life, while there is room.
-	REPAIR: {"title": "REPAIR", "effect": "+1 life", "price": 400, "steps": 1},
+	REPAIR: {"title": "REPAIR", "effect": "+1 life", "price": 600, "steps": 1},
 }
 
 ## Paid on top of the boss bounty for a level with no life lost.

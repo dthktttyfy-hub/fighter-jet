@@ -1438,7 +1438,7 @@ func _open_hangar(level: int, hits := 0) -> void:
 		await _ticks(2)
 		_game._protection = 0.0
 	await _fell_boss()
-	await _ticks(int(Game.HANGAR_DELAY * 60.0) + 30)  # past the press lock too
+	await _ticks(int((Game.HANGAR_DELAY + Hangar.OPEN_LOCK) * 60.0) + 10)  # past the press locks too
 	await _settle()
 
 
