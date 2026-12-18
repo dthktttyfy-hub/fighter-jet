@@ -25,7 +25,7 @@ const VIEW_HALF_HEIGHT := 10.0
 ## Triangle budget for the player art.
 const MAX_TRIANGLES := 3000
 ## How wide every plane is, in units (docs/art/PLANES.md).
-const WINGSPANS := {"nighthawk": 1.6, "raptor": 1.6, "spirit": 2.0}
+const WINGSPANS := {"nighthawk": 1.6, "raptor": 1.6, "spirit": 2.0, "sr71": 1.32}
 
 ## Touch layout and safe-area expectations, in viewport units. See the layout
 ## image in docs/art/touch-layout.png.
@@ -188,15 +188,17 @@ func _run() -> void:
 	var hangar := CheckHangar.new(self)
 	hangar.check_data()
 	hangar.check_layout()
-	await hangar.check_upgrades_work()
-	await hangar.check_picks()
-	await hangar.check_planes()
+	await hangar.check_gear_and_planes()
+	await hangar.check_buying()
+	hangar.check_save()
+	await hangar.check_combat()
 	await hangar.check_controls()
 	var levels := CheckLevels.new(self)
 	levels.check_data()
 	await levels.check_fans()
 	await levels.check_bonus()
-	await levels.check_whole_run()
+	await levels.check_whole_run(false)
+	await levels.check_whole_run(true)
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = 60
 	Engine.max_physics_steps_per_frame = usual_steps
@@ -682,7 +684,7 @@ func _check_touch_zone_reach() -> void:
 func _check_hint_at_start() -> void:
 	_expect(_hud.is_hint_shown(), "the controls hint shows when the game starts")
 	_expect(_hud.is_footer_shown() and _hud.footer_text() != "", "the build footer shows with the hint (%s)" % _hud.footer_text())
-	_expect(_hud.score_text() == "SCORE 0", "the score starts at 0 (%s)" % _hud.score_text())
+	_expect(_hud.score_text() == "CR 0", "the score starts at 0 (%s)" % _hud.score_text())
 	_expect(_hud.lives_text() == "LIVES 3", "the jet starts with 3 lives (%s)" % _hud.lives_text())
 
 
@@ -769,7 +771,7 @@ func _check_kills() -> void:
 	_expect(_game.score == 10, "one kill scores 10 (got %d)" % _game.score)
 	_expect(_game.kills == 1, "a double hit counts one kill (got %d)" % _game.kills)
 	_expect(_game.enemies.alive().is_empty(), "the hit drone is gone")
-	_expect(_hud.score_text() == "SCORE 10", "the score shows the kill (%s)" % _hud.score_text())
+	_expect(_hud.score_text() == "CR 10", "the score shows the kill (%s)" % _hud.score_text())
 	_expect(_game.lives == 3, "a kill costs no life")
 
 	# Shots that pass beside a drone do nothing.
@@ -839,7 +841,7 @@ func _check_game_over_and_restart() -> void:
 	_expect(_game.state == Game.State.GAME_OVER, "the run ends after the last life")
 	_expect(not _player.visible, "the jet is gone at game over")
 	_expect(_hud.is_game_over_shown(), "the game-over panel shows")
-	_expect("SCORE 0" in _hud.game_over_text() and "BEST" in _hud.game_over_text(),
+	_expect("EARNED 0 CR" in _hud.game_over_text() and "BALANCE" in _hud.game_over_text(),
 			"the panel shows the score and best (%s)" % _hud.game_over_text())
 
 	# Nothing flies, fires or spawns after game over.
@@ -1436,7 +1438,7 @@ func _open_hangar(level: int, hits := 0) -> void:
 		await _ticks(2)
 		_game._protection = 0.0
 	await _fell_boss()
-	await _ticks(int(Game.HANGAR_DELAY * 60.0) + 3)
+	await _ticks(int(Game.HANGAR_DELAY * 60.0) + 30)  # past the press lock too
 	await _settle()
 
 
@@ -1570,7 +1572,7 @@ func _check_boss_outcomes() -> void:
 
 	# Victory: once, with the final score, the fire stops, and replay starts wave 1.
 	var last := Levels.count()
-	var bonus := 1250  # five times the 250 of level 1
+	var bonus := 1250 + Catalog.CLEAN_BONUS  # five times the 250 of level 1, and no life lost
 	await _start_boss(3, last)
 	await _until_phase(Boss.Phase.EXPOSED)
 	_game.boss.health = 1
@@ -1585,7 +1587,7 @@ func _check_boss_outcomes() -> void:
 	_expect(not _game.restart_unlocked(), "the victory screen cannot be skipped by a held fire button")
 	_expect(_game.boss.phase == Boss.Phase.DEFEATED and _game.boss.active_pulses().is_empty(),
 			"a defeated boss leaves no pulses")
-	_expect(_hud.is_victory_shown() and _hud.game_over_text().contains("SCORE %d" % bonus),
+	_expect(_hud.is_victory_shown() and _hud.game_over_text().contains("EARNED %d CR" % bonus),
 			"the victory panel shows the final score (%s)" % _hud.game_over_text())
 	var fired := _game.guns.shots_fired
 	await _ticks(30)
@@ -1687,7 +1689,7 @@ func _expect_fresh_run(how: String) -> void:
 	_expect(_player.visible and _player_position().is_equal_approx(Vector2(0.0, -6.0)),
 			"%s brings the jet back home" % how)
 	_expect(not _hud.is_game_over_shown(), "%s hides the game-over panel" % how)
-	_expect(_hud.score_text() == "SCORE 0" and _hud.lives_text() == "LIVES 3",
+	_expect(_hud.score_text() == "CR 0" and _hud.lives_text() == "LIVES 3",
 			"%s resets the score and lives display" % how)
 	_expect(_game.crystals.active().is_empty() and not _game.guns.twin_active(),
 			"%s clears crystals and twin shots" % how)
@@ -1697,8 +1699,8 @@ func _expect_fresh_run(how: String) -> void:
 			and not _hud.is_boss_bar_shown() and _hud.stage_text() == "GET READY",
 			"%s puts the boss and its warning away (stage %s)" % [how, _hud.stage_text()])
 	_expect(_game.level == 1 and _hud.level_text() == "LEVEL 1" and _game.loadout.plane == Planes.NIGHTHAWK
-			and Upgrades.ids().all(func(id: String) -> bool: return _game.loadout.step(id) == 0),
-			"%s goes back to level 1 and the Nighthawk without upgrades" % how)
+			and Catalog.ids().all(func(id: String) -> bool: return _game.loadout.step(id) == 0),
+			"%s goes back to level 1 and the Nighthawk without gear" % how)
 
 
 ## A fresh run with no drones, no shots and no input held.
@@ -1709,6 +1711,7 @@ func _reset_run() -> void:
 	Input.action_release("roll")
 	_joystick.release()
 	_fire_button.release()
+	_game.career = Career.new()  # nothing bought or owned, and nothing on disk
 	_game.set_spawning(false)
 	_game.restart()
 	await _ticks(1)

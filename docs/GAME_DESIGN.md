@@ -72,7 +72,7 @@ thumb.
 **Hits and game over (M2).** A drone that touches the jet breaks up and costs a life, with a
 red flash at the screen edges; the player earns nothing for it. Then the jet blinks for 1.2s
 and drones pass through it. When the last life goes, the jet disappears, drones keep falling
-and a panel shows the score and the session's best. `R`, `Enter` or `Start` starts a new run
+and a panel shows what the run earned and the balance. `R`, `Enter` or `Start` starts a new run
 at once. Fire or a tap also restarts, after 0.7s, so a player still holding fire does not skip
 the panel by accident. A short hint shows the controls for the first five seconds of the
 first run.
@@ -83,10 +83,9 @@ waiting. It is a way out, not a way through: the wait is longer than the time be
 positioning and target priority still decide. Still no bombs. The numbers are in
 [LEVELS.md](LEVELS.md).
 
-**The jet grows during a run (#46, #47).** Between two levels the player picks upgrades (engine, rapid
-fire, guns, a life, longer twin shots, a quicker roll) and can change the plane: the balanced
-Nighthawk, the fast Raptor or the slow Spirit with more guns. A level without a lost life pays one
-pick more. A new run starts with the plain Nighthawk again.
+**The jet grows during a run (#46, #47).** Between two levels the player spends credits (CR) on gear for this run
+and on planes that are kept: the balanced Nighthawk, the fast Raptor, the slow Spirit with more guns
+and the SR-71 Blackbird, the fastest with light guns. Prices and rules are in [LEVELS.md](LEVELS.md).
 
 > **Current build (see [MISSION.md](MISSION.md) and [LEVELS.md](LEVELS.md)).** Sections 5 and 6
 > describe the larger five-enemy plan, which is future work. What is built: five levels, each with
@@ -151,7 +150,7 @@ same wave as a new wave mechanic. One new idea at a time.
   10 kills (×2) and 25 kills (×3). Any hit resets it to ×1.
 - Chain is displayed as a small number next to the score, and it is the main reason to
   play aggressively rather than camp the bottom corner.
-- Best score is kept for the session only. No persistent save in v1.
+- Points are shown as credits (CR). The balance and owned planes are saved on the device.
 
 ## 8. Game feel checklist
 
@@ -206,8 +205,7 @@ regenerated from a script rather than hand-modelled once.
 
 Explicitly out of scope. Each one is a real game's worth of work.
 
-- Shields, a shop or money (upgrades and planes inside a run are built, #46 and #47)
-- Persistent progression and save files: every run starts with the plain Nighthawk
+- Real money or online accounts: credits are fictional and saved on the device only
 - Levels with different biomes (the five levels share one sky)
 - Any camera movement beyond a fixed top-down view
 - Multiplayer, leaderboards, online anything

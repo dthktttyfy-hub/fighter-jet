@@ -4,7 +4,8 @@ It does not use the game's rules table. It has its own copy of the documented
 steps (x1 up to 9 kills in a row, x2 from 10, x3 from 25) and counts the chain
 itself from the kill and hit lines, so a mistake in the game's table or in its
 bookkeeping shows up as a difference. A boss pays 250 times its level, times the
-multiplier. A run is the lines from one `RUN start` to the next.
+multiplier, plus 150 when no hit was
+taken since the level began. A run is the lines from one `RUN start` to the next.
 
     python tools/run_total.py LOG          the log of the self-test
     python tools/run_total.py --any LOG    the log of one browser playthrough
@@ -19,6 +20,7 @@ import sys
 
 LEVELS = 5
 BOSS_POINTS = 250  # for the boss of level 1
+CLEAN_BONUS = 150
 STEPS = [(25, 3), (10, 2), (0, 1)]  # documented: from this many kills in a row, this multiplier
 
 
@@ -35,6 +37,7 @@ def replay(lines):
     level = 1
     total = chain = longest = cleared = 0
     lost = False
+    clean = True
     problems = []
     finished = False
     for line in lines:
@@ -51,17 +54,20 @@ def replay(lines):
             if f.get("chain_lost") != chain:
                 problems.append(f"hit: game lost a chain of {f.get('chain_lost')}, replay had {chain}")
             chain = 0
+            clean = False
         elif line.startswith("RUN level="):
             # The checks start some runs at a later level; a level cleared in the log counts on.
             level = f["level"]
+            clean = True
         elif line.startswith(("RUN level_clear", "RUN victory")):
             finished = line.startswith("RUN victory")
             cleared += 1
             bonus = BOSS_POINTS * level * multiplier(chain)
-            total += bonus
-            if f["bonus"] != bonus or f["score"] != total or f.get("level", level) != level \
+            extra = CLEAN_BONUS if clean else 0
+            total += bonus + extra
+            if f["bonus"] != bonus or f["score"] != total or f.get("clean") != extra or f.get("level", level) != level \
                     or (finished and (f["longest"] != longest or level != LEVELS)):
-                problems.append(f"boss: game says {line!r}, replay says level={level} bonus={bonus} "
+                problems.append(f"boss: game says {line!r}, replay says level={level} bonus={bonus} clean={extra} "
                                 f"score={total} longest={longest}")
         elif line.startswith("RUN over"):
             finished = True

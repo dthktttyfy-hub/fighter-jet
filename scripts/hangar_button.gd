@@ -1,0 +1,58 @@
+class_name HangarButton
+extends Control
+## The way into the hangar outside the stop between levels: a button at the very
+## start of a run and on the end panels (keyboard H, gamepad Y). The run starts at
+## once as before; nobody has to touch it. It also carries the note about saving.
+
+const OPENING_AREA := Rect2(190.0, 560.0, 340.0, 96.0)
+const END_AREA := Rect2(190.0, 916.0, 340.0, 96.0)
+
+@export var game_path := NodePath("../../Game")
+
+var _game: Game
+var _box := StyleBoxFlat.new()
+
+
+func _ready() -> void:
+	_game = get_node(game_path) as Game
+	_box.set_corner_radius_all(14)
+	_box.bg_color = Color(0.1, 0.16, 0.27, 0.92)
+	_box.border_color = Color(0.45, 0.88, 1.0)
+	_box.set_border_width_all(3)
+
+
+## Where the button is now; empty when there is none.
+func area() -> Rect2:
+	if not _game.can_visit_hangar():
+		return Rect2()
+	return END_AREA if _game.is_over() else OPENING_AREA
+
+
+func _process(_delta: float) -> void:
+	if Input.is_action_just_pressed("hangar"):
+		_game.visit_hangar()
+	queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	var at := Vector2.INF
+	if event is InputEventScreenTouch and event.pressed and not event.canceled:
+		at = event.position
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+			and event.device != InputEvent.DEVICE_ID_EMULATION:
+		at = event.position
+	# Used up here, so the same press cannot also steer, fire or restart.
+	if area().has_point(at) and _game.visit_hangar():
+		get_viewport().set_input_as_handled()
+
+
+func _draw() -> void:
+	var button := area()
+	if button.has_area():
+		draw_style_box(_box, button)
+		var label := "HANGAR" if _game.is_over() else "CHANGE PLANE"
+		draw_string(ThemeDB.fallback_font, button.position + Vector2(0.0, 60.0), label,
+				HORIZONTAL_ALIGNMENT_CENTER, button.size.x, 34, Color.WHITE)
+	if _game.career.notice != "" and (button.has_area() or _game.is_hangar_open()):
+		draw_string(ThemeDB.fallback_font, Vector2(0.0, 28.0), _game.career.notice,
+				HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, Color(1.0, 0.85, 0.3))

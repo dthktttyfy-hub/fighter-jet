@@ -82,6 +82,9 @@ It prints each step, then `"problems": []` and `"pass": true` when everything pa
 it exits with 1. It takes about 30 seconds, because it waits for the drones to win. It is not
 part of GitHub's checks yet, so run it before merging a gameplay change.
 
+**Since the credit shop,** `mission_check` still expects the old free picks and has to be moved to
+buy in the hangar.
+
 **Full mission.** `mission_check` flies level 1 from the start to its boss, picks upgrades and the
 Raptor in the hangar, takes off, rolls through a ship in level 2, loses the run on purpose and starts
 again. It sees the jet in the drawn picture and presses normal keys or

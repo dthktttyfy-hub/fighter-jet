@@ -79,6 +79,11 @@ Asked for by the owner: every level harder, and a jet that gets better from one 
 can pick an upgrade by touch and by keyboard and fly the next level with it, and a roll carries
 the jet unhurt through a ship. Details: [LEVELS.md](LEVELS.md).
 
+## Credits, shop and SR-71
+
+Asked for by the owner: earn money instead of points and buy upgrades and planes. Built; numbers in
+[LEVELS.md](LEVELS.md).
+
 ## M3 — The five enemies and the run loop
 
 - Weaver, Diver, Gunship with their distinct behaviours (per GAME_DESIGN §5)
@@ -122,4 +127,4 @@ Windows.
 ## Explicitly deferred
 
 Addressed only if the game earns it: multiple weapon types, a second boss,
-persistent high scores and saved progress, gamepad rumble, glow/bloom post-processing.
+gamepad rumble, glow/bloom post-processing.

@@ -1,14 +1,17 @@
-# The planes: Raptor and Spirit (issue #47)
+# The planes: Raptor, Spirit and SR-71 (issue #47)
 
-![The three planes in the game](planes.png)
-
-The player can fly three planes. The F-117A Nighthawk has its own page, [NIGHTHAWK.md](NIGHTHAWK.md).
+The player can fly four planes. The F-117A Nighthawk has its own page, [NIGHTHAWK.md](NIGHTHAWK.md).
 The two new ones are low-poly models made by scripts, so they can be changed and made again:
 
 | Plane | After | Wide in the game | Triangles | Script | Model |
 |---|---|---|---|---|---|
 | Raptor | F-22 (span 13.6 m, length 18.9 m) | 1.6 units | 263 | `art/planes/raptor.py` | `assets/models/raptor.glb` |
 | Spirit | B-2 flying wing (span 52.4 m) | 2.0 units | 156 | `art/planes/spirit.py` | `assets/models/spirit.glb` |
+| SR-71 Blackbird | SR-71 (length 32.7 m) | 1.32 units | 2985 | `art/planes/sr71.py` | `assets/models/sr71.glb` |
+
+The SR-71 is not built from panels: `sr71.py` takes the owner's model `art/planes/sr71_source.glb`,
+turns it, reduces it to under 3000 triangles, scales it and gives it the three surfaces. It is kept
+narrow and long, so the whole jet stays on screen.
 
 The shapes follow the outlines of the real aircraft, rounded to large flat panels that read from
 above. They carry no markings. The Raptor is a clearly lighter grey than the Nighthawk and the
@@ -36,5 +39,5 @@ on the real aircraft: across the wing, behind the nose, height.
    The self-test then checks its size, triangles, surfaces, that it flies nose up and canopy to the
    camera, and that the glow sits on its exhaust.
 
-The hangar has room for three planes in its row; a fourth needs a change to the layout in
+The hangar shows four planes in two rows; a fifth needs a change to the layout in
 `scripts/hangar.gd`.

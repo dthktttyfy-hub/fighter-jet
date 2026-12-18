@@ -16,8 +16,8 @@ const DOCUMENTED := [
 	[1.24, 140, 6.2, 0.7, 2.4],
 	[1.32, 180, 6.6, 0.6, 2.2],
 ]
-## What the pilot of the whole run picks, in this order.
-const PICKS := ["rapid", "guns", "rapid", "guns", "life", "engine", "twin", "roll", "engine", "life"]
+## What the pilot of the shopping run buys, in this order, as soon as it can.
+const BUYS := ["cannon", "rack", "shield", "rapid", "homing", "engine", "magnet", "rapid"]
 const LONGEST_RUN := 60 * 600
 
 var _t: Node
@@ -98,8 +98,9 @@ func check_bonus() -> void:
 			var before := _game.score
 			await _t._fell_boss()
 			var step := 1 + int(chain >= 10) + int(chain >= 25)
-			_t._expect(_game.score - before == 250 * level * step,
-					"level %d with a chain of %d pays %d (got %d)" % [level, chain, 250 * level * step, _game.score - before])
+			var paid := 250 * level * step + Catalog.CLEAN_BONUS
+			_t._expect(_game.score - before == paid,
+					"level %d with a chain of %d pays %d (got %d)" % [level, chain, paid, _game.score - before])
 			if level == 5:
 				_t._expect(_game.state == Game.State.VICTORY, "clearing level 5 wins the run")
 			else:
@@ -108,8 +109,6 @@ func check_bonus() -> void:
 	await _t._reset_run()
 	_game.guns.start_twin()
 	await _t._open_hangar(0)
-	_game.choose_upgrade("twin")
-	_game.choose_upgrade("roll")
 	_t._expect(_game.take_off() and _game.guns.twin_time_left() == 0.0, "twin shots do not carry over to the next level")
 	await _t._reset_run()
 
@@ -120,8 +119,6 @@ func _check_next_level(level: int, chain: int) -> void:
 	_t._expect(_t._hud.banner_text().contains("LEVEL %d" % level),
 			"the HUD says which level is clear (%s)" % _t._hud.banner_text().replace("\n", " "))
 	await _t._ticks(int(Game.HANGAR_DELAY * 60.0) + 3)
-	_game.choose_upgrade("engine")
-	_game.choose_upgrade("rapid")
 	var score := _game.score
 	_t._expect(_game.take_off() and _game.level == level + 1 and _game.state == Game.State.PLAYING,
 			"the jet takes off to level %d" % (level + 1))
@@ -138,10 +135,10 @@ func _check_next_level(level: int, chain: int) -> void:
 			"ships of level %d really fly %.2f units a second (%.2f)" % [level + 1, documented, speed])
 
 
-## One whole run the way a player flies it: five levels, armed, picks and new planes
-## in the hangar, and the victory panel. run_total.py works the total out again from
-## the RUN lines this prints.
-func check_whole_run() -> void:
+## One whole run the way a player flies it: five levels and the victory panel, once
+## without buying anything (the game has to be winnable that way) and once shopping at
+## every stop. run_total.py works the total out again from the RUN lines this prints.
+func check_whole_run(shopping: bool) -> void:
 	await _t._reset_run()
 	_game.set_spawning(true)
 	_game.restart()
@@ -156,14 +153,20 @@ func check_whole_run() -> void:
 	_game.mission.diver_requested.connect(count_diver)
 	var waves := {}
 	var ticks := 0
-	var picks := 0
+	var bought: Array[String] = []
+	var balances: Array[int] = []
 	Input.action_press("fire")
 	while not _game.is_over() and ticks < LONGEST_RUN:
 		if _game.is_hangar_open():
-			while _game.picks_left > 0:
-				_game.choose_upgrade(PICKS[picks])
-				picks += 1
-			_game.choose_plane(Planes.SPIRIT if _game.level >= 3 else Planes.RAPTOR)
+			balances.append(_game.career.cr)
+			if shopping:
+				for plane: String in [Planes.RAPTOR, Planes.SPIRIT, Planes.BLACKBIRD]:
+					if _game.buy_plane(plane):
+						_game.choose_plane(plane)
+						bought.append(plane)
+				for id: String in BUYS:
+					if _game.buy_gear(id):
+						bought.append(id)
 			_game.take_off()
 			levels_flown.append(_game.level)
 		elif _game.state == Game.State.PLAYING:
@@ -174,8 +177,8 @@ func check_whole_run() -> void:
 	Input.action_release("fire")
 	_game.mission.scout_requested.disconnect(count_scout)
 	_game.mission.diver_requested.disconnect(count_diver)
-	print("LEVELS a whole run took %.0f s: score %d, kills %d, longest chain %d, lives %d, picks %d" % [
-			ticks / 60.0, _game.score, _game.kills, _game.chain.longest, _game.lives, picks])
+	print("LEVELS a whole run (%s) took %.0f s: earned %d CR, balance at the stops %s, bought %s, lives %d" % [
+			"shopping" if shopping else "no purchases", ticks / 60.0, _game.score, balances, bought, _game.lives])
 	_t._expect(_game.state == Game.State.VICTORY and levels_flown == [1, 2, 3, 4, 5],
 			"the pilot flies five levels in a row and wins (levels %s, lives %d)" % [levels_flown, _game.lives])
 	for level in range(1, 6):
@@ -183,7 +186,10 @@ func check_whole_run() -> void:
 				"all three waves of level %d were flown" % level)
 		_t._expect(sent.get(level, 0) == _ships_in(level),
 				"level %d really sends its own %d ships (%d)" % [level, _ships_in(level), sent.get(level, 0)])
-	_t._expect(picks >= 4 and _game.ships_skipped == 0, "every hangar gave a pick and no ship was left out (%d picks)" % picks)
+	_t._expect(_game.ships_skipped == 0, "no ship was left out")
+	_t._expect(bought.size() >= 4 if shopping else bought.is_empty(), "the pilot shopped as told (%s)" % [bought])
+	_t._expect(_game.career.best_level == 5 and (shopping or _game.career.cr == _game.score),
+			"the whole run is in the balance once (%d, earned %d)" % [_game.career.cr, _game.score])
 	_t._expect(_t.get_tree().get_node_count() == nodes and _t._connection_count() == connections,
 			"a whole run makes no node and no connection (%d, %d)" % [
 					_t.get_tree().get_node_count() - nodes, _t._connection_count() - connections])

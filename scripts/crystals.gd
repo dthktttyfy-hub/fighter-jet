@@ -56,6 +56,15 @@ func step(delta: float) -> void:
 
 ## Picks up every crystal touching a jet at `at` with a hit circle of `radius`,
 ## and returns how many it took.
+## The magnet: every falling crystal within `reach` of `at` flies towards it.
+func attract(at: Vector2, reach: float, distance: float) -> void:
+	for crystal in pool:
+		var here := Vector2(crystal.position.x, crystal.position.y)
+		if crystal.visible and here.distance_to(at) <= reach:
+			here = here.move_toward(at, distance)
+			crystal.position = Vector3(here.x, here.y, crystal.position.z)
+
+
 func collect(at: Vector2, radius: float) -> int:
 	var taken := 0
 	for crystal in pool:
