@@ -258,7 +258,7 @@ func hit_glow() -> float:
 
 
 func _on_score_changed(score: int) -> void:
-	_score.text = "SCORE %d" % score
+	_score.text = "CR %d" % score
 
 
 func _on_lives_changed(lives: int) -> void:
@@ -338,8 +338,8 @@ func _on_victory(score: int) -> void:
 	_victory = true
 	_hint.visible = false
 	_over_title.text = "MISSION\nCOMPLETE"
-	_over_score.text = "SCORE %d" % score
-	_over_best.text = "BEST %d" % _game.best_score
+	_over_score.text = "EARNED %d CR" % score
+	_over_best.text = "BALANCE %d CR" % _game.career.cr
 	_over_chain.text = "LONGEST CHAIN %d" % _game.chain.longest
 	_over_prompt.visible = false
 	_over_panel.visible = true
@@ -349,8 +349,8 @@ func _on_run_ended(score: int) -> void:
 	_victory = false
 	_hint.visible = false
 	_over_title.text = "GAME OVER"
-	_over_score.text = "SCORE %d" % score
-	_over_best.text = "BEST %d" % _game.best_score
+	_over_score.text = "EARNED %d CR" % score
+	_over_best.text = "BALANCE %d CR" % _game.career.cr
 	_over_chain.text = "LONGEST CHAIN %d" % _game.chain.longest
 	_over_prompt.visible = false
 	_over_panel.visible = true

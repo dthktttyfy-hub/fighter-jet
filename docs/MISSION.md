@@ -2,7 +2,7 @@
 
 A level is a short, scripted mission: three waves and a boss. It takes about a minute to clear
 (in level 1 the boss arrives at about 35 s). Since #45 a run has **five levels** with a hangar
-between them; that, the upgrades, the planes and the barrel roll are in [LEVELS.md](LEVELS.md).
+between them; that, credits and the shop, the planes and the barrel roll are in [LEVELS.md](LEVELS.md).
 The wave tables and times below are those of **level 1**, which is the mission as it was first built.
 
 ```
@@ -113,6 +113,7 @@ update, on purpose, because they are the independent copy.
 
 - Scout (10) and Diver (35) each add 1. The kill that reaches 10 or 25 already counts at the new step.
 - The boss bonus (`BOSS_SCORE` 250 x the level) is multiplied by the chain at that moment. Hits on the boss add nothing.
+- A level cleared without a hit adds 150 CR. On screen all points are called CR.
 - The chain goes on through the hangar into the next level.
 - A lost life sets the chain to 0. A ship that breaks up on the jet scores nothing and adds nothing. A ship that gets past
   is no hit and no kill. A new run starts at 0.
@@ -125,7 +126,7 @@ update, on purpose, because they are the independent copy.
   game-over and victory panels show `LONGEST CHAIN n`. The readout sits at x 32, y 98 (`Hud.CHAIN_TOP`) and a check
   proves it clears score, lives, wave text, twin timer and the boss bar at 720x1280 with a 4-digit score.
 - `RUN` lines: `RUN kill score=S points=P base=B mult=M chain=N`, `RUN hit lives=L chain_lost=N`,
-  `RUN level_clear level=N score=S bonus=P base=B mult=M picks=N`, `RUN victory score=S bonus=P base=B mult=M longest=N`,
+  `RUN level_clear level=N score=S bonus=P base=B mult=M clean=N`, `RUN victory score=S bonus=P base=B mult=M clean=N longest=N`,
   `RUN over score=S longest=N`. The script
   `python tools/run_total.py LOG` replays them with its own copy of the steps and fails when a score differs;
   `tools/check.sh` runs it on the self-test log, which must hold runs with and without a lost chain and one run
@@ -203,7 +204,7 @@ Console lines used by the browser check: `RUN start`, `RUN stage=<text>`, `RUN k
 `RUN hit lives=N ...`, `RUN over score=N ...`, `RUN victory score=N ...` (the fields after the first are in the
 chain section above), `RUN twin on|off`,
 `RUN crystal dropped|collected`, `RUN boss <phase>`, `RUN roll`, `RUN level=N plane=.. speed=.. interval=.. guns=.. twin=.. roll=..`
-(the jet at the start of every level), `RUN hangar level=N picks=N`, `RUN upgrade <id> step=N picks_left=N lives=N`, `RUN plane <id>`.
+(the jet at the start of every level), `RUN hangar level=N cr=N visit=0|1`, `RUN buy item=<id> cost=N cr=N lives=N`, `RUN shield lives=N`, `RUN plane <id>`.
 
 ## Pictures
 

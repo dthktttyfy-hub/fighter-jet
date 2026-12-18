@@ -38,6 +38,8 @@ const TWIN_SHOT_COLOUR := Color(0.4, 0.95, 1.0)
 var shots: Array[Shot] = []
 ## Shots fired in this run, every gun counted.
 var shots_fired := 0
+## Drawn size of a bolt; the heavy cannon's are bigger.
+var shot_size := 1.0
 ## What this jet's guns do, from its plane and upgrades; see configure().
 var fire_interval := FIRE_INTERVAL
 var muzzles: Array = MUZZLE_STEPS[0]
@@ -191,6 +193,7 @@ func fire_shot(at: Vector2, twin: bool) -> void:
 			shot.material_override = _twin_material if twin else null
 			shot.position = Vector3(at.x, at.y, 0.0)
 			shot.visible = true
+			shot.scale = Vector3.ONE * shot_size
 			shot.reset_physics_interpolation()
 			shot.from = at
 			shots_fired += 1

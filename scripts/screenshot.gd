@@ -50,9 +50,10 @@ func _requested_path() -> String:
 ## kills in a row) and "--chain-lost" (12, then a hit), "--crystal" (a marked carrier
 ## and a crystal), "--twin" (twin shots firing), "--boss-warning", "--boss-open"
 ## and "--victory" (always the last level). "--hangar" (after the boss of the level),
-## "--roll" (leaning into a barrel roll) and "--hangar-ready" (picks used).
-## Before any of them: "--level=2" starts that level, "--plane=raptor" and
-## "--guns=2" change the jet, and "--muted" turns the sound off. The jet gets many
+## "--roll" (leaning into a barrel roll), "--hangar-ready" (some gear bought),
+## "--hangar-planes" (the planes tab) and "--visit" (the hangar before a run).
+## Before any of them: "--level=2" starts that level, "--plane=sr71" changes the
+## jet, "--gear=rack,homing" fits gear, "--cr=2000" sets the balance, and "--muted" turns the sound off. The jet gets many
 ## lives so the picture is not cut short.
 func _stage_combat() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -137,13 +138,21 @@ func _stage_combat() -> void:
 		game.skip_to_level(Levels.count())
 		await _beat_boss(game)
 		await get_tree().create_timer(Game.RESTART_LOCKOUT + 0.3).timeout
-	elif args.has("--hangar") or args.has("--hangar-ready"):
+	elif args.has("--hangar") or args.has("--hangar-ready") or args.has("--hangar-planes"):
 		await _beat_boss(game)
 		await _until(game.is_hangar_open)
+		var menu := get_parent().get_node("Hangar/Menu") as Hangar
+		await get_tree().create_timer(0.5).timeout
 		if args.has("--hangar-ready"):
-			for id in Upgrades.ids():
-				game.choose_upgrade(id)
-		await get_tree().create_timer(0.1).timeout
+			for id in ["cannon", "rack", "shield"]:
+				game.buy_gear(id)
+		if args.has("--hangar-planes"):
+			menu.tab = Hangar.TAB_PLANES
+			menu.focus = Planes.RAPTOR
+		await get_tree().create_timer(0.2).timeout
+	elif args.has("--visit"):
+		game.visit_hangar()
+		await get_tree().create_timer(0.5).timeout
 	elif args.has("--roll"):
 		game.set_spawning(false)
 		game.clear_field()
@@ -154,14 +163,17 @@ func _stage_combat() -> void:
 		await get_tree().create_timer(Player.ROLL_TIME * 0.25).timeout
 
 
-## The level, plane and guns asked for on the command line.
+## The level, plane, gear and balance asked for on the command line.
 func _fit_out(game: Game) -> void:
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--plane="):
 			game.loadout.plane = argument.trim_prefix("--plane=")
-		elif argument.begins_with("--guns="):
-			for step in int(argument.trim_prefix("--guns=")):
-				game.loadout.upgrade(Upgrades.GUNS)
+			game.career.owned.append(game.loadout.plane)
+		elif argument.begins_with("--gear="):
+			for id in argument.trim_prefix("--gear=").split(","):
+				game.loadout.upgrade(id)
+		elif argument.begins_with("--cr="):
+			game.career.cr = int(argument.trim_prefix("--cr="))
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--level="):
 			game.level = int(argument.trim_prefix("--level="))

@@ -1,32 +1,44 @@
 class_name Hangar
 extends Control
-## The screen between two levels (#46): pick upgrades, change the plane, take off.
+## The shop: between two levels for gear and planes, and before a run for planes.
+## It shows the CR earned and held, what everything does and costs, and why it
+## cannot be bought. Every rule is in Game, Catalog and Planes.
 ##
-## It only shows what Game allows and sends the choices to Game; every rule (how many
-## picks, what is full, which plane is open) is in Game, Loadout and Planes. The real
-## jet is parked above the menu, so a new plane is seen at once.
-##
-## A tap or click on an item takes it. Keyboard and gamepad move a cursor with the
-## `move_*` actions and take an item with `fire` or `restart` (Enter). While the menu
-## is open it uses up every new touch, so nothing steers, fires or rolls behind it;
-## like the buttons it comes after them in the scene and sees a touch first.
+## A tap on a tile only chooses it; the button at the bottom buys or equips it, so
+## one stray tap never spends anything. Keyboard and gamepad move a cursor with the
+## `move_*` actions and press with `fire` or `restart` (Enter): on a tile that moves
+## the cursor to the button. While the menu is open it uses up every new touch, so
+## nothing steers, fires or rolls behind it.
 
+const TAB_GEAR := "tab_gear"
+const TAB_PLANES := "tab_planes"
+const ACTION := "action"
 const TAKE_OFF := "take_off"
 
 ## The menu in viewport units: everything under MENU_TOP is covered, the jet is above.
-## Every item is at least 100 high, above the 88 a thumb needs (#46).
 const MARGIN := 32.0
 const GAP := 14.0
 const MENU_TOP := 408.0
-const TILE := Vector2(321.0, 104.0)
-const TILES_TOP := 556.0
-const PLANE_SIZE := Vector2(209.0, 112.0)
-const PLANES_TOP := 926.0
-const TAKE_OFF_AREA := Rect2(MARGIN, 1058.0, 656.0, 104.0)
+const TAB_SIZE := Vector2(321.0, 88.0)
+const TABS_TOP := 538.0
+const TILE := Vector2(321.0, 88.0)
+const PLANE_SIZE := Vector2(321.0, 220.0)
+const ITEMS_TOP := 640.0
+const ACTION_AREA := Rect2(MARGIN, 1122.0, 400.0, 100.0)
+const TAKE_OFF_AREA := Rect2(446.0, 1122.0, 242.0, 100.0)
+## Presses right after the menu opens or after a purchase do nothing, so a second
+## tap of a double tap never buys.
+const PRESS_LOCK := 0.35
+## The two buttons at the bottom lie under the thumbs that fire and steer. When the
+## menu opens between two levels they wait longer, so a tap still meant for FIRE
+## neither skips the shop nor buys. A visit is opened on purpose and does not wait.
+const OPEN_LOCK := 1.0
 
 const COVER := Color(0.03, 0.05, 0.1, 0.94)
 const ITEM := Color(0.1, 0.16, 0.27)
 const ITEM_DIM := Color(0.07, 0.1, 0.16)
+const BUY := Color(0.95, 0.62, 0.12)
+const DARK := Color(0.05, 0.05, 0.1)
 const ACCENT := Color(0.45, 0.88, 1.0)
 const GOLD := Color(1.0, 0.85, 0.3)
 const TEXT := Color(1.0, 1.0, 1.0)
@@ -35,16 +47,19 @@ const TEXT_DIM := Color(0.5, 0.57, 0.68)
 
 @export var game_path := NodePath("../../Game")
 
-## Where every item is on the screen, by the id of its upgrade or plane or TAKE_OFF.
+## Where every item is on the screen, by its id. Gear and planes share the space;
+## only those of the open tab take presses.
 var areas: Dictionary[String, Rect2] = {}
+var tab := TAB_GEAR
+## The gear or plane the action button is about.
+var focus := Catalog.ENGINE
 
 var _game: Game
-## The items in rows from top to bottom, for the cursor.
-var _rows: Array[Array] = []
-var _row := 0
-var _column := 0
+var _cursor := Catalog.ENGINE
 ## The cursor hides while the menu is used with touch or mouse.
 var _show_cursor := true
+var _lock := 0.0
+var _bottom_lock := 0.0
 ## The frame the menu opened in. A press of that frame was still meant for the fight.
 var _opened_in := -1
 var _box := StyleBoxFlat.new()
@@ -53,7 +68,6 @@ var _box := StyleBoxFlat.new()
 func _ready() -> void:
 	_game = get_node(game_path) as Game
 	_game.hangar_opened.connect(_on_hangar_opened)
-	_game.loadout_changed.connect(_on_loadout_changed)
 	_game.level_started.connect(func(_number: int) -> void: visible = false)
 	_show_cursor = not DisplayServer.is_touchscreen_available()
 	_box.set_corner_radius_all(14)
@@ -61,8 +75,19 @@ func _ready() -> void:
 	visible = false
 
 
+## The locks count game time, like the delay before the menu opens: a slow browser
+## that runs the game below full speed gets the same game seconds.
+func _physics_process(delta: float) -> void:
+	if visible:
+		_lock = maxf(_lock - delta, 0.0)
+		_bottom_lock = maxf(_bottom_lock - delta, 0.0)
+
+
 func _process(_delta: float) -> void:
-	if not visible or Engine.get_process_frames() == _opened_in:
+	if not visible:
+		return
+	queue_redraw()
+	if Engine.get_process_frames() == _opened_in:
 		return
 	var across := int(Input.is_action_just_pressed("move_right")) - int(Input.is_action_just_pressed("move_left"))
 	var down := int(Input.is_action_just_pressed("move_down")) - int(Input.is_action_just_pressed("move_up"))
@@ -70,7 +95,7 @@ func _process(_delta: float) -> void:
 		_move_cursor(across, down)
 	elif Input.is_action_just_pressed("fire") or Input.is_action_just_pressed("restart"):
 		_show_cursor = true
-		_take(selected())
+		_press_item(_cursor, true)
 
 
 func _input(event: InputEvent) -> void:
@@ -92,143 +117,210 @@ func _input(event: InputEvent) -> void:
 
 ## The item under the cursor.
 func selected() -> String:
-	return _rows[_row][_column]
+	return _cursor
+
+
+## The ids that are on the screen now, row by row.
+func rows() -> Array[Array]:
+	var found: Array[Array] = [[TAB_PLANES] if _game.is_visiting() else [TAB_GEAR, TAB_PLANES]]
+	var ids: Array = Catalog.ids() if tab == TAB_GEAR else Planes.ids()
+	for i in range(0, ids.size(), 2):
+		found.append(ids.slice(i, i + 2))
+	found.append([ACTION, TAKE_OFF])
+	return found
+
+
+## What the action button says for the chosen item.
+func action_text() -> String:
+	var price := Catalog.price(focus)
+	if Planes.TABLE.has(focus) and _game.career.owns(focus):
+		return "EQUIPPED" if _game.loadout.plane == focus else "EQUIP"
+	match _game.why_not(focus):
+		"": return "BUY  %d CR" % price
+		"short": return "NEED %d MORE CR" % (price - _game.career.cr)
+		"locked": return "LOCKED: CLEAR LEVEL %d" % Planes.TABLE[focus]["opens_after"]
+		"needs": return "NEEDS %s" % Catalog.title(Catalog.GEAR[focus]["needs"])
+		"full": return "FITTED" if focus != Catalog.REPAIR else "LIVES FULL"
+	return ""
+
+
+## The line that says what the chosen item is and how long it lasts.
+func detail_text() -> String:
+	if Planes.TABLE.has(focus):
+		return "%s: %s. Yours for good." % [Planes.TABLE[focus]["title"], Planes.TABLE[focus]["feel"]]
+	return "%s: %s. This run only." % [Catalog.GEAR[focus]["title"], Catalog.GEAR[focus]["effect"]]
+
+
+func _can_act() -> bool:
+	if Planes.TABLE.has(focus) and _game.career.owns(focus):
+		return _game.loadout.plane != focus
+	return _game.why_not(focus) == ""
 
 
 func _press(at: Vector2) -> void:
 	get_viewport().set_input_as_handled()
 	_show_cursor = false
-	for id in areas:
-		if areas[id].has_point(at):
-			_take(id)
-			break
-	queue_redraw()
+	for row in rows():
+		for id: String in row:
+			if areas[id].has_point(at):
+				_cursor = id
+				_press_item(id, false)
+				return
 
 
-func _take(id: String) -> void:
+func _press_item(id: String, by_key: bool) -> void:
+	if _lock > 0.0 or (_bottom_lock > 0.0 and (id == TAKE_OFF or id == ACTION)):
+		return
 	if id == TAKE_OFF:
 		_game.take_off()
-	elif Planes.TABLE.has(id):
-		_game.choose_plane(id)
+	elif id == ACTION:
+		var done := false
+		if Planes.TABLE.has(focus):
+			done = _game.choose_plane(focus) if _game.career.owns(focus) else _game.buy_plane(focus)
+		else:
+			done = _game.buy_gear(focus)
+		if done:
+			_lock = PRESS_LOCK
+	elif id == TAB_GEAR or id == TAB_PLANES:
+		_open_tab(id)
 	else:
-		_game.choose_upgrade(id)
+		focus = id
+		if by_key:
+			_cursor = ACTION
 	queue_redraw()
+
+
+func _open_tab(id: String) -> void:
+	tab = id
+	focus = Catalog.ENGINE if tab == TAB_GEAR else _game.loadout.plane
 
 
 func _move_cursor(across: int, down: int) -> void:
-	if _show_cursor:
-		var columns := _rows[_row].size()
-		_column = clampi(_column + across, 0, columns - 1)
-		if down != 0 and _row + down >= 0 and _row + down < _rows.size():
-			# Rows differ in length: land on the item nearest to where the cursor was.
-			var x := areas[selected()].get_center().x
-			_row += down
-			_column = 0
-			for i in _rows[_row].size():
-				if absf(areas[_rows[_row][i]].get_center().x - x) < absf(areas[selected()].get_center().x - x):
-					_column = i
 	# The first press after a touch only brings the cursor back.
+	if _show_cursor:
+		var all := rows()
+		var row := 0
+		var column := 0
+		for i in all.size():
+			if all[i].has(_cursor):
+				row = i
+				column = all[i].find(_cursor)
+		if down != 0:
+			var x := areas[_cursor].get_center().x
+			row = clampi(row + down, 0, all.size() - 1)
+			column = 0
+			for i in all[row].size():
+				if absf(areas[all[row][i]].get_center().x - x) < absf(areas[all[row][column]].get_center().x - x):
+					column = i
+		_cursor = all[row][clampi(column + across, 0, all[row].size() - 1)]
+		# Moving over an item chooses it, so the button below is about it.
+		if areas.has(_cursor) and (Catalog.GEAR.has(_cursor) or Planes.TABLE.has(_cursor)):
+			focus = _cursor
 	_show_cursor = true
 	queue_redraw()
 
 
 func _on_hangar_opened() -> void:
-	_row = 0
-	_column = 0
+	_open_tab(TAB_PLANES if _game.is_visiting() else TAB_GEAR)
+	_cursor = focus
 	visible = true
 	_opened_in = Engine.get_process_frames()
-	_rest_cursor()
-
-
-func _on_loadout_changed(_what: String) -> void:
-	_rest_cursor()
-
-
-## With no picks left the only thing to do is fly, so the cursor goes there.
-func _rest_cursor() -> void:
-	if _game.picks_left == 0:
-		_row = _rows.size() - 1
-		_column = 0
-	queue_redraw()
+	_lock = PRESS_LOCK
+	_bottom_lock = 0.0 if _game.is_visiting() else OPEN_LOCK
 
 
 func _lay_out() -> void:
-	var upgrades := Upgrades.ids()
-	for i in upgrades.size():
-		var at := Vector2(MARGIN + (i % 2) * (TILE.x + GAP), TILES_TOP + (i / 2) * (TILE.y + GAP))
-		areas[upgrades[i]] = Rect2(at, TILE)
-		if i % 2 == 0:
-			_rows.append([])
-		_rows[-1].append(upgrades[i])
-	var planes: Array = Planes.ids()
+	areas[TAB_GEAR] = Rect2(Vector2(MARGIN, TABS_TOP), TAB_SIZE)
+	areas[TAB_PLANES] = Rect2(Vector2(MARGIN + TAB_SIZE.x + GAP, TABS_TOP), TAB_SIZE)
+	var gear := Catalog.ids()
+	for i in gear.size():
+		areas[gear[i]] = Rect2(Vector2(MARGIN + (i % 2) * (TILE.x + GAP), ITEMS_TOP + (i / 2) * (TILE.y + 8.0)), TILE)
+	var planes := Planes.ids()
 	for i in planes.size():
-		areas[planes[i]] = Rect2(Vector2(MARGIN + i * (PLANE_SIZE.x + GAP), PLANES_TOP), PLANE_SIZE)
-	_rows.append(planes)
+		areas[planes[i]] = Rect2(Vector2(MARGIN + (i % 2) * (PLANE_SIZE.x + GAP),
+				ITEMS_TOP + (i / 2) * (PLANE_SIZE.y + GAP)), PLANE_SIZE)
+	areas[ACTION] = ACTION_AREA
 	areas[TAKE_OFF] = TAKE_OFF_AREA
-	_rows.append([TAKE_OFF])
 
 
 func _draw() -> void:
 	var width := size.x
 	draw_rect(Rect2(0.0, MENU_TOP, width, size.y - MENU_TOP), COVER)
 	draw_rect(Rect2(0.0, MENU_TOP, width, 3.0), ACCENT)
-	var picks := _game.picks_left
-	_text("LEVEL %d CLEAR" % _game.level, Vector2(0.0, 462.0), width, 48, TEXT)
-	_text("Next: level %d, %s" % [_game.level + 1, Levels.title(_game.level + 1)],
-			Vector2(0.0, 500.0), width, 28, TEXT_SOFT)
-	_text("Pick %d upgrade%s" % [picks, "" if picks == 1 else "s"] if picks > 0 else "Ready to fly",
-			Vector2(0.0, 541.0), width, 30, GOLD)
-	for id in Upgrades.ids():
-		_draw_upgrade(id)
-	for id in Planes.ids():
-		_draw_plane(id)
-	_draw_take_off()
+	var visiting := _game.is_visiting()
+	_text("HANGAR" if visiting else "LEVEL %d CLEAR" % _game.level, Vector2(0.0, 456.0), width, 44, TEXT)
+	_text("BALANCE %d CR" % _game.career.cr, Vector2(0.0, 494.0), width, 34, GOLD)
+	_text("Choose your plane" if visiting else "Earned %d CR this run. Next: %s" % [
+			_game.score, Levels.title(_game.level + 1)], Vector2(0.0, 524.0), width, 22, TEXT_SOFT)
+	if not visiting:
+		_draw_tab(TAB_GEAR, "GEAR (this run)")
+	_draw_tab(TAB_PLANES, "PLANES (yours)")
+	if tab == TAB_GEAR:
+		for id in Catalog.ids():
+			_draw_gear(id)
+	else:
+		for id in Planes.ids():
+			_draw_plane(id)
+	var ready := _bottom_lock == 0.0
+	_draw_box(ACTION, BUY if _can_act() and ready else ITEM_DIM, Color.TRANSPARENT)
+	_text(action_text(), Vector2(ACTION_AREA.position.x, ACTION_AREA.position.y + 62.0), ACTION_AREA.size.x, 30,
+			DARK if _can_act() and ready else TEXT_SOFT)
+	_draw_box(TAKE_OFF, ITEM if ready else ITEM_DIM, ACCENT if ready else Color.TRANSPARENT)
+	_text("FLY" if visiting else "CONTINUE", Vector2(TAKE_OFF_AREA.position.x, TAKE_OFF_AREA.position.y + 56.0),
+			TAKE_OFF_AREA.size.x, 34, TEXT if ready else TEXT_DIM)
+	_text("CR is saved" if not visiting else "starts a run",
+			Vector2(TAKE_OFF_AREA.position.x, TAKE_OFF_AREA.position.y + 86.0), TAKE_OFF_AREA.size.x, 19, TEXT_SOFT)
+	_text(detail_text(), Vector2(0.0, 1248.0), width, 22, TEXT)
 	if _show_cursor:
-		_text("Arrows or stick: choose    Fire or Enter: take", Vector2(0.0, 1206.0), width, 24, TEXT_SOFT)
+		_text("Arrows or stick: choose    Fire or Enter: press", Vector2(0.0, 1272.0), width, 18, TEXT_SOFT)
 
 
-func _draw_upgrade(id: String) -> void:
+func _draw_tab(id: String, label: String) -> void:
+	_draw_box(id, ITEM if tab == id else ITEM_DIM, GOLD if tab == id else Color.TRANSPARENT)
+	_text(label, areas[id].position + Vector2(0.0, 54.0), areas[id].size.x, 28, TEXT if tab == id else TEXT_DIM)
+
+
+func _draw_gear(id: String) -> void:
 	var area := areas[id]
-	var steps := Upgrades.steps(id)
-	var has := _game.loadout.step(id)
-	var open := _game.can_upgrade(id)
-	_draw_box(id, ITEM if open else ITEM_DIM, Color.TRANSPARENT)
-	_text(Upgrades.TABLE[id]["title"], area.position + Vector2(18.0, 40.0), -1.0, 28, TEXT if open else TEXT_DIM)
-	_text("full" if _game.loadout.is_full(id) else Upgrades.TABLE[id]["effect"], area.position + Vector2(18.0, 76.0), -1.0, 24,
-			TEXT_SOFT if open else TEXT_DIM)
-	# One mark for every step; the ones the jet has are filled.
-	for i in steps:
-		var mark := Rect2(area.end.x - 18.0 - (steps - i) * 26.0 + 6.0, area.end.y - 40.0, 20.0, 12.0)
-		draw_rect(mark, ACCENT if i < has else Color(1.0, 1.0, 1.0, 0.16))
+	var row: Dictionary = Catalog.GEAR[id]
+	var why := _game.why_not(id)
+	var open := why == ""
+	_draw_box(id, ITEM if open else ITEM_DIM, GOLD if focus == id else Color.TRANSPARENT)
+	var title: String = row["title"]
+	if int(row["steps"]) > 1:
+		title += " %d/%d" % [_game.loadout.step(id), row["steps"]]
+	_text(title, area.position + Vector2(14.0, 36.0), -1.0, 24, TEXT if open else TEXT_DIM)
+	_text(row["effect"], area.position + Vector2(14.0, 70.0), -1.0, 20, TEXT_SOFT if open else TEXT_DIM)
+	var tag := "%d CR" % row["price"]
+	if why == "full":
+		tag = "FULL" if id == Catalog.REPAIR else "FITTED"
+	elif why == "needs":
+		tag = "LOCKED"
+	_text_right(tag, area.position + Vector2(area.size.x - 14.0, 36.0), 22, GOLD if open else TEXT_DIM)
 
 
 func _draw_plane(id: String) -> void:
 	var area := areas[id]
 	var row: Dictionary = Planes.TABLE[id]
-	var open := Planes.is_open(id, _game.levels_cleared())
-	var flown := _game.loadout.plane == id
-	_draw_box(id, ITEM if open else ITEM_DIM, GOLD if flown else Color.TRANSPARENT)
-	_text(row["title"], area.position + Vector2(0.0, 42.0), area.size.x, 27, TEXT if open else TEXT_DIM)
-	_text(row["feel"] if open else "after level %d" % row["opens_after"],
-			area.position + Vector2(0.0, 74.0), area.size.x, 21, TEXT_SOFT if open else TEXT_DIM)
-	if flown:
-		_text("FLYING", area.position + Vector2(0.0, 101.0), area.size.x, 20, GOLD)
-	elif open:
-		_text("tap to fly" if not _show_cursor else "choose", area.position + Vector2(0.0, 101.0),
-				area.size.x, 20, ACCENT)
-
-
-func _draw_take_off() -> void:
-	var can := _game.picks_left == 0
-	_draw_box(TAKE_OFF, Color(0.95, 0.62, 0.12) if can else ITEM_DIM, Color.TRANSPARENT)
-	_text("TAKE OFF" if can else "PICK %d MORE" % _game.picks_left,
-			Vector2(TAKE_OFF_AREA.position.x, TAKE_OFF_AREA.position.y + 68.0),
-			TAKE_OFF_AREA.size.x, 46, Color(0.05, 0.05, 0.1) if can else TEXT_DIM)
+	var owned := _game.career.owns(id)
+	var on_sale := owned or Planes.is_open(id, _game.career.best_level)
+	_draw_box(id, ITEM if on_sale else ITEM_DIM, GOLD if focus == id else Color.TRANSPARENT)
+	_text(row["title"], area.position + Vector2(0.0, 58.0), area.size.x, 30, TEXT if on_sale else TEXT_DIM)
+	_text(row["feel"], area.position + Vector2(0.0, 100.0), area.size.x, 22, TEXT_SOFT if on_sale else TEXT_DIM)
+	var state := "%d CR" % row["price"]
+	if _game.loadout.plane == id:
+		state = "EQUIPPED"
+	elif owned:
+		state = "OWNED"
+	_text(state, area.position + Vector2(0.0, 156.0), area.size.x, 30, GOLD if on_sale else TEXT_DIM)
+	if not on_sale:
+		_text("locked: clear level %d" % row["opens_after"], area.position + Vector2(0.0, 196.0),
+				area.size.x, 20, TEXT_DIM)
 
 
 ## An item's background, with the cursor or else `ring` around it.
 func _draw_box(id: String, colour: Color, ring: Color) -> void:
-	var chosen := _show_cursor and selected() == id
+	var chosen := _show_cursor and _cursor == id
 	_box.bg_color = colour
 	_box.border_color = TEXT if chosen else ring
 	_box.set_border_width_all(5 if chosen else (3 if ring.a > 0.0 else 0))
@@ -239,3 +331,8 @@ func _draw_box(id: String, colour: Color, ring: Color) -> void:
 func _text(text: String, at: Vector2, width: float, font_size: int, colour: Color) -> void:
 	var alignment := HORIZONTAL_ALIGNMENT_CENTER if width > 0.0 else HORIZONTAL_ALIGNMENT_LEFT
 	draw_string(ThemeDB.fallback_font, at, text, alignment, width, font_size, colour)
+
+
+func _text_right(text: String, at: Vector2, font_size: int, colour: Color) -> void:
+	var width := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x
+	_text(text, at - Vector2(width, 0.0), -1.0, font_size, colour)

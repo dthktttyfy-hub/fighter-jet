@@ -218,8 +218,9 @@ func check_events() -> void:
 	await _expect_once("the boss falling", "level_clear", func() -> void:
 		game.guns.fire_shot(Vector2(boss.position.x, boss.position.y - 0.9), false))
 	await _t._ticks(int(Game.HANGAR_DELAY * 60.0) + 5)
+	game.career.cr = 1000
 	await _expect_once("an upgrade picked", "upgrade", func() -> void:
-		game.choose_upgrade(Upgrades.ENGINE))
+		game.buy_gear(Catalog.ENGINE))
 
 	await _t._start_boss(1000, Levels.count())
 	await _t._until_phase(Boss.Phase.EXPOSED)
@@ -417,7 +418,7 @@ func check_layout() -> void:
 	await _t._ticks(3)
 	await _t._settle()
 	var hud: Hud = _t._hud
-	_t._expect(hud.score_text() == "SCORE 9999" and hud.twin_text().begins_with("TWIN SHOT"),
+	_t._expect(hud.score_text() == "CR 9999" and hud.twin_text().begins_with("TWIN SHOT"),
 			"the layout is measured with a 4-digit score and the twin timer (%s, %s)" % [hud.score_text(), hud.twin_text()])
 	var others := {"chain": hud.chain_rect()}
 	for name in ["Score", "Lives", "Level", "Stage", "Twin", "Hint", "BossBar", "Banner", "Alert", "GameOver"]:

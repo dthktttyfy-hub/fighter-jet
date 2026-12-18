@@ -4,7 +4,8 @@ extends RefCounted
 ## numbers; to add one, add a row here and its model (docs/art/PLANES.md).
 ##
 ##   title, feel   shown in the hangar
-##   opens_after   the level that has to be cleared first; 0 is open at once
+##   price         CR to own it for good; 0 is given
+##   opens_after   the highest level ever cleared that puts it on sale
 ##   speed         factor on the jet's speed
 ##   interval      factor on the time between volleys: more is slower fire
 ##   guns          extra gun steps it brings along (see Guns.MUZZLE_STEPS)
@@ -20,25 +21,32 @@ extends RefCounted
 const NIGHTHAWK := "nighthawk"
 const RAPTOR := "raptor"
 const SPIRIT := "spirit"
+const BLACKBIRD := "sr71"
 
 const TABLE: Dictionary[String, Dictionary] = {
 	NIGHTHAWK: {
-		"title": "NIGHTHAWK", "feel": "balanced", "opens_after": 0,
+		"title": "NIGHTHAWK", "feel": "balanced", "opens_after": 0, "price": 0,
 		"speed": 1.0, "interval": 1.0, "guns": 0, "twin_seconds": 0.0, "roll_seconds": 0.0,
 		"mesh": "res://assets/models/fighter_jet.glb",
 		"exhaust_at": Vector3(0.177, 0.04, -0.642), "exhaust_turn": -0.936,
 	},
 	RAPTOR: {
-		"title": "RAPTOR", "feel": "fast, slower guns", "opens_after": 1,
+		"title": "RAPTOR", "feel": "fast, slower guns", "opens_after": 1, "price": 1200,
 		"speed": 1.15, "interval": 1.12, "guns": 0, "twin_seconds": 0.0, "roll_seconds": 0.5,
 		"mesh": "res://assets/models/raptor.glb",
 		"exhaust_at": Vector3(0.09, 0.04, -0.86), "exhaust_turn": 0.0,
 	},
 	SPIRIT: {
-		"title": "SPIRIT", "feel": "more guns, slower", "opens_after": 3,
+		"title": "SPIRIT", "feel": "more guns, slower", "opens_after": 2, "price": 3000,
 		"speed": 0.88, "interval": 1.0, "guns": 1, "twin_seconds": 3.0, "roll_seconds": 0.0,
 		"mesh": "res://assets/models/spirit.glb",
 		"exhaust_at": Vector3(0.243, 0.06, -0.19), "exhaust_turn": 0.0,
+	},
+	BLACKBIRD: {
+		"title": "SR-71 BLACKBIRD", "feel": "fastest, light guns", "opens_after": 3, "price": 7500,
+		"speed": 1.3, "interval": 1.3, "guns": 0, "twin_seconds": 0.0, "roll_seconds": 1.2,
+		"mesh": "res://assets/models/sr71.glb",
+		"exhaust_at": Vector3(0.36, 0.04, -1.165), "exhaust_turn": 0.0,
 	},
 }
 
@@ -47,6 +55,6 @@ static func ids() -> Array[String]:
 	return TABLE.keys()
 
 
-## True when the plane can be picked after `levels_cleared` levels of this run.
+## True when the plane is on sale to someone whose best is `levels_cleared` levels.
 static func is_open(id: String, levels_cleared: int) -> bool:
 	return levels_cleared >= int(TABLE[id]["opens_after"])

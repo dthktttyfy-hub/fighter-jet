@@ -219,14 +219,14 @@ func update(delta: float) -> void:
 
 
 ## A shot reached the boss. Outside the damage window the shield takes it.
-func take_hit() -> Hit:
+func take_hit(damage := 1) -> Hit:
 	if not is_active() or phase == Phase.ENTER:
 		return Hit.SHIELD if is_active() else Hit.NONE
 	if phase != Phase.EXPOSED:
 		_shield_flash = 0.12
 		shield_hit.emit()
 		return Hit.SHIELD
-	health -= 1
+	health = maxi(health - damage, 0)
 	_hit_flash = 0.08
 	damaged.emit(health)
 	if health <= 0:

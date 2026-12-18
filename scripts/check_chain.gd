@@ -187,7 +187,7 @@ func check_boss_bonus() -> void:
 		_t._game.guns.fire_shot(Vector2(boss.position.x, boss.position.y - 0.9), false)
 		await _t._ticks(2)
 		_t._expect(_t._game.state == Game.State.VICTORY, "the boss falls with a chain of %d" % kills)
-		_t._expect(_t._game.score == score + 1250 * step,
+		_t._expect(_t._game.score == score + 1250 * step + Catalog.CLEAN_BONUS,
 				"the boss bonus at a chain of %d is %d x %d (got %d)" % [kills, 1250, step, _t._game.score - score])
 		await _t._settle()
 		_t._expect(_t._hud.longest_chain_text() == "LONGEST CHAIN %d" % kills and _t._hud.is_victory_shown(),
@@ -286,7 +286,7 @@ func _check_layout() -> void:
 	await _t._settle()
 	var readout: Rect2 = hud.chain_rect()
 	_t._expect(Rect2(Vector2.ZERO, view).encloses(readout), "the chain readout is inside the screen (%s)" % readout)
-	_t._expect(hud.score_text() == "SCORE 9999" and hud.twin_text().begins_with("TWIN SHOT"),
+	_t._expect(hud.score_text() == "CR 9999" and hud.twin_text().begins_with("TWIN SHOT"),
 			"the layout is measured with a 4-digit score and the twin timer (%s, %s)" % [hud.score_text(), hud.twin_text()])
 	for name in ["Score", "Lives", "Stage", "Twin", "BossBar"]:
 		var other: Control = hud.find_child(name, true, false)

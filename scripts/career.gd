@@ -1,0 +1,120 @@
+class_name Career
+extends RefCounted
+## What the player keeps between runs and reloads: the CR balance, the planes owned,
+## the one equipped and the highest level ever cleared. Saved as one small versioned
+## JSON file in user://; everything read from it is checked.
+##
+## When the file cannot be read or written the game goes on with what is in memory
+## and `notice` says so.
+
+const VERSION := 1
+const PATH := "user://career.json"
+const MAX_CR := 1000000000
+
+var cr := 0
+var owned: Array[String] = [Planes.NIGHTHAWK]
+var selected := Planes.NIGHTHAWK
+var best_level := 0
+## A short line for the player when saving is not working; empty when all is well.
+var notice := ""
+
+## Empty keeps everything in memory only.
+var _path := ""
+## False after a file from a newer version: it must not be overwritten.
+var _may_write := true
+
+
+func _init(path := "") -> void:
+	_path = path
+	if _path != "":
+		_load()
+
+
+## The player's own career. The self-test and the picture tool get an empty one in
+## memory, so they can never touch a real save.
+static func for_this_run() -> Career:
+	for argument in OS.get_cmdline_user_args():
+		if argument == "--selftest" or argument.begins_with("--shot"):
+			return Career.new()
+	var career := Career.new(PATH)
+	if not OS.is_userfs_persistent():
+		career.notice = "This browser cannot keep progress after you close it."
+	return career
+
+
+func owns(id: String) -> bool:
+	return owned.has(id)
+
+
+## Writes a new file beside the old one and then swaps them, so a crash half way
+## leaves the old save whole. Returns whether it is on disk.
+func save() -> bool:
+	if _path == "" or not _may_write:
+		return false
+	var data := {"version": VERSION, "cr": cr, "owned": owned, "selected": selected, "best_level": best_level}
+	DirAccess.make_dir_recursive_absolute(_path.get_base_dir())
+	var file := FileAccess.open(_path + ".tmp", FileAccess.WRITE)
+	var ok := file != null
+	if ok:
+		ok = file.store_string(JSON.stringify(data))
+		file.close()
+	ok = ok and DirAccess.rename_absolute(_path + ".tmp", _path) == OK
+	notice = "" if ok else "Progress can't be saved. It is kept until you close the game."
+	return ok
+
+
+func _load() -> void:
+	if not FileAccess.file_exists(_path):
+		# A swap that stopped between the two steps leaves only the new file.
+		if FileAccess.file_exists(_path + ".tmp") and _read(_path + ".tmp"):
+			save()
+		return
+	if _read(_path):
+		return
+	if not _may_write:
+		notice = "This save is from a newer version. New progress is not saved."
+		return
+	DirAccess.rename_absolute(_path, _path + ".bad")
+	notice = "Saved progress was damaged. Starting fresh."
+
+
+## Takes the file's numbers only when all of them are sound.
+func _read(path: String) -> bool:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		_may_write = false
+		return false
+	var json := JSON.new()  # parse() reports a bad file quietly
+	if file.get_length() > 4096 or json.parse(file.get_as_text()) != OK or not json.data is Dictionary:
+		return false
+	var data: Dictionary = json.data
+	if _whole(data.get("version"), 1, 1000000) > VERSION:
+		_may_write = false
+		return false
+	var new_cr := _whole(data.get("cr"), 0, MAX_CR)
+	var new_best := _whole(data.get("best_level"), 0, Levels.count())
+	var new_selected: Variant = data.get("selected")
+	var list: Variant = data.get("owned")
+	if _whole(data.get("version"), 1, VERSION) != VERSION or new_cr < 0 or new_best < 0 \
+			or not list is Array or not new_selected is String:
+		return false
+	var new_owned: Array[String] = [Planes.NIGHTHAWK]
+	for id: Variant in list:
+		if not id is String or not Planes.TABLE.has(id):
+			return false
+		if not new_owned.has(id):
+			new_owned.append(id)
+	if not new_owned.has(new_selected):
+		return false
+	cr = new_cr
+	owned = new_owned
+	selected = new_selected
+	best_level = new_best
+	return true
+
+
+## The value as a whole number from `low` to `high`, or -1.
+static func _whole(value: Variant, low: int, high: int) -> int:
+	if not (value is float or value is int) or value != floorf(value) or value < low or value > high:
+		return -1
+	return int(value)

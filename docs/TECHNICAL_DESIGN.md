@@ -42,7 +42,8 @@ fighter-jet/
 │   ├── sound_fx.gd, mute_button.gd  # sound effects, one node listening to signals; the mute button (#39, docs/SOUND.md)
 │   ├── crystals.gd, effects.gd   # pick-up pool; burst pool
 │   ├── flat_material.gd          # the one plain unlit colour
-│   ├── levels.gd, planes.gd, upgrades.gd   # what the levels, planes and upgrades are: data only (docs/LEVELS.md)
+│   ├── levels.gd, planes.gd, catalog.gd    # what the levels, planes and gear are: data only (docs/LEVELS.md)
+│   ├── career.gd, missiles.gd     # the saved balance and planes; the missile pool
 │   ├── loadout.gd                # the jet of this run: plane + upgrades, and what they add up to
 │   ├── mission.gd, boss.gd       # runs the waves of a level; the eye boss
 │   ├── hud.gd                    # score, lives, hint, game over; built in code (M2)
@@ -91,7 +92,7 @@ Main (Node3D)
 ├── FireButton (CanvasLayer)    hold-to-fire button on touch screens (M2)
 ├── RollButton (CanvasLayer)    barrel roll on touch screens; after FIRE, so it sees a touch first (#47)
 ├── Hud (CanvasLayer)           score, lives, level, chain, hint, end panels; scripts/hud.gd
-├── Hangar (CanvasLayer)        upgrades and planes between two levels (#46); scripts/hangar.gd
+├── Hangar (CanvasLayer)        the shop: gear and planes (#46); scripts/hangar.gd
 ├── SoundFx (Node)              8 voices, listens to Game and Boss; scripts/sound_fx.gd
 └── MuteButton (CanvasLayer)    sound on/off; last, so it sees a touch before the stick and FIRE
 ```
@@ -196,7 +197,7 @@ level is a short table that reads and compares well in one place, and the self-t
 **A run is a loop of levels.** `Game` has the states `PLAYING`, `HANGAR`, `GAME_OVER` and `VICTORY`.
 `_begin_level(n)` is the one place that sets up a level: clean sky, the jet's numbers from the
 `Loadout`, the pace, the boss, the waves. The hangar screen never changes the run itself; it calls
-`choose_upgrade`, `choose_plane` and `take_off`, which refuse what is not allowed, and redraws on
+`buy_gear`, `buy_plane`, `choose_plane` and `take_off`, which refuse what is not allowed, and redraws on
 `loadout_changed`. The pools, the scene and its nodes are the same ones in every level, so a new level
 costs no memory and loads nothing.
 
@@ -247,8 +248,8 @@ uses `Space` or a gamepad.
 roll; the newest finger on it counts. A finger on ROLL does not fire.
 
 **The hangar (#46).** The menu is one `Control` that draws its tiles and works by mouse, touch, keys
-and gamepad. It only takes a press that begins after it opened, so a thumb still on FIRE picks
-nothing.
+and gamepad. It only takes a press that begins after it opened, and none for 0.35 s after opening or
+a sale, so a thumb still on FIRE buys nothing. `Game` sells and saves through `Career`.
 
 **Restart.** After game over, `restart` starts a new run at once. `fire` or a tap also
 restarts, but only after 0.7 s, so a player still holding fire when the last life goes does

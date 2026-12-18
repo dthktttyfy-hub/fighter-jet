@@ -82,9 +82,14 @@ It prints each step, then `"problems": []` and `"pass": true` when everything pa
 it exits with 1. It takes about 30 seconds, because it waits for the drones to win. It is not
 part of GitHub's checks yet, so run it before merging a gameplay change.
 
-**Full mission.** `mission_check` flies level 1 from the start to its boss, picks upgrades and the
-Raptor in the hangar, takes off, rolls through a ship in level 2, loses the run on purpose and starts
-again. It sees the jet in the drawn picture and presses normal keys or
+**Full mission.** `mission_check` writes a small test save (1000 CR) into the empty browser
+storage, flies level 1 from the start to its boss, checks that the hangar holds the save plus what
+the run paid in, buys the Raptor and gear with the normal input (and is refused HOMING
+without the rack), equips the Raptor, takes off, rolls through a ship in level 2, loses the run on
+purpose and starts again in the Raptor without the gear. Then it loads the page twice more to see
+the balance and the chosen plane come back from the browser's storage, changing plane in the hangar
+visit each time. Every browser it opens starts with empty storage, so it never meets a real save.
+It sees the jet in the drawn picture and presses normal keys or
 touches; the place to be in every stage is in its `ROUTES` table, with the reason beside it, so
 a changed wave needs its route changed there. Two things end it with an error besides a failed
 step: a hit in the unarmed wave 2, and a ship or Diver ring drawn against a side.
