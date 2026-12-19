@@ -10,7 +10,9 @@ extends Node
 ## A hang guard, not a check, in game seconds: most of a run goes at four times the real
 ## speed, so this is about 12 minutes. A run takes about 7 (about 1600 game seconds).
 const TIMEOUT_SECONDS := 3000.0
-## The scene must stay lean for phones: it was 337 nodes after the Vesper mission.
+## The scene must stay lean for phones: it was 337 nodes after the Vesper mission and 392
+## at 1398e72. The bosses, Snipers, Weavers and weapons of #54-56 are pooled and hidden
+## when unused; they bring it to about 503.
 const NODE_BUDGET := 520
 ## Seconds of twin shot the wave 3 crystal must leave for the first 3 s eye opening.
 const MIN_TWIN_AT_FIRST_OPENING := 2.0

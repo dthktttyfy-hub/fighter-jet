@@ -16,6 +16,7 @@ jobs:
   self-test:
     name: Import and self-test
     runs-on: ubuntu-24.04
+    # About 12 minutes with the #54-56 checks (8 before): a hang guard with room to spare.
     timeout-minutes: 30
     env:
       GODOT_VERSION: 4.7.2-stable
@@ -44,6 +45,7 @@ jobs:
   web:
     name: Browser build
     runs-on: ubuntu-24.04
+    # About 28 minutes with the #54-56 checks (20 before).
     timeout-minutes: 60
     env:
       GODOT_VERSION: 4.7.2-stable
