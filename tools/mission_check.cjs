@@ -232,17 +232,18 @@ function watchGame() {
 }
 
 // ---- Flying ------------------------------------------------------------------------
-// Thumbs steer by degrees: full over `fullAt` units, never less than `least`, because the
-// stick has a dead middle. When few pictures are drawn the jet goes far between two looks,
-// so full steering starts further out. Keys are all or nothing, so they let go earlier.
-const THUMB = { closeEnough: 0.08, fullAt: 0.9, least: 0.15 };
+// Thumbs steer by degrees, as a share of full speed: full over `fullAt` units, never less
+// than `least`. When few pictures are drawn the jet goes far between two looks, so full
+// steering starts further out (`ahead` times the distance flown in one step). Keys are all
+// or nothing, so they let go earlier.
+const THUMB = { closeEnough: 0.08, fullAt: 0.39, ahead: 0.86, least: 0.1 };
 const KEYS_CLOSE_ENOUGH = 0.28;
 
 function steering(distance, iphone, step, speed) {
 	const side = Math.sign(distance);
 	if (!iphone) return Math.abs(distance) < KEYS_CLOSE_ENOUGH ? 0 : side;
 	if (Math.abs(distance) < THUMB.closeEnough) return 0;
-	return Math.max(-1, Math.min(1, distance / Math.max(THUMB.fullAt, 2 * step * speed) + side * THUMB.least));
+	return Math.max(-1, Math.min(1, distance / Math.max(THUMB.fullAt, THUMB.ahead * step * speed) + side * THUMB.least));
 }
 
 // Reads the clock, the jet and the new RUN lines from the page, and sums up the current run.

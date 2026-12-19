@@ -31,7 +31,7 @@ const WINGSPANS := {"nighthawk": 1.6, "raptor": 1.6, "spirit": 2.0, "sr71": 1.32
 ## image in docs/art/touch-layout.png.
 const TOUCH_EDGE_CLEARANCE := 24.0
 const TOUCH_ZONE_MIN_RADIUS := 160.0
-## Touch presses aim this far from the stick centre: beyond any sane travel
+## Touch presses slide this far from where they land: beyond any sane travel
 ## radius, so the stick is at full deflection, and well inside its zone.
 const TOUCH_TEST_REACH := 100.0
 ## Screen-space push directions; diagonals are normalised where used.
@@ -110,6 +110,7 @@ func _run() -> void:
 	await _check_banking()
 	_check_touch_layout()
 	await _check_touch_movement()
+	await _check_touch_precision()
 	await _check_touch_release_and_cancel()
 	await _check_touch_second_finger()
 	await _check_touch_zone_reach()
@@ -525,7 +526,7 @@ func _check_touch_movement() -> void:
 		var aim := screen_dir.normalized()
 		var at := centre + aim * TOUCH_TEST_REACH
 		await _reset_player()
-		_touch_event(0, at, true)
+		await _stick_press(0, at)
 		await _settle()
 		await _ticks(10)
 		var start := _player_position()
@@ -550,14 +551,14 @@ func _check_touch_movement() -> void:
 	# A gentle push moves slower, like a gamepad stick past its deadzone.
 	var gentle := centre + Vector2.RIGHT * TouchJoystick.TRAVEL_RADIUS * 0.6
 	await _reset_player()
-	_touch_event(0, gentle, true)
+	await _stick_press(0, gentle)
 	await _settle()
 	await _ticks(10)
 	var before := _player_position()
 	await _ticks(10)
 	var moved := _player_position() - before
 	_touch_event(0, gentle, false)
-	var slowed := 9.0 * (0.6 - 0.2) / (1.0 - 0.2)
+	var slowed := 9.0 * TouchJoystick.strength_for(0.6)
 	_expect(absf(moved.x - slowed * 10.0 / Engine.physics_ticks_per_second) < TOLERANCE,
 			"a 60%% push moves at %.1f units/s (moved %.4f)" % [slowed, moved.x])
 	_expect(absf(moved.y) < TOLERANCE, "a 60%% push stays on its axis")
@@ -566,7 +567,7 @@ func _check_touch_movement() -> void:
 	# A thumb resting near the centre is ignored.
 	var resting := centre + Vector2.RIGHT * TouchJoystick.TRAVEL_RADIUS * 0.1
 	await _reset_player()
-	_touch_event(0, resting, true)
+	await _stick_press(0, resting)
 	await _settle()
 	await _ticks(5)
 	_expect(_joystick.move_vector == Vector2.ZERO, "a touch inside the deadzone steers nothing")
@@ -575,13 +576,77 @@ func _check_touch_movement() -> void:
 	await _settle()
 
 
+## #57: a thumb that lands off the middle does not jolt the jet, small slides give
+## small speeds, and sliding back after a push past the edge slows at once.
+func _check_touch_precision() -> void:
+	var home := _joystick.base_centre()
+	var travel := TouchJoystick.TRAVEL_RADIUS
+
+	# The speed curve: nothing in the deadzone, gentle at first, full at the edge.
+	_expect(TouchJoystick.strength_for(TouchJoystick.DEADZONE) == 0.0, "the deadzone gives no speed")
+	_expect(TouchJoystick.strength_for(1.0) == 1.0 and TouchJoystick.strength_for(1.5) == 1.0,
+			"the edge of the travel and beyond give full speed")
+	var half := TouchJoystick.strength_for(0.5)
+	_expect(half > 0.25 and half < 0.5, "halfway gives less than half speed (%.3f)" % half)
+	var rising := true
+	for step in range(1, 21):
+		rising = rising and TouchJoystick.strength_for(step / 20.0) >= TouchJoystick.strength_for((step - 1) / 20.0)
+	_expect(rising, "the speed never drops as the thumb slides out")
+
+	# Landing anywhere in the zone, even far off the middle, moves nothing; the base
+	# goes where the thumb is.
+	for landing: Vector2 in [Vector2(100.0, 0.0), Vector2(-60.0, -120.0), Vector2(140.0, -140.0)]:
+		await _reset_player()
+		_touch_event(0, home + landing, true)
+		await _settle()
+		await _ticks(10)
+		_expect(_joystick.is_active() and _joystick.move_vector == Vector2.ZERO,
+				"a thumb landing %s from home holds the stick and steers nothing" % landing)
+		_expect(_player_position() == Vector2.ZERO, "the jet stays put after a landing %s from home" % landing)
+		_expect(_joystick.middle().distance_to(home + landing) < 0.01, "the stick's middle goes where the thumb landed")
+		# A small slide from there steers a little, along the slide only.
+		_drag_event(0, home + landing + Vector2(travel * 0.3, 0.0))
+		await _settle()
+		var small := _joystick.move_vector
+		_expect(absf(small.x - TouchJoystick.strength_for(0.3)) < TOLERANCE and absf(small.y) < TOLERANCE,
+				"a slide of 30%% of the travel from a landing %s gives %.3f to the right (got %s)" % [
+						landing, TouchJoystick.strength_for(0.3), small])
+		_touch_event(0, home + landing + Vector2(travel * 0.3, 0.0), false)
+		await _settle()
+		_expect(_joystick.middle().distance_to(home) < 0.01, "after a release the stick waits at home again")
+
+	# Past the edge the middle follows the thumb, so the way back slows the jet at once.
+	await _reset_player()
+	_touch_event(0, home, true)
+	await _settle()
+	_drag_event(0, home + Vector2(travel * 2.0, 0.0))
+	await _settle()
+	_expect(is_equal_approx(_joystick.move_vector.x, 1.0), "a slide past the edge flies at full speed")
+	var turn := home + Vector2(travel * 2.0, 0.0)
+	_drag_event(0, turn + Vector2(-travel * 0.25, 0.0))
+	await _settle()
+	var slower := _joystick.move_vector.x
+	_expect(absf(slower - TouchJoystick.strength_for(0.75)) < TOLERANCE,
+			"a quarter of the travel back slows the jet at once (%.3f)" % slower)
+	_drag_event(0, turn + Vector2(-travel, 0.0))
+	await _settle()
+	_expect(_joystick.move_vector == Vector2.ZERO, "one travel back stops the jet")
+	_drag_event(0, turn + Vector2(-travel * 2.5, 0.0))
+	await _settle()
+	_expect(is_equal_approx(_joystick.move_vector.x, -1.0), "two travels back and more fly full speed the other way")
+	_touch_event(0, turn + Vector2(-travel * 2.5, 0.0), false)
+	await _settle()
+	_expect(_joystick.move_vector == Vector2.ZERO, "lifting the thumb stops the steering at once")
+	await _ticks(10)
+
+
 func _check_touch_release_and_cancel() -> void:
 	var centre := _joystick.base_centre()
 	var up := centre + Vector2.UP * TOUCH_TEST_REACH
 
 	# The system may cancel a touch (a call, a gesture): it must let go at once.
 	await _reset_player()
-	_touch_event(0, up, true)
+	await _stick_press(0, up)
 	await _settle()
 	await _ticks(6)
 	_expect(_joystick.move_vector.y > 0.9, "a touch up steers up")
@@ -595,7 +660,7 @@ func _check_touch_release_and_cancel() -> void:
 
 	# Losing the window focus stops the jet even with the finger still down.
 	await _reset_player()
-	_touch_event(0, up, true)
+	await _stick_press(0, up)
 	await _settle()
 	await _ticks(6)
 	_joystick.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
@@ -617,7 +682,7 @@ func _check_touch_second_finger() -> void:
 	var right := centre + Vector2.RIGHT * TOUCH_TEST_REACH
 	var up := centre + Vector2.UP * TOUCH_TEST_REACH
 	await _reset_player()
-	_touch_event(0, right, true)
+	await _stick_press(0, right)
 	await _settle()
 	await _ticks(4)
 	var held := _joystick.move_vector
@@ -647,7 +712,7 @@ func _check_touch_second_finger() -> void:
 	await _settle()
 
 	# A fresh touch works normally after all of that.
-	_touch_event(2, up, true)
+	await _stick_press(2, up)
 	await _settle()
 	_expect(_joystick.move_vector.y > 0.9, "a fresh touch steers again")
 	_touch_event(2, up, false)
@@ -906,7 +971,7 @@ func _check_touch_combat() -> void:
 	# One thumb steers while the other fires.
 	await _reset_run()
 	var home := _player_position()
-	_touch_event(0, stick + Vector2.RIGHT * TOUCH_TEST_REACH, true)
+	await _stick_press(0, stick + Vector2.RIGHT * TOUCH_TEST_REACH)
 	_touch_event(1, button, true)
 	await _settle()
 	await _ticks(10)
@@ -1751,6 +1816,15 @@ func _drag_event(index: int, position: Vector2) -> void:
 ## Window pixels for a point in view units, whatever the window size.
 func _to_window(view_position: Vector2) -> Vector2:
 	return get_viewport().get_final_transform() * view_position
+
+
+## A thumb that steers: it lands on the stick's home and slides to `at` (view
+## units), the way a player steers. Landing alone never moves the jet (#57).
+## Await _settle() after it, as after _touch_event().
+func _stick_press(index: int, at: Vector2) -> void:
+	_touch_event(index, _joystick.base_centre(), true)
+	await _settle()
+	_drag_event(index, at)
 
 
 ## Lets the engine deliver the events parsed just now.
