@@ -265,6 +265,7 @@ Phone-size (720x1280) pictures from those stages: [wave 1](art/mission-wave1.png
 [marked carriers](art/mission-crystal.png), [twin shots](art/mission-twin.png),
 [boss warning](art/mission-boss-warning.png), [boss eye open](art/mission-boss-open.png),
 [victory](art/mission-victory.png).
+Bosses 1 to 5, Sniper and Weaver waves and the Sentinel's open core: [sheet](art/variety-55.jpg).
 
 ## Known limits
 
