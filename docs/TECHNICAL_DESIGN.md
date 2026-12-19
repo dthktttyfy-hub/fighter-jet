@@ -230,7 +230,10 @@ per-device branching anywhere.
 **Touch (Web 1)** is not an input action. `scripts/touch_joystick.gd` (in
 `scenes/ui/touch_joystick.tscn`) turns one finger into a vector in the same convention as
 `Input.get_vector()`, and `player.gd` uses it while a finger holds the stick, so speed, bounds
-and bank stay in one place. In a browser the page keeps the whole view inside the safe area;
+and bank stay in one place. The stick's middle is set where the finger lands and follows the
+finger past full travel (#57); `TouchJoystick.direction_for_offset()` and `strength_for()` hold
+the deadzone and speed curve, and `--stick-probe` (`?stick-probe` on the web) prints and draws what
+the stick reads. In a browser the page keeps the whole view inside the safe area;
 native phone builds add the system inset instead. The self-test drives it with synthetic
 touches.
 

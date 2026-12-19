@@ -73,8 +73,10 @@ while you steer with the left. Any finger that is not on the stick fires, so you
 to hit the button exactly. Lifting the thumb, or leaving the page, stops firing.
 
 **Touch stick.** Put your thumb on or near the circle in the lower-left corner and slide it:
-the jet flies the way you push, faster the further you push, and at full speed once the knob
-reaches the edge of the ring. Lift your thumb and the jet stops. Only the first finger on the
+the ring moves to where your thumb lands, so the jet only moves once you slide. It flies the way
+you push, gently for a small slide and at full speed once the knob reaches the edge of the ring.
+Push past the ring and the ring follows your thumb, so sliding back slows the jet at once. Lift
+your thumb and the jet stops. Only the first finger on the
 stick steers; a second finger is ignored. Switching apps or tabs, or an incoming call, also lets
 go of the stick. The stick appears on touch screens; on a desktop, run
 `"$GODOT" --path . -- --touch-ui` to see it and the FIRE button (they need a touch screen,

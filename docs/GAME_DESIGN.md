@@ -55,10 +55,13 @@ Movement is instantaneous in all four directions with a short accel ramp (~0.05s
 jet feels weighty without feeling sluggish. Rotation is cosmetic: the jet banks toward
 horizontal motion and pitches slightly forward while firing (the pitch is not built yet).
 
-**Touch (Web 1).** On phones a fixed stick in the lower-left corner moves the jet. It gives the
+**Touch (Web 1, #57).** On phones a stick in the lower-left corner moves the jet. It gives the
 same movement as the keys and stick: same speed, bounds and bank, with diagonal speed capped at
-9 units/s. A light touch near the centre does nothing (20% deadzone); pushing further goes
-faster. Only one finger steers. Lifting it, a cancelled touch or leaving the page stops the jet.
+9 units/s. The stick's middle goes where the thumb lands, so landing never moves the jet (except within a
+travel of the left or bottom edge, where the middle stays inside so full speed is reachable); a slide
+of less than 12% of the travel does nothing, and further goes faster on a gentle curve (half the
+travel gives 36% speed). Past the edge of the ring the middle follows the thumb, so coming back
+slows the jet at once. Measurements: [WEB.md](WEB.md), "Fine steering". Only one finger steers. Lifting it, a cancelled touch or leaving the page stops the jet.
 The stick stays clear of the screen edges and the iPhone notch and home bar. Layout:
 [art/touch-layout.png](art/touch-layout.png).
 

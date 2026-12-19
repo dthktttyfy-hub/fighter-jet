@@ -23,6 +23,11 @@ const TYPES = {
 // roll_button.gd and mute_button.gd.
 const STICK = [136, 1144];
 const STICK_REACH = 100;
+// How the stick turns a slide into speed (scripts/touch_joystick.gd): full speed a travel
+// from where the thumb landed, nothing inside the deadzone, a gentle curve between.
+const STICK_TRAVEL = 64;
+const STICK_DEADZONE = 0.12;
+const STICK_CURVE = 0.5;
 const FIRE = [584, 1144];
 const ROLL = [616, 956];
 const MUTE = [640, 148];
@@ -95,12 +100,14 @@ function launchOptions({ browser, headed, gpu }) {
 
 // Opens the build in `target` (a folder or an https address) and waits until the first run
 // has started. `before` is an optional function that runs in the page before the game.
+// `query` adds page options, such as 'stick-probe'.
 // `events` fills with the "RUN ..." lines the game prints, `problems` with every error.
-async function openGame({ target, browser = 'chromium', iphone = false, headed = false, gpu = false }, before) {
+async function openGame({ target, browser = 'chromium', iphone = false, headed = false, gpu = false, query = [] }, before) {
 	const remote = /^https?:\/\//.test(target);
 	const server = remote ? null : await serve(target);
 	const base = remote ? target.replace(/\/(index\.html)?$/, '') : `http://127.0.0.1:${server.address().port}`;
-	const url = `${base}/index.html${iphone ? '?safe-area=47,0,34,0' : ''}`;
+	const options = [...(iphone ? ['safe-area=47,0,34,0'] : []), ...query];
+	const url = `${base}/index.html${options.length ? `?${options.join('&')}` : ''}`;
 	const engine = await playwright[browser].launch(launchOptions({ browser, headed, gpu }));
 	const context = await engine.newContext(iphone
 		? { ...playwright.devices['iPhone 13'], defaultBrowserType: undefined }
@@ -130,8 +137,8 @@ async function openGame({ target, browser = 'chromium', iphone = false, headed =
 	return { page, input, events, problems, url, close };
 }
 
-// Both inputs steer with a number from -1 (left) to 1 (right). The keyboard knows only
-// left, straight and right.
+// Both inputs steer with a number from -1 (left) to 1 (right), the share of full speed.
+// The keyboard knows only left, straight and right.
 function keyboardInput(page) {
 	let held = [];
 	const hold = async (keys) => {
@@ -173,11 +180,24 @@ function keyboardInput(page) {
 	};
 }
 
+// How far from where the thumb landed, in parts of the travel, the thumb slides for
+// `share` of full speed: the stick's curve backwards.
+function stickReach(share) {
+	if (share <= 0) return 0;
+	const c = STICK_CURVE;
+	const past = c === 0 ? share : (-(1 - c) + Math.sqrt((1 - c) ** 2 + 4 * c * share)) / (2 * c);
+	return STICK_DEADZONE + Math.min(1, past) * (1 - STICK_DEADZONE);
+}
+
 // Real touch events on the game canvas. This WebKit has no Touch constructor, so the
 // page builds plain events that carry the same touch lists a phone sends.
 // `place` sets which fingers are down, by number, and where.
+// `steer` steers like a thumb: it lands on the stick, which takes that spot as its middle,
+// slides from there, and lifts to fly straight. It never slides past the travel, so the
+// middle stays where it landed.
 function touchInput(page) {
 	let held = {};
+	let landed = null;
 	const send = (fingers) => page.evaluate(({ fingers }) => {
 		const canvas = document.getElementById('canvas');
 		const box = canvas.getBoundingClientRect();
@@ -216,8 +236,22 @@ function touchInput(page) {
 		window.__fingers = next;
 	}, { fingers });
 	const place = (fingers) => {
+		if (!fingers[STICK_FINGER]) landed = null;
 		held = fingers;
 		return send(fingers);
+	};
+	const steer = async (direction, fire) => {
+		const fingers = fire ? { [FIRE_FINGER]: FIRE } : {};
+		const share = Math.min(1, Math.abs(direction));
+		if (share === 0) return place(fingers);
+		if (!landed) {
+			landed = held[STICK_FINGER] || STICK;
+			await place({ ...fingers, [STICK_FINGER]: landed });
+		}
+		const x = landed[0] + Math.sign(direction) * stickReach(share) * STICK_TRAVEL;
+		const at = landed;
+		await place({ ...fingers, [STICK_FINGER]: [x, at[1]] });
+		landed = at;
 	};
 	const tap = async (at, ms = 150) => {
 		const resting = held;
@@ -230,10 +264,7 @@ function touchInput(page) {
 		restartName: 'a tap on the screen',
 		focus: async () => {},
 		place,
-		steer: (direction, fire) => place({
-			[STICK_FINGER]: [STICK[0] + direction * STICK_REACH, STICK[1]],
-			...(fire ? { [FIRE_FINGER]: FIRE } : {}),
-		}),
+		steer,
 		release: () => place({}),
 		roll: () => tap(ROLL, 60),
 		choose: async (id) => {
@@ -379,5 +410,5 @@ function waitFor(events, from, pattern, timeout) {
 
 module.exports = {
 	readOptions, serve, launchOptions, openGame, restartRun, inHangar, leaveHangar, visitHangar, reloadGame, seedSave, count, waitFor,
-	STICK, STICK_REACH, FIRE, MUTE, STICK_FINGER, FIRE_FINGER, SPARE_FINGER, HANGAR, GEAR, PLANES,
+	STICK, STICK_REACH, STICK_TRAVEL, stickReach, FIRE, MUTE, STICK_FINGER, FIRE_FINGER, SPARE_FINGER, HANGAR, GEAR, PLANES,
 };

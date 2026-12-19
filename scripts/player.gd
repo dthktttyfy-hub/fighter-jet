@@ -38,6 +38,9 @@ var _roll_wait_left := 0.0
 var _roll_side := 1.0
 var _touch: TouchJoystick
 var _roll_button: RollButton
+## --stick-probe (?stick-probe on the web page): one "STICK ..." line every tick, so a
+## browser check can follow a touch through to the jet (tools/stick_check.cjs).
+var _probe := false
 var _meshes: Dictionary[String, Mesh] = {}
 
 @onready var _bank_pivot: Node3D = $BankPivot
@@ -46,6 +49,7 @@ var _meshes: Dictionary[String, Mesh] = {}
 
 
 func _ready() -> void:
+	_probe = OS.get_cmdline_user_args().has("--stick-probe")
 	# Every model is read once, at the start, so a change of plane loads nothing.
 	for id in Planes.ids():
 		var scene: Node = (load(Planes.TABLE[id]["mesh"]) as PackedScene).instantiate()
@@ -63,6 +67,11 @@ func _physics_process(delta: float) -> void:
 	velocity = velocity.move_toward(direction * speed, speed / TIME_TO_SPEED * delta)
 	_move(delta)
 	_bank(delta)
+	if _probe:
+		print("STICK f=%d held=%d mv=%.4f,%.4f v=%.4f,%.4f p=%.4f,%.4f top=%.2f" % [
+				Engine.get_physics_frames(), int(_touch != null and _touch.is_active()),
+				direction.x, direction.y, velocity.x, velocity.y, position.x, position.y,
+				top_speed])
 
 
 ## Takes the jet's numbers: units a second, and seconds from roll to roll.

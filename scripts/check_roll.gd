@@ -237,7 +237,7 @@ func check_button() -> void:
 
 	# One thumb steers, one fires, and a tap on ROLL stops neither.
 	_player.position.x = 3.0
-	_t._touch_event(1, stick.base_centre() + Vector2(-60.0, 0.0), true)
+	await _t._stick_press(1, stick.base_centre() + Vector2(-60.0, 0.0))
 	_t._touch_event(2, fire.button_centre(), true)
 	await _t._settle()
 	fired = _game.guns.shots_fired
