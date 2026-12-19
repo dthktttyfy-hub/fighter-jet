@@ -56,6 +56,7 @@ var _level: Label
 var _stage: Label
 var _banner: Label
 var _twin: Label
+var _lance: Label
 var _alert: Label
 var _boss_bar: Control
 var _boss_fill: ColorRect
@@ -86,6 +87,7 @@ func _ready() -> void:
 	_game.twin_changed.connect(_on_twin_changed)
 	_game.chain_changed.connect(_on_chain_changed)
 	_game.chain_lost.connect(_on_chain_lost)
+	_game.weapon_collected.connect(func(kind: String) -> void: _show_banner(kind.to_upper()))
 	_on_score_changed(_game.score)
 	_on_lives_changed(_game.lives)
 	_on_level_started(_game.level)
@@ -150,6 +152,9 @@ func _update_mission_display(delta: float) -> void:
 		_twin.text = ""
 		_twin.visible = false
 
+	_lance.visible = _game.guns.lance_active() and _level.visible
+	_lance.text = "LANCE %.1f" % _game.guns.lance_time_left() if _lance.visible else ""
+
 	var boss := _game.boss
 	_boss_bar.visible = boss.is_active()
 	if _boss_bar.visible:
@@ -157,9 +162,9 @@ func _update_mission_display(delta: float) -> void:
 	var alert := ""
 	if _game.state == Game.State.PLAYING:
 		if boss.phase == Boss.Phase.WARNING:
-			alert = "WARNING!"
+			alert = boss.warning_text()
 		elif boss.phase == Boss.Phase.EXPOSED:
-			alert = "EYE OPEN: FIRE!"
+			alert = boss.open_text()
 	_alert.text = alert
 	_alert.visible = alert != ""
 	if boss.phase == Boss.Phase.WARNING:
@@ -225,7 +230,12 @@ func twin_text() -> String:
 	return _twin.text if _twin.visible else ""
 
 
-## "WARNING!", "EYE OPEN: FIRE!" or "".
+## "LANCE n.n" while the lance runs, else "".
+func lance_text() -> String:
+	return _lance.text if _lance.visible else ""
+
+
+## The boss warning, the open call ("EYE OPEN: FIRE!") or "".
 func alert_text() -> String:
 	return _alert.text if _alert.visible else ""
 
@@ -299,7 +309,10 @@ func _on_chain_lost(_length: int) -> void:
 func _on_stage_changed(text: String) -> void:
 	_stage.text = text
 	var opening := _game.mission.phase == Mission.Phase.OPENING
-	_show_banner("LEVEL %d\n%s" % [_game.level, Levels.title(_game.level)] if opening else text)
+	var banner := "LEVEL %d\n%s" % [_game.level, Levels.title(_game.level)] if opening else text
+	if _game.mission.phase == Mission.Phase.BOSS:
+		banner = "BOSS\n%s" % _game.boss.title()
+	_show_banner(banner)
 
 
 func _on_level_started(number: int) -> void:
@@ -419,6 +432,12 @@ func _build() -> void:
 	_twin.offset_top = 134.0
 	_twin.visible = false
 	root.add_child(_twin)
+
+	_lance = _label("Lance", 32)
+	_lance.position = Vector2(MARGIN, LEVEL_TOP + 40.0)
+	_lance.modulate = Crystals.WEAPON_COLOURS[Crystals.LANCE]
+	_lance.visible = false
+	root.add_child(_lance)
 
 	_boss_bar = Control.new()
 	_boss_bar.name = "BossBar"

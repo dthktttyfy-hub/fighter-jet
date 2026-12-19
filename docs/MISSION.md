@@ -17,7 +17,9 @@ GET READY -> WAVE 1 -> breather -> WAVE 2 -> breather -> WAVE 3 -> breather -> B
 |---|---|---|
 | Waves, formations, enemy speed and boss numbers of every level | `scripts/levels.gd` | the `LEVELS` list |
 | Breathers, slots and sway of a row | `scripts/mission.gd` | the constants at the top |
-| Alien eye boss, pulse fan, phases | `scripts/boss.gd` | the constants at the top |
+| The five bosses, their attacks and phases | `scripts/boss.gd` | the constants at the top |
+| Sniper, Weaver | `scripts/sniper.gd`, `scripts/weaver.gd` | the constants at the top |
+| Lance, EMP and their drops | `scripts/guns.gd`, `scripts/crystals.gd`, `levels.gd` | `LANCE_*`, `WEAPON_*`, `"drop"` |
 | Scout (look, speed, radius, points) and the ship pool | `scripts/scout.gd`, `scripts/enemies.gd` | `Scout.SPEED`, `Scout.RADIUS`, `Scout.POINTS`, `Enemies.SCOUT_POOL_SIZE` |
 | Diver (phases, speeds, hover time, radius, points) | `scripts/diver.gd` | `Diver.HOVER_TIME`, `Diver.LOCK_TIME`, `Diver.DIVE_SPEED`, `Diver.HOVER_Y`, `Enemies.DIVER_POOL_SIZE` |
 | Guns and twin shots | `scripts/guns.gd` | `Guns.TWIN_TIME`, `Guns.FIRE_INTERVAL`, `Guns.MUZZLE_STEPS` |
@@ -34,7 +36,7 @@ GET READY -> WAVE 1 -> breather -> WAVE 2 -> breather -> WAVE 3 -> breather -> B
 
 ## Waves (#27)
 
-The enemies are the Vesper Scout and the Vesper Diver (next section). Scouts come in formations: a V of five
+Level 1 has the Vesper Scout and the Vesper Diver (next section); later levels add Snipers and Weavers (below). Scouts come in formations: a V of five
 (point leads) or a straight row with one gap the jet can fly through (the gap is at least 1.9 wide, checked by a
 self-test that parks the jet in the gap and then one column off it).
 
@@ -151,25 +153,65 @@ Pictures: [4 kills](art/chain-4.png), [x2](art/chain-10.png), [x3](art/chain-25.
   Three timings produce this: the crystal falls at 3.0 (was 3.5), the boss enters in 1.6 s (was
   2.5) and the breather before it is 2.0 s (was 2.5).
 
-## Alien eye boss (#29)
+## Snipers, Weavers and weapon drops by level (#55, #56)
 
-The boss is the Scout model scaled 2.4x with a large eye on top. It enters, then repeats a
-6.2 s cycle. Times below were measured by the self-test from boss entry:
+From level 2 some places in a V are flown by other ships (`snipers`, `weavers` and `drop` in `levels.gd`).
+The number of ships and their points are the same as before #55, so a level pays the same bounties.
 
-| Phase | Duration | What you see | Can it be hurt? |
-|---|---|---|---|
-| ENTER | 1.6 s | Slides in from the top | No |
-| GUARD | 1.0 s | Shield dome up, eye closed | No |
-| WARNING | 1.2 s | Eye swells, flashes red and shakes, `WARNING!` | No |
-| FAN | 1.0 s | A fan of 9 pulses, with one gap shown by a green lane bar | No |
-| EXPOSED | 3.0 s | Eye wide open, shield down, `EYE OPEN: FIRE!` | **Yes** |
+| Level | Ships | Snipers | Weavers | Divers | Attacks (before #55) | Weapon drops, in order |
+|---|---|---|---|---|---|---|
+| 1 | 58 | 0 | 0 | 2 | 4 (4) | none |
+| 2 | 66 | 5 | 0 | 6 | 11 (6) | lance, lance |
+| 3 | 72 | 1 | 8 | 7 | 16 (7) | lance, emp, lance, emp |
+| 4 | 80 | 4 | 8 | 9 | 21 (9) | lance, emp, lance, emp |
+| 5 | 91 | 8 | 12 | 10 | 30 (10) | lance, emp, lance, emp |
 
-Measured phase starts: ENTER 0.0, GUARD 1.62, WARNING 2.62, FAN 3.82, EXPOSED 4.82, then the next GUARD at 7.83, WARNING 8.83, FAN 10.03, EXPOSED 11.03.
-The fan gap moves in a fixed pattern (gap 3 at x -2, gap 5 at x 2, gap 4 at x 0), so it can be
-learned. Pulses fly at 5.0 and are removed when they touch the jet; they pass through a blinking
-(protected) jet. Boss health is 60. A normal volley does 1 damage per shot, so one exposed window
-is about 48 hits with normal fire and more with twin shots: expect one to two windows. Shots on the
-shield do nothing.
+An "attack" counts every Diver, Sniper and Weaver. **Threat budget:** no more than 8 of them start within
+any 2 seconds (level 5 peaks at 6). Snipers and Weavers are worth 10 points, like the Scout they replace.
+
+### Snipers (from level 2)
+
+An H-shaped hull with a long nose. It stops at y 7.6, shows a dashed lane with a diamond near its foot for
+1.1 s, fires one bolt straight down that lane and climbs away. The lane never follows the jet.
+**Counter:** step out of the lane, or shoot the Sniper before the mark runs out.
+
+### Weavers (from level 3)
+
+A bow-tie hull that crosses lanes on one smooth arc from y 9 to y -6. The whole arc is drawn in small
+diamonds from the moment the ship appears, and it never reacts to the jet.
+**Counter:** stay off the drawn line where the Weaver is about to be, or shoot it.
+
+### Temporary weapons (lance from level 2, EMP from level 3)
+
+A marked point Scout (diamond ring with the weapon's icon) drops its weapon when **shot**. It falls like a
+crystal, and the magnet pulls it in too. Which ship drops what is fixed, so it can be learned. Crystals,
+twin shots, missiles and bought gear work as before.
+
+| Pickup | Effect | Timing |
+|---|---|---|
+| Lance | A piercing bolt every 0.25 s beside the normal guns. It passes through ships, hitting each once; the boss stops it and takes one hit, with its shield and armour rules | 6 s, shown on screen. Another lance sets it back to 6 s, never more |
+| EMP | Removes every Sniper bolt and boss pulse in the air. It does not damage ships, and volleys not yet fired still come | Once, when picked up |
+
+The lance ends with its time, at the end of a level, at game over and on restart.
+
+## Bosses (#29, #54)
+
+Every boss is the Scout model scaled 2.4x with an eye; from level 2 each adds its own hull outline, name and
+warning text. All follow one cycle: ENTER (1.6 s), GUARD (shield up), WARNING (1.2 s), attack, then EXPOSED,
+the recovery window and the only time the boss can be hurt. Health, pulse speed, guard time and window length
+are per level ([LEVELS.md](LEVELS.md)). No fight needs the barrel roll or bought gear. The boss pays once.
+
+| Level | Boss | Silhouette | Warning | Attack | Counter |
+|---|---|---|---|---|---|
+| 1 | WATCHER (tutorial) | plain ship | `WARNING!`, green opening | Fan of 9 slots, one empty | Stand in the green opening |
+| 2 | LANCER | pointed lance and two swept blades | `WARNING: LUNGE`, red rails | Marks the jet's lane, then flies down it and back (1.4 s) | Leave the rails; the mark does not move |
+| 3 | FAN | five blades like a star | `WARNING!`, green opening | Wider fan of 11 slots, two empty | Stand in the wider opening |
+| 4 | SENTINEL | bars above and below, two side plates | `WARNING: LEFT` or `RIGHT`, red rails | Two walls of pulses down one side, sides alternate | Cross to the other side. In the window that side stays armoured: hit the core or the open side |
+| 5 | CROWN | crown of spikes | `WARNING: CROWN`, later `WARNING: BOTH` | Turns between two marked lanes and two staggered fans. From half health: lanes then a fan, every cycle | Stay between or outside the rails, then follow the green opening |
+
+The level 1 fan gap moves in a fixed pattern (gap 3 at x -2, gap 5 at x 2, gap 4 at x 0), so it can be
+learned. Pulses are removed when they touch the jet and pass through a blinking (protected) jet. Shots on a
+shield or an armoured plate do nothing.
 
 Victory is checked before contacts in the same tick, so killing the boss on the tick the jet is hit
 still wins. When the run ends the boss and its pulses freeze. The boss of the last level shows
@@ -180,7 +222,7 @@ the screen. Replay starts a fresh run from level 1.
 
 ```
 export GODOT="$HOME/Apps/Godot/Godot_v4.7.2-stable_win64_console.exe"
-bash tools/check.sh                       # import + self-test, about 2200 checks, 7 minutes
+bash tools/check.sh                       # import + self-test, about 3000 checks, 15 minutes
 bash tools/build_web.sh                   # build/web
 bash tools/build_web.sh --debug           # build/web-debug (self-test hook)
 node tools/web_check.cjs build/web-debug --selftest
@@ -192,7 +234,11 @@ node tools/sound_check.cjs build/web      # the audio signal in the page
 The self-test covers formation data, the top edge, a passable row gap, the full wave flow, restart in a breather,
 crystal rules, boss phase timing, shield versus damage, pulse gap and lane cases, victory, loss,
 victory-over-loss precedence, the crystal still helping at the first opening, a wave skip that clears the boss, and three repeated boss fights with no growth in nodes, signal
-connections or pools. It replaces the old random-spawner check, which tested code that no longer
+connections or pools. `scripts/check_variety.gd` adds: rising attack pressure per level against the earlier numbers, the threat budget,
+Sniper warning lock and cleanup, the Weaver arc, a reachable exit from every boss attack at stock speed without
+rolling or firing, damage windows, lance single hits, boss protection, no double CR, expiry and cleanup, and EMP.
+Wave skips and whole runs without purchases cover payout and reset. The node limit is now 520 (was 400), for the
+new fixed pools. It replaces the old random-spawner check, which tested code that no longer
 exists; its pool, bounds and no-new-node properties are re-checked by the mission checks.
 
 The browser check (`play_check`) plays the normal build with real input: first game over, restart,
@@ -219,10 +265,12 @@ Phone-size (720x1280) pictures from those stages: [wave 1](art/mission-wave1.png
 [marked carriers](art/mission-crystal.png), [twin shots](art/mission-twin.png),
 [boss warning](art/mission-boss-warning.png), [boss eye open](art/mission-boss-open.png),
 [victory](art/mission-victory.png).
+Bosses 1 to 5, Sniper and Weaver waves and the Sentinel's open core: [sheet](art/variety-55.jpg).
 
 ## Known limits
 
-- The browser self-test takes about 7 minutes in Chromium and 7 in WebKit on GitHub, where the whole browser job takes about 17 of its 45 minutes.
+- The browser self-test roughly doubled with the #54-#56 checks; the workflow allows 30 minutes for the import job and 60 for the browser job.
 - Boss health, the 3 s window and the fan gaps are untested on a real phone; they are values to tune.
 - `play_check` stops as wave 2 starts; `mission_check` flies on through the boss and the hangar into level 2. GitHub runs neither: its computers have no graphics card and draw too slowly to play on.
-- The five-wave plan, the other enemy types and the cruiser in `GAME_DESIGN.md` are future work.
+- The five-wave plan, further enemy types and the cruiser in `GAME_DESIGN.md` are future work.
+- How fair Snipers, Weavers and the new bosses feel under real thumbs on a phone is not tested yet.

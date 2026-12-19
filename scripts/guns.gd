@@ -1,7 +1,7 @@
 class_name Guns
 extends RefCounted
-## The jet's guns: the shot pool, the firing rhythm, twin shots with their timer
-## and the muzzle flashes. It knows nothing about what a shot hits; Game loops over
+## The jet's guns: the shot pool, the firing rhythm, twin shots and the piercing
+## lance with their timers, and the muzzle flashes. It knows nothing about what a shot hits; Game loops over
 ## `shots` and decides that, then hides the shot.
 ##
 ## Game owns one Guns. Every shot comes from a fixed pool built once, so a long run
@@ -30,6 +30,14 @@ const SHOT_RADIUS := 0.12
 ## Enough for the most guns firing as fast as upgrades allow, with twin shots, from
 ## the bottom of the field (63 in the air; checked by check_hangar.gd).
 const POOL_SIZE := 64
+## The piercing lance, a temporary weapon: long bolts that fly on through ships,
+## fired beside the guns while fire is held. Picking up another one starts the time
+## over; it never stacks.
+const LANCE_TIME := 6.0
+const LANCE_INTERVAL := 0.25
+const LANCE_RADIUS := 0.22
+const LANCE_POOL_SIZE := 6
+const LANCE_MUZZLE := Vector2(0.0, 1.4)
 const MUZZLE_FLASH_TIME := 0.04
 const SHOT_COLOUR := Color(1.0, 0.8, 0.2)
 const TWIN_SHOT_COLOUR := Color(0.4, 0.95, 1.0)
@@ -45,7 +53,12 @@ var fire_interval := FIRE_INTERVAL
 var muzzles: Array = MUZZLE_STEPS[0]
 var twin_time := TWIN_TIME
 
+## Every pooled lance bolt, flying or not.
+var lances: Array[Shot] = []
+
 var _twin_time := 0.0
+var _lance_time := 0.0
+var _lance_cooldown := 0.0
 var _fire_cooldown := 0.0
 var _flash_time := 0.0
 var _twin_material: StandardMaterial3D
@@ -69,6 +82,19 @@ func build(parent: Node3D) -> void:
 		shot.visible = false
 		parent.add_child(shot)
 		shots.append(shot)
+
+	var lance_mesh := Shapes.merge([
+		Shapes.box(Vector2(0.2, 1.3), Vector2(0.0, -0.2)),
+		Shapes.prism(Vector2(0.45, 0.55), Vector2(0.0, 0.72)),
+	], FlatMaterial.make(Crystals.WEAPON_COLOURS[Crystals.LANCE]))
+	for i in LANCE_POOL_SIZE:
+		var lance := Shot.new()
+		lance.name = "Lance%d" % i
+		lance.mesh = lance_mesh
+		lance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lance.visible = false
+		parent.add_child(lance)
+		lances.append(lance)
 
 	var flash_mesh := SphereMesh.new()
 	flash_mesh.radius = 0.16
@@ -99,11 +125,12 @@ func reset() -> void:
 	shots_fired = 0
 	_fire_cooldown = 0.0
 	set_twin_time(0.0)
+	stop_lance()
 
 
 ## Puts every shot and flash away.
 func clear() -> void:
-	for shot in shots:
+	for shot in shots + lances:
 		shot.visible = false
 	for flash in _flashes:
 		flash.visible = false
@@ -112,6 +139,7 @@ func clear() -> void:
 ## Fires a volley when fire is held and the trigger is ready. `centre` is the
 ## middle of the jet.
 func update(delta: float, centre: Vector2, firing: bool) -> void:
+	_update_lance(delta, centre, firing)
 	if not firing:
 		_fire_cooldown = maxf(_fire_cooldown - delta, 0.0)
 		return
@@ -136,7 +164,7 @@ func update_twin(delta: float) -> void:
 
 ## Moves every flying shot, remembering where it was for the hit test.
 func move(delta: float) -> void:
-	for shot in shots:
+	for shot in shots + lances:
 		if not shot.visible:
 			continue
 		shot.from = shot.at()
@@ -159,6 +187,41 @@ func update_flashes(delta: float, centre: Vector2, flying: bool) -> void:
 
 func start_twin() -> void:
 	set_twin_time(twin_time)
+
+
+func start_lance() -> void:
+	_lance_time = LANCE_TIME
+
+
+func stop_lance() -> void:
+	_lance_time = 0.0
+	_lance_cooldown = 0.0
+
+
+func lance_active() -> bool:
+	return _lance_time > 0.0
+
+
+func lance_time_left() -> float:
+	return _lance_time
+
+
+func _update_lance(delta: float, centre: Vector2, firing: bool) -> void:
+	_lance_cooldown = maxf(_lance_cooldown - delta, 0.0)
+	if _lance_time <= 0.0:
+		return
+	_lance_time = maxf(_lance_time - delta, 0.0)
+	if not firing or _lance_cooldown > 0.0:
+		return
+	for lance in lances:
+		if not lance.visible:
+			var at := centre + LANCE_MUZZLE
+			lance.position = Vector3(at.x, at.y, 0.0)
+			lance.visible = true
+			lance.reset_physics_interpolation()
+			lance.from = at
+			_lance_cooldown = LANCE_INTERVAL
+			return
 
 
 ## Sets the twin shot time left; zero turns twin shots off. The signal is sent
