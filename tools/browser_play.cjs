@@ -95,12 +95,14 @@ function launchOptions({ browser, headed, gpu }) {
 
 // Opens the build in `target` (a folder or an https address) and waits until the first run
 // has started. `before` is an optional function that runs in the page before the game.
+// `query` adds page options, such as 'stick-probe'.
 // `events` fills with the "RUN ..." lines the game prints, `problems` with every error.
-async function openGame({ target, browser = 'chromium', iphone = false, headed = false, gpu = false }, before) {
+async function openGame({ target, browser = 'chromium', iphone = false, headed = false, gpu = false, query = [] }, before) {
 	const remote = /^https?:\/\//.test(target);
 	const server = remote ? null : await serve(target);
 	const base = remote ? target.replace(/\/(index\.html)?$/, '') : `http://127.0.0.1:${server.address().port}`;
-	const url = `${base}/index.html${iphone ? '?safe-area=47,0,34,0' : ''}`;
+	const options = [...(iphone ? ['safe-area=47,0,34,0'] : []), ...query];
+	const url = `${base}/index.html${options.length ? `?${options.join('&')}` : ''}`;
 	const engine = await playwright[browser].launch(launchOptions({ browser, headed, gpu }));
 	const context = await engine.newContext(iphone
 		? { ...playwright.devices['iPhone 13'], defaultBrowserType: undefined }

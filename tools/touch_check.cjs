@@ -73,10 +73,132 @@ async function lookWith(reader, page) {
 	}, { data: png.toString('base64'), button: MUTE });
 }
 
+// ---- 5. Fine steering (#57) --------------------------------------------------------
+// With ?stick-probe the game prints one "STICK ..." line a tick: the stick's movement
+// vector, the jet's speed and place. A thumb is measured in CSS points, the unit of an
+// iPhone screen (iPhone 13: 390 wide, so 1 pt is 720 / 390 = 1.85 view units).
+function stickProbe(page) {
+	const probe = { latest: null, lines: [] };
+	page.on('console', (message) => {
+		const match = /^STICK f=(\d+) held=(\d) mv=(\S+),(\S+) v=(\S+),(\S+) p=(\S+),(\S+) top=(\S+)/.exec(message.text());
+		if (!match) return;
+		const [f, held, mx, my, vx, vy, px, py, top] = match.slice(1).map(Number);
+		probe.latest = { f, held, mv: [mx, my], v: [vx, vy], p: [px, py], top };
+		probe.lines.push(probe.latest);
+		if (probe.lines.length > 2000) probe.lines.splice(0, 1000);
+	});
+	// Waits for `ticks` physics ticks after now and at least `ms`, so an event sent just now
+	// has been read by the game and the jet's speed has followed it.
+	probe.after = async (ticks = 8, ms = 120) => {
+		const from = probe.latest ? probe.latest.f : 0;
+		const start = Date.now();
+		while (!probe.latest || probe.latest.f < from + ticks || Date.now() - start < ms) {
+			if (Date.now() - start > PATIENCE_MS) throw new Error('the game printed no STICK lines; is ?stick-probe in this build?');
+			await new Promise((resolve) => setTimeout(resolve, 15));
+		}
+		return probe.latest;
+	};
+	return probe;
+}
+
+const round = (value, places = 2) => Number(value.toFixed(places));
+const strength = (seen) => round(Math.hypot(...seen.mv), 3);
+
+async function measureSteering(game) {
+	const { page, input } = game;
+	const probe = stickProbe(page);
+	const width = await page.evaluate(() => document.getElementById('canvas').getBoundingClientRect().width);
+	const unitsPerPt = 720 / width;
+	const at = (dx, dy = 0) => [STICK[0] + dx * unitsPerPt, STICK[1] - dy * unitsPerPt];
+	const finger = async (dx, dy) => {
+		await input.place({ [STICK_FINGER]: at(dx, dy) });
+		return probe.after();
+	};
+	const lift = async () => {
+		await input.place({});
+		await probe.after(4);
+	};
+	await probe.after();
+	const result = { pt_per_view_unit: round(1 / unitsPerPt, 4) };
+
+	// a. The thumb lands off the middle and stays still.
+	result.landing = [];
+	for (const pt of [0, 3, 6, 10, 15, 20, 30]) {
+		result.landing.push([pt, strength(await finger(pt, 0))]);
+		await lift();
+	}
+
+	// b. The thumb lands in the middle and slides slowly right.
+	result.slide = [];
+	await finger(0, 0);
+	for (const pt of [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45]) {
+		result.slide.push([pt, strength(await finger(pt, 0))]);
+	}
+	await lift();
+	const moving = result.slide.find(([, share]) => share > 0);
+	const full = result.slide.find(([, share]) => share >= 0.99);
+	result.slide_starts_pt = moving ? moving[0] : null;
+	result.slide_full_pt = full ? full[0] : null;
+
+	// c. A sloppy landing 8 pt right and 6 pt down, then small slides right from there.
+	result.sloppy = [];
+	result.sloppy.push([0, strength(await finger(8, -6))]);
+	for (const pt of [2, 4, 6]) result.sloppy.push([pt, strength(await finger(8 + pt, -6))]);
+	await lift();
+
+	// d. Diagonals: the angle the jet goes at against the angle the thumb points at.
+	result.diagonal = [];
+	for (const [pt, degrees] of [[12, 30], [12, 45], [12, 60], [30, 30], [30, 45], [30, 60]]) {
+		await finger(0, 0);
+		const rad = (degrees * Math.PI) / 180;
+		const seen = await finger(pt * Math.cos(rad), pt * Math.sin(rad));
+		const went = (Math.atan2(seen.mv[1], seen.mv[0]) * 180) / Math.PI;
+		result.diagonal.push({ pt, degrees, went: round(went, 1), share: strength(seen) });
+		await lift();
+	}
+
+	// e. Full right, then back left 2 pt at a time: how far the thumb goes back before the jet
+	// slows, stops and turns round.
+	await finger(0, 0);
+	await finger(45, 0);
+	const back = { slows: null, stops: null, turns: null, full_left: null };
+	for (let pt = 2; pt <= 120 && back.full_left === null; pt += 2) {
+		const x = (await finger(45 - pt, 0)).mv[0];
+		if (back.slows === null && x < 0.99) back.slows = pt;
+		if (back.stops === null && x <= 0) back.stops = pt;
+		if (back.turns === null && x < 0) back.turns = pt;
+		if (back.full_left === null && x <= -0.99) back.full_left = pt;
+	}
+	result.reversal_pt = back;
+	await lift();
+
+	// f. Full speed away from the nearer side, then the thumb lifts: ticks until it stops.
+	const side = (probe.latest.p[0] > 0) ? -1 : 1;
+	await finger(0, 0);
+	const flying = await finger(side * 45, 0);
+	result.full_speed = { share: strength(flying), speed: round(Math.abs(flying.v[0]), 3), top: flying.top };
+	const liftedAt = probe.latest.f;
+	await input.place({});
+	await probe.after(12);
+	const after = probe.lines.filter((line) => line.f > liftedAt);
+	const firstFree = after.find((line) => !line.held);
+	const still = after.find((line) => line.f >= (firstFree ? firstFree.f : Infinity) && line.v[0] === 0 && line.v[1] === 0);
+	result.release = firstFree && still
+		? { ticks_to_stop: still.f - firstFree.f, glide_units: round(Math.abs(still.p[0] - firstFree.p[0]), 3) }
+		: { ticks_to_stop: null };
+	return result;
+}
+
 async function main() {
-	const options = readOptions(process.argv.slice(2), { gpu: false, iphone: true });
-	const game = await openGame(options);
+	const options = readOptions(process.argv.slice(2), { gpu: false, iphone: true, steering: false });
+	const game = await openGame({ ...options, query: ['stick-probe'] });
 	const { page, input, events, problems } = game;
+	if (options.steering) {
+		const steering = await measureSteering(game);
+		console.log(JSON.stringify({ url: game.url, browser: options.browser, steering, problems }, null, 1));
+		await game.close();
+		process.exit(problems.length ? 1 : 0);
+	}
 	const reader = await (await page.context().browser().newContext()).newPage();
 	const look = () => lookWith(reader, page);
 	const result = { url: game.url, browser: options.browser, input: 'three fingers (emulated iPhone 13)' };

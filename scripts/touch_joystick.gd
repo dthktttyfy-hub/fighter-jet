@@ -17,6 +17,8 @@ extends Control
 ## Debug flags on the command line, for screenshots and browser testing:
 ##     --touch-ui     show the stick even on a device without a touch screen
 ##     --touch-zones  also draw the grabbing zone and the edge margins
+##     --stick-probe  write what the stick reads above it, for a check on a real
+##                    phone (docs/WEB.md); on the web page: ?stick-probe
 
 ## Clearance from the lower-left view corner, in viewport units, before any
 ## safe-area inset is added.
@@ -40,6 +42,7 @@ var _active_index := -1
 var _touch_position := Vector2.ZERO
 var _visuals_forced := false
 var _show_zones := false
+var _probe := false
 var _insets_window := Vector2i.ZERO
 var _insets_px := Vector2.ZERO
 ## Browser page listeners; kept here so the callbacks stay alive.
@@ -50,6 +53,7 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	_visuals_forced = args.has("--touch-ui")
 	_show_zones = args.has("--touch-zones")
+	_probe = args.has("--stick-probe")
 	visible = _visuals_forced or DisplayServer.is_touchscreen_available()
 	_listen_for_page_hidden()
 
@@ -214,6 +218,17 @@ func _draw() -> void:
 	draw_circle(centre, BASE_RADIUS, Color(1.0, 1.0, 1.0, 0.08))
 	draw_arc(centre, BASE_RADIUS - 1.5, 0.0, TAU, 64, Color(1.0, 1.0, 1.0, 0.3), 3.0)
 	draw_circle(_knob_position(), KNOB_RADIUS, Color(1.0, 1.0, 1.0, 0.25))
+	if _probe:
+		_draw_probe(centre)
+
+
+## Debug only (--stick-probe): how far the finger is from the middle of the stick, in
+## view units, and the share of full speed that gives.
+func _draw_probe(centre: Vector2) -> void:
+	var offset := (_touch_position - centre) if _active_index != -1 else Vector2.ZERO
+	var text := "%3.0f u  %3d%%" % [offset.length(), roundi(move_vector.length() * 100.0)]
+	draw_string(ThemeDB.fallback_font, centre + Vector2(-BASE_RADIUS, -BASE_RADIUS - 16.0),
+			text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 30, Color(1.0, 1.0, 0.6, 0.9))
 
 
 ## Debug only (--touch-zones): the grabbing zone and the edge clearance.
