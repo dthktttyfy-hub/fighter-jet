@@ -23,11 +23,15 @@ const CARRIER_HALF_WIDTH := CARRIER_RING_OUTER
 ## How far the ship sways each way. Zero flies straight down; a negative number
 ## starts the sway to the left.
 var sway := 0.0
+## The temporary weapon this marked scout drops ("" for none).
+var weapon := ""
 
 var _mark: Node3D
 var _centre_x := 0.0
 var _age := 0.0
 var _speed := SPEED
+var _weapon_mark: MeshInstance3D
+static var _weapon_marks := {}
 
 
 func _init() -> void:
@@ -39,20 +43,29 @@ func _init() -> void:
 	add_child(ship)
 	_mark = _build_carrier_mark()
 	add_child(_mark)
+	_weapon_mark = Shapes.instance(null, "WeaponMark")
+	_weapon_mark.position.z = 0.6
+	_weapon_mark.visible = false
+	add_child(_weapon_mark)
 	visible = false
 
 
 ## Launches the scout at `start`. A `carrier` is marked and drops a crystal.
 ## `amplitude` is its sway (see above), `pace` the level's factor on its speed.
-func launch_scout(start: Vector2, amplitude: float, carrier: bool, pace := 1.0) -> void:
+func launch_scout(start: Vector2, amplitude: float, carrier: bool, pace := 1.0,
+		carries := "") -> void:
 	launch(start)
 	sway = amplitude
 	_centre_x = start.x
 	_age = 0.0
 	_speed = SPEED * pace
 	drops_crystal = carrier
-	half_width = drawn_half_width(carrier)
+	weapon = carries
+	half_width = drawn_half_width(carrier or carries != "")
 	_mark.visible = carrier
+	_weapon_mark.visible = carries != ""
+	if carries != "":
+		_weapon_mark.mesh = _weapon_mesh(carries)
 
 
 ## Half the width drawn for a scout, with the carrier ring when it has one.
@@ -75,6 +88,16 @@ func step(delta: float, _jet_at: Vector2) -> void:
 	# gets away takes its crystal with it.
 	if position.y < Playfield.BOTTOM_Y:
 		visible = false
+
+
+## A diamond frame around the scout with the weapon's icon on its back: the four
+## corners tell it apart from the round crystal carrier.
+static func _weapon_mesh(kind: String) -> ArrayMesh:
+	if not _weapon_marks.has(kind):
+		var parts := Crystals.icon_parts(kind, 0.6)
+		parts.append(Shapes.ring(0.74, CARRIER_RING_OUTER, Vector2.ZERO, 4))
+		_weapon_marks[kind] = Shapes.merge(parts, FlatMaterial.make(Crystals.WEAPON_COLOURS[kind]))
+	return _weapon_marks[kind]
 
 
 ## A gold ring around the scout, with a gold diamond on its back. Shape, not just colour.

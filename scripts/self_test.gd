@@ -11,7 +11,7 @@ extends Node
 ## speed, so this is about 12 minutes. A run takes about 7 (about 1600 game seconds).
 const TIMEOUT_SECONDS := 3000.0
 ## The scene must stay lean for phones: it was 337 nodes after the Vesper mission.
-const NODE_BUDGET := 400
+const NODE_BUDGET := 520
 ## Seconds of twin shot the wave 3 crystal must leave for the first 3 s eye opening.
 const MIN_TWIN_AT_FIRST_OPENING := 2.0
 const TOLERANCE := 0.001
@@ -197,6 +197,15 @@ func _run() -> void:
 	levels.check_data()
 	await levels.check_fans()
 	await levels.check_bonus()
+	var variety := CheckVariety.new(self)
+	variety.check_data()
+	await variety.check_sniper()
+	await variety.check_weaver()
+	await variety.check_boss_windows()
+	await variety.check_boss_threat()
+	await variety.check_boss_exits()
+	await variety.check_lance()
+	await variety.check_emp()
 	await levels.check_whole_run(false)
 	await levels.check_whole_run(true)
 	Engine.time_scale = 1.0
@@ -980,8 +989,9 @@ func _check_drone_look() -> void:
 			"the scout fits the 1.3 x 1.1 footprint (%.2f x %.2f)" % [box.size.x, box.size.y])
 	_expect(box.size.x > 0.9 and box.size.y > 0.7, "the scout is not shrunken (%.2f x %.2f)" % [box.size.x, box.size.y])
 	_expect(box.size.z < 0.5, "the scout is thin seen from above (%.2f)" % box.size.z)
-	_expect(drone.get_child_count() == 2 and drone.has_node("Ship") and drone.has_node("Mark"),
-			"a drone has only its ship and its (hidden) carrier mark as children")
+	_expect(drone.get_child_count() == 3 and drone.has_node("Ship") and drone.has_node("Mark")
+			and drone.has_node("WeaponMark"),
+			"a drone has only its ship and its (hidden) carrier and weapon marks as children")
 	await _reset_run()
 
 
@@ -1419,6 +1429,8 @@ func _check_crystal() -> void:
 func _fell_boss() -> void:
 	_game.skip_to_wave(4)
 	_player.position = Vector3(-4.6, 5.0, 0.0)  # beside the fan
+	# Not every boss leaves this spot alone, and this helper is about what a kill pays.
+	_game._protection = 60.0
 	await _ticks(1)
 	await _until_phase(Boss.Phase.EXPOSED)
 	var boss := _game.boss

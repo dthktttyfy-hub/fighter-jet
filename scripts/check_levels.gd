@@ -151,6 +151,8 @@ func check_whole_run(shopping: bool) -> void:
 	var count_diver := func(_x: float) -> void: sent[_game.level] = sent.get(_game.level, 0) + 1
 	_game.mission.scout_requested.connect(count_scout)
 	_game.mission.diver_requested.connect(count_diver)
+	var count_special := func(_kind: String, _at: Vector2) -> void: sent[_game.level] = sent.get(_game.level, 0) + 1
+	_game.mission.special_requested.connect(count_special)
 	var waves := {}
 	var ticks := 0
 	var bought: Array[String] = []
@@ -177,6 +179,7 @@ func check_whole_run(shopping: bool) -> void:
 	Input.action_release("fire")
 	_game.mission.scout_requested.disconnect(count_scout)
 	_game.mission.diver_requested.disconnect(count_diver)
+	_game.mission.special_requested.disconnect(count_special)
 	print("LEVELS a whole run (%s) took %.0f s: earned %d CR, balance at the stops %s, bought %s, lives %d" % [
 			"shopping" if shopping else "no purchases", ticks / 60.0, _game.score, balances, bought, _game.lives])
 	_t._expect(_game.state == Game.State.VICTORY and levels_flown == [1, 2, 3, 4, 5],

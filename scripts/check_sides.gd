@@ -117,7 +117,7 @@ static func furthest_drawn_x(node: Node3D, centre_x := 0.0, skip: Node3D = null)
 	parts.append(node)
 	for part: Node in parts:
 		var shown := part as MeshInstance3D
-		if shown == null or shown == skip or not shown.is_visible_in_tree():
+		if shown == null or shown == skip or (skip != null and skip.is_ancestor_of(shown)) or not shown.is_visible_in_tree():
 			continue
 		for point: Vector3 in _mesh_points(shown.mesh):
 			furthest = maxf(furthest, absf((shown.global_transform * point).x - centre_x))

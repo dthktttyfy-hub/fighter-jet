@@ -383,7 +383,7 @@ reproducible spawn pattern while tuning.
 | Frame time | ≤ 16.6 ms sustained (60 fps), measured with Godot's own monitor |
 | Draw calls | < 150 |
 | Total triangles on screen | < 150 k |
-| Live nodes | < 400 |
+| Live nodes | < 520 |
 | Lights | 1 directional, shadows **off** (engine glow is additive halos, not lights) |
 | Post-processing | none in v1 (glow and bloom are the first things to add if there is budget) |
 
