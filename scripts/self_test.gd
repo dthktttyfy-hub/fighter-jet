@@ -1441,14 +1441,22 @@ func _check_crystal() -> void:
 	_expect(twin_events == [true], "a refresh is not a new start")
 	_expect(await _volley_size() == 4, "a refresh does not add more guns")
 
-	# It ends on time, with a short note.
+	# It ends on time, with a short note. The note counts drawn-frame time, and a slow browser
+	# (7 pictures a second on GitHub) can spend all 1.2 s of it in one frame before the check
+	# looks. So the HUD's frames stop here and the test steps them itself, the same at any speed.
 	var needed := int(ceil(_game.guns.twin_time_left() * 60.0))
 	await _ticks(needed - 5)
 	_expect(_game.guns.twin_active(), "twin shots last until the end of the 8 s")
+	_hud.set_process(false)
 	await _ticks(10)
 	_expect(not _game.guns.twin_active() and twin_events == [true, false], "twin shots end by themselves")
-	await _settle()
+	_hud._update_mission_display(1.0 / 60.0)
 	_expect(_hud.twin_text() == "TWIN SHOT ENDED", "the HUD says when twin shots end (%s)" % _hud.twin_text())
+	_hud._update_mission_display(Hud.TWIN_END_NOTE_TIME - 2.0 / 60.0)
+	_expect(_hud.twin_text() == "TWIN SHOT ENDED", "the note stays for its 1.2 s (%s)" % _hud.twin_text())
+	_hud._update_mission_display(2.0 / 60.0)
+	_expect(_hud.twin_text() == "", "the note goes after 1.2 s (%s)" % _hud.twin_text())
+	_hud.set_process(true)
 	_expect(await _volley_size() == 2, "fire goes back to two shots")
 	_game.twin_changed.disconnect(on_twin)
 
