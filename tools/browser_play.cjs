@@ -31,6 +31,8 @@ const STICK_CURVE = 0.5;
 const FIRE = [584, 1144];
 const ROLL = [616, 956];
 const MUTE = [640, 148];
+// The Resume button on the pause screen, in the game's view.
+const RESUME = [360, 756];
 const MIDDLE = [360, 640];
 // The hangar, as scripts/hangar.gd lays it out: the middle of every item it can show. Gear
 // (scripts/catalog.gd) and planes (scripts/planes.gd) fill two columns in their order there.
@@ -129,7 +131,7 @@ async function openGame({ target, browser = 'chromium', iphone = false, headed =
 	await page.goto(url);
 	await page.waitForFunction(() => !document.getElementById('status'), null, { timeout: 120000 });
 	await waitFor(events, 0, /^RUN start$/, 20000);
-	const input = iphone ? touchInput(page) : keyboardInput(page);
+	const input = iphone ? touchInput(page) : keyboardInput(page, () => inHangar({ events }));
 	const close = async () => {
 		await engine.close();
 		if (server) server.close();
@@ -139,7 +141,7 @@ async function openGame({ target, browser = 'chromium', iphone = false, headed =
 
 // Both inputs steer with a number from -1 (left) to 1 (right), the share of full speed.
 // The keyboard knows only left, straight and right.
-function keyboardInput(page) {
+function keyboardInput(page, afterLevel) {
 	let held = [];
 	const hold = async (keys) => {
 		for (const key of held) if (!keys.includes(key)) await page.keyboard.up(key);
@@ -163,7 +165,8 @@ function keyboardInput(page) {
 			const list = PLANES.includes(id) ? PLANES : GEAR;
 			const index = list.indexOf(id);
 			await keys(page, [
-				...Array(9).fill('ArrowUp'), 'ArrowLeft', 'ArrowLeft', ...(list === PLANES ? ['ArrowRight'] : []), 'Space',
+				// After a level the next boss's card is the top row, above the tabs (#61).
+				...Array(9).fill('ArrowUp'), ...(afterLevel() ? ['ArrowDown'] : []), 'ArrowLeft', 'ArrowLeft', ...(list === PLANES ? ['ArrowRight'] : []), 'Space',
 				...Array(Math.floor(index / 2) + 1).fill('ArrowDown'), 'ArrowLeft', ...Array(index % 2).fill('ArrowRight'), 'Space',
 			]);
 		},
@@ -171,6 +174,7 @@ function keyboardInput(page) {
 		press: (id) => keys(page, [...Array(9).fill('ArrowDown'), id === 'action' ? 'ArrowLeft' : 'ArrowRight', 'Space']),
 		visit: () => page.keyboard.press('KeyH', { delay: 60 }),
 		mute: () => page.keyboard.press('KeyM'),
+		resume: () => page.keyboard.press('Enter', { delay: 60 }),
 		restart: async () => {
 			await hold([]);
 			await page.keyboard.down('Space');
@@ -275,6 +279,7 @@ function touchInput(page) {
 		press: (id) => tap(HANGAR[id]),
 		visit: (where) => tap(HANGAR_BUTTON[where]),
 		mute: () => tap(MUTE),
+		resume: () => tap(RESUME),
 		restart: async () => {
 			await place({});
 			await tap(MIDDLE);
@@ -294,6 +299,16 @@ async function restartRun({ input, events }, limit = 4) {
 		if (started) return { started, presses };
 	}
 	return { started: null, presses: limit };
+}
+
+// After an interruption paused the flight since event `from` (#62): press Resume and wait for
+// the three beats to end. False when nothing paused, such as when the run had just ended.
+async function resumePaused({ input, events }, from) {
+	const paused = await waitFor(events, from, /^RUN pause$/, 3000).catch(() => null);
+	if (!paused) return false;
+	await input.resume();
+	await waitFor(events, from, /^RUN resume$/, 15000);
+	return true;
 }
 
 // Whether a level is won and the next one has not begun.
@@ -409,6 +424,6 @@ function waitFor(events, from, pattern, timeout) {
 }
 
 module.exports = {
-	readOptions, serve, launchOptions, openGame, restartRun, inHangar, leaveHangar, visitHangar, reloadGame, seedSave, count, waitFor,
+	readOptions, serve, launchOptions, openGame, restartRun, inHangar, leaveHangar, visitHangar, resumePaused, reloadGame, seedSave, count, waitFor,
 	STICK, STICK_REACH, STICK_TRAVEL, stickReach, FIRE, MUTE, STICK_FINGER, FIRE_FINGER, SPARE_FINGER, HANGAR, GEAR, PLANES,
 };

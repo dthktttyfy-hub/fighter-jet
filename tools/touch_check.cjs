@@ -24,6 +24,7 @@
 const {
 	readOptions, openGame, restartRun, inHangar, leaveHangar, count, waitFor,
 	STICK, STICK_REACH, FIRE, MUTE, STICK_FINGER, FIRE_FINGER, SPARE_FINGER,
+	resumePaused,
 } = require('./browser_play.cjs');
 
 const ORDERS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
@@ -391,6 +392,9 @@ async function main() {
 			document.getElementById('canvas').blur();
 			window.dispatchEvent(new Event('blur'));
 		});
+		// The blur pauses the flight (#62). Both thumbs stay down through Resume: neither may
+		// steer or fire until it presses again.
+		if (!await resumePaused(game, from) && !interrupted(from)) problems.push('focus lost: the flight did not pause');
 		await expectStill('focus lost');
 		await expect('focus lost', (seen) => !seen.firing && seen.jet !== null);
 		await input.release();

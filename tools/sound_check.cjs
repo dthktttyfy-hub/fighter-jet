@@ -22,7 +22,7 @@
 // The keyboard run presses M; the iPhone run taps the button. Needs playwright, see docs/WEB.md.
 'use strict';
 
-const { readOptions, openGame, restartRun, inHangar, leaveHangar } = require('./browser_play.cjs');
+const { readOptions, openGame, restartRun, inHangar, leaveHangar, resumePaused } = require('./browser_play.cjs');
 
 const SIGNAL = 0.01;
 const SILENT = 0.0005;
@@ -115,11 +115,15 @@ async function main() {
 	await measure('unmuted_firing', 'signal', () => fire(1500));
 
 	// 4. Hidden and back.
+	const hiddenFrom = events.length;
 	await setHidden(true);
 	await page.waitForTimeout(500);
 	await measure('hidden_firing', 'silence', () => fire(1500));
 	await setHidden(false);
 	await page.waitForTimeout(300);
+	// The flight stays paused, and silent, until the player presses Resume (#62).
+	await measure('back_but_paused', 'silence', () => page.waitForTimeout(1000));
+	if (!await resumePaused(game, hiddenFrom)) problems.push('hiding the page did not pause the flight');
 	await measure('back_from_hidden', 'signal', () => fire(1500));
 
 	// 5. Over time.

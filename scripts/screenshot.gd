@@ -52,6 +52,8 @@ func _requested_path() -> String:
 ## and "--victory" (always the last level). "--hangar" (after the boss of the level),
 ## "--roll" (leaning into a barrel roll), "--hangar-ready" (some gear bought),
 ## "--hangar-planes" (the planes tab) and "--visit" (the hangar before a run).
+## "--card" (the next boss's diagram), "--pause", "--practice", "--practice-over" and
+## "--landmark" (the level's landmark, with no ships).
 ## Before any of them: "--level=2" starts that level, "--plane=sr71" changes the
 ## jet, "--gear=rack,homing" fits gear, "--cr=2000" sets the balance, and "--muted" turns the sound off. The jet gets many
 ## lives so the picture is not cut short.
@@ -150,6 +152,38 @@ func _stage_combat() -> void:
 			menu.tab = Hangar.TAB_PLANES
 			menu.focus = Planes.RAPTOR
 		await get_tree().create_timer(0.2).timeout
+	elif args.has("--card"):
+		await _beat_boss(game)
+		await _until(game.is_hangar_open)
+		(get_parent().get_node("Hangar/Menu") as Hangar).expanded = true
+		await get_tree().create_timer(0.3).timeout
+	elif args.has("--pause"):
+		game.lives = 1000
+		game.skip_to_wave(2)
+		await get_tree().create_timer(2.0).timeout
+		(get_parent().get_node("Overlay/Pause") as PauseScreen).pause()
+		await get_tree().create_timer(0.3).timeout
+	elif args.has("--practice") or args.has("--practice-over"):
+		game.encounters.mark(1)
+		game.encounters.mark(2)
+		game.open_practice_menu()
+		if args.has("--practice-over"):
+			game.start_practice(2)
+			await get_tree().create_timer(1.0).timeout
+			game.boss.health = 1
+			await _until(func() -> bool: return game.boss.phase == Boss.Phase.EXPOSED)
+			game.boss.health = 1
+			var jet := get_parent().get_node("Playfield/Player") as Node3D
+			jet.position.x = game.boss.position.x
+			Input.action_press("fire")
+			await _until(func() -> bool: return game.state != Game.State.PLAYING)
+			Input.action_release("fire")
+		await get_tree().create_timer(0.8).timeout
+	elif args.has("--landmark"):
+		game.set_spawning(false)
+		game.clear_field()
+		game.mission.wave = 3
+		await get_tree().create_timer(10.0).timeout
 	elif args.has("--visit"):
 		game.visit_hangar()
 		await get_tree().create_timer(0.5).timeout

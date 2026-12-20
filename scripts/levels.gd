@@ -27,6 +27,12 @@ extends RefCounted
 ##   weavers  v: the same for Weavers
 ##   drop     v: the point scout is marked and drops this weapon ("lance" or "emp")
 ## A wave ends when all its formations have appeared and none is left on screen.
+##
+## Levels 2 to 5 also have:
+##   remix  a second authored wave 2 (#63). Game alternates the two on every new
+##          attempt at the level. It sends the same ships, lasts as long and uses
+##          the same warnings; only where and in what order they come differs.
+##   intel  what the hangar says about this level's boss before it (#61)
 
 const LEVELS: Array[Dictionary] = [
 	{
@@ -66,6 +72,16 @@ const LEVELS: Array[Dictionary] = [
 		"name": "CROSSWIND",
 		"pace": 1.08,
 		"boss": {"kind": "lancer", "health": 85, "pulse_speed": 5.4, "guard_time": 0.9, "exposed_time": 2.8},
+		"intel": {"threat": "It dashes down a dashed lane.", "counter": "Move sideways when the line appears."},
+		# Central feint: the gaps start in the middle and the first Diver comes down the centre.
+		"remix": [
+			{"kind": "row", "delay": 0.0, "gap": 3, "sway": 1.0},
+			{"kind": "row", "delay": 2.8, "gap": 5, "sway": -1.0},
+			{"kind": "row", "delay": 5.6, "gap": 2, "sway": 1.0},
+			{"kind": "diver", "delay": 7.0, "x": 0.0},
+			{"kind": "diver", "delay": 7.6, "x": -3.2},
+			{"kind": "diver", "delay": 8.2, "x": 3.2},
+		],
 		"waves": [
 			# Wave 1: the Vs come closer together, with a Diver through the middle.
 			[
@@ -99,6 +115,17 @@ const LEVELS: Array[Dictionary] = [
 		"name": "THE SWARM",
 		"pace": 1.16,
 		"boss": {"kind": "fan", "health": 110, "pulse_speed": 5.8, "guard_time": 0.8, "exposed_time": 2.6},
+		"intel": {"threat": "A wide fan with one narrow opening.", "counter": "Slip into the two-slot gap early."},
+		# Staggered flanks: the gaps start on the left and the first Diver takes the middle.
+		"remix": [
+			{"kind": "row", "delay": 0.0, "gap": 1, "sway": -1.0},
+			{"kind": "diver", "delay": 1.0, "x": 0.0},
+			{"kind": "diver", "delay": 1.5, "x": 3.2},
+			{"kind": "row", "delay": 4.8, "gap": 3, "sway": 1.0},
+			{"kind": "diver", "delay": 5.8, "x": -3.2},
+			{"kind": "diver", "delay": 6.4, "x": 3.2},
+			{"kind": "row", "delay": 9.6, "gap": 4, "sway": -1.0},
+		],
 		"waves": [
 			# Wave 1: four Vs in quick turns from side to side.
 			[
@@ -134,6 +161,17 @@ const LEVELS: Array[Dictionary] = [
 		"name": "GAUNTLET",
 		"pace": 1.24,
 		"boss": {"kind": "sentinel", "health": 140, "pulse_speed": 6.2, "guard_time": 0.7, "exposed_time": 2.4},
+		"intel": {"threat": "A pulse wall, then armour on that side.", "counter": "Cross over; hit the core or bare side."},
+		# Outside in: the gaps work from the right and the Divers open with the centre.
+		"remix": [
+			{"kind": "row", "delay": 0.0, "gap": 4, "sway": 1.0},
+			{"kind": "row", "delay": 2.2, "gap": 2, "sway": -1.0},
+			{"kind": "row", "delay": 4.4, "gap": 3, "sway": 1.0},
+			{"kind": "row", "delay": 6.6, "gap": 5, "sway": -1.0},
+			{"kind": "diver", "delay": 7.6, "x": 0.0},
+			{"kind": "diver", "delay": 8.0, "x": -3.2},
+			{"kind": "diver", "delay": 8.4, "x": 3.2},
+		],
 		"waves": [
 			# Wave 1: Vs with Divers between them.
 			[
@@ -172,6 +210,19 @@ const LEVELS: Array[Dictionary] = [
 		"name": "THE HIVE",
 		"pace": 1.32,
 		"boss": {"kind": "crown", "health": 180, "pulse_speed": 6.6, "guard_time": 0.6, "exposed_time": 2.2},
+		"intel": {"threat": "Marked lanes and staggered fans.", "counter": "Leave the lanes, then find the gap."},
+		# Mirrored flanks: the gaps come from the right and the Divers feint through the centre.
+		"remix": [
+			{"kind": "row", "delay": 0.0, "gap": 5, "sway": -1.0},
+			{"kind": "row", "delay": 2.0, "gap": 3, "sway": 1.0},
+			{"kind": "diver", "delay": 2.9, "x": 0.0},
+			{"kind": "diver", "delay": 3.3, "x": -3.2},
+			{"kind": "row", "delay": 6.2, "gap": 2, "sway": -1.0},
+			{"kind": "row", "delay": 8.2, "gap": 4, "sway": 1.0},
+			{"kind": "diver", "delay": 9.1, "x": 3.2},
+			{"kind": "diver", "delay": 9.5, "x": -3.2},
+			{"kind": "diver", "delay": 9.9, "x": 0.0},
+		],
 		"waves": [
 			# Wave 1: five Vs without a pause.
 			[
@@ -225,8 +276,17 @@ static func level(number: int) -> Dictionary:
 	return LEVELS[clampi(number, 1, LEVELS.size()) - 1]
 
 
-static func waves(number: int) -> Array:
-	return level(number)["waves"]
+## The waves of a level. An odd `variant` swaps in the level's other wave 2.
+static func waves(number: int, variant := 0) -> Array:
+	var authored: Array = level(number)["waves"]
+	if variant % 2 == 0 or not level(number).has("remix"):
+		return authored
+	return [authored[0], level(number)["remix"], authored[2]]
+
+
+## How many layouts of wave 2 a level has.
+static func variants(number: int) -> int:
+	return 2 if level(number).has("remix") else 1
 
 
 static func pace(number: int) -> float:

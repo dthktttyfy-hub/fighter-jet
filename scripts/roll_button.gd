@@ -57,6 +57,12 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+## Forgets the finger and any press not yet used, as on an interruption.
+func release() -> void:
+	_finger = -1
+	_pressed = false
+
+
 ## True once for every press since the last call.
 func take_press() -> bool:
 	var was_pressed := _pressed

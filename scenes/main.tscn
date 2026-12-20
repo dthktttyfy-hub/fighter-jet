@@ -11,6 +11,9 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/mute_button.tscn" id="9_mute"]
 [ext_resource type="PackedScene" path="res://scenes/ui/roll_button.tscn" id="10_roll"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hangar.tscn" id="11_hangar"]
+[ext_resource type="Script" path="res://scripts/pause_screen.gd" id="12_pause"]
+[ext_resource type="Script" path="res://scripts/practice_screen.gd" id="13_practice"]
+[ext_resource type="Script" path="res://scripts/landscape.gd" id="14_land"]
 
 [sub_resource type="Environment" id="Environment_sky"]
 background_mode = 1
@@ -61,6 +64,9 @@ albedo_texture = SubResource("Texture_near")
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
+
+[node name="Landscape" type="Node3D" parent="."]
+script = ExtResource("14_land")
 
 [node name="Camera3D" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 25)
@@ -115,3 +121,23 @@ script = ExtResource("8_sound")
 [node name="Hangar" parent="." instance=ExtResource("11_hangar")]
 
 [node name="MuteButton" parent="." instance=ExtResource("9_mute")]
+process_mode = 3
+
+[node name="Overlay" type="CanvasLayer" parent="."]
+layer = 3
+
+[node name="Practice" type="Control" parent="Overlay"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("13_practice")
+
+[node name="Pause" type="Control" parent="Overlay"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("12_pause")

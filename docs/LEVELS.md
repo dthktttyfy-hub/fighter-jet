@@ -114,6 +114,19 @@ or the gamepad's Y button opens the hangar where the button is shown. The menu t
 levels the two buttons at the bottom wait 1 s after the menu opens (they are drawn dim until then):
 they lie under FIRE and the stick, and a tap still meant for the fight must not skip the shop.
 
+## Variety and practice (#61 to #65)
+
+- **Next-boss card:** `intel` in `scripts/levels.gd` holds each boss's threat and counter; the
+  diagrams are drawn in `scripts/boss_art.gd`. Not shown on the opening hangar visit or after CROWN.
+- **Alternate waves:** `remix` in `scripts/levels.gd` is the second layout of wave 2 for levels 2 to 5,
+  with the same enemy counts and bounties. It alternates with each new try at the level. The run
+  log records the variant.
+- **Landscapes:** dawn coast, wind farms, river delta, volcanic ridges and night citadel, in that
+  order. One atlas, made by `tools/make_landscapes.py`; the boss landmark appears from wave 3.
+- **Boss practice:** bosses met are kept in `user://encounters.json`, apart from the career save.
+  A save from before counts every cleared level's boss as met.
+- **Pause:** `scripts/pause_screen.gd`.
+
 ## The save
 
 `user://career.json` (in a browser: the site's own storage) keeps the balance, the owned planes, the
