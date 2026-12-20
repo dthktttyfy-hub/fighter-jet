@@ -186,4 +186,5 @@ func _fire_bolt(from: Vector2, sniper: Sniper) -> void:
 			_bolts[i].visible = true
 			_bolts[i].reset_physics_interpolation()
 			_bolt_speeds[i] = Sniper.BOLT_SPEED * sniper.pace
+			print("RUN shot sniper x=%.2f" % from.x)
 			return

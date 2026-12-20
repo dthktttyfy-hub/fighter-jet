@@ -72,6 +72,8 @@ var _chain_next := 0
 
 
 func _ready() -> void:
+	# Runs while paused, only to keep the version line in view.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
 	_game = get_node(game_path) as Game
 	_game.score_changed.connect(_on_score_changed)
@@ -79,6 +81,9 @@ func _ready() -> void:
 	_game.player_hit.connect(_on_player_hit)
 	_game.run_started.connect(_on_run_started)
 	_game.run_ended.connect(_on_run_ended)
+	_game.practice_menu_opened.connect(func() -> void:
+		_over_panel.visible = false
+		_hint.visible = false)
 	_game.victory.connect(_on_victory)
 	_game.level_started.connect(_on_level_started)
 	_game.level_cleared.connect(_on_level_cleared)
@@ -97,6 +102,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	# While paused every timer here stands still; only the version line comes up.
+	if get_tree().paused:
+		_footer.visible = true
+		return
 	_update_mission_display(delta)
 	if _hint.visible:
 		_hint_left -= delta
@@ -107,7 +116,8 @@ func _process(delta: float) -> void:
 		_glow.queue_redraw()
 	if _over_panel.visible:
 		_over_prompt.visible = _game.restart_unlocked()
-	_footer.visible = _hint.visible or _over_panel.visible
+	_footer.visible = _hint.visible or _over_panel.visible \
+			or _game.state == Game.State.PRACTICE_MENU or _game.state == Game.State.PRACTICE_OVER
 	_update_chain_display(delta)
 
 
@@ -316,7 +326,7 @@ func _on_stage_changed(text: String) -> void:
 
 
 func _on_level_started(number: int) -> void:
-	_level.text = "LEVEL %d" % number
+	_level.text = "PRACTICE" if _game.practice else "LEVEL %d" % number
 	# The guns were made ready just now, which also ends twin shots of the run before.
 	_twin_note_left = 0.0
 	_show_fight(true)

@@ -40,8 +40,6 @@ jet grows from level to level, and your credits and planes are kept between runs
 
 ## Controls
 
-Pause arrives with M5; the rest works today.
-
 | Action | Keyboard | Gamepad | Touch (phones) |
 |---|---|---|---|
 | Move | `WASD` / arrow keys | Left stick / D-pad | Drag the stick in the lower-left corner |
@@ -50,7 +48,7 @@ Pause arrives with M5; the rest works today.
 | In the hangar | Arrows to choose, `Space` or `Enter` to press | Stick or D-pad, `A` | Tap a tile, then BUY or EQUIP |
 | Open the hangar (start and end of a run) | `H` | `Y` | Tap CHANGE PLANE or HANGAR |
 | Restart after game over | `R` or `Enter` (at once), `Space` (after 0.7 s) | `Start` (at once), `A` (after 0.7 s) | Tap (after 0.7 s) |
-| Pause | `Esc` | `Start` (hold) | Not designed yet |
+| Pause, then resume | `Esc` or `P`; `Enter` resumes | `Start` | Tap the pause icon under the sound button, then RESUME |
 
 The mouse does not fire: on a phone, taps also arrive as clicks, and they would fire from the
 steering thumb.
@@ -67,6 +65,20 @@ your balance. A new run starts without gear. Details: [docs/LEVELS.md](docs/LEVE
 [docs/MISSION.md](docs/MISSION.md).
 [docs/art/combat-21.jpg](docs/art/combat-21.jpg) shows a fight on desktop, on a phone, and the
 game over panel.
+
+**Pause.** The flight also pauses by itself when the window or tab loses focus. Nothing moves and
+nothing sounds until you press Resume; three beats follow with the field in view. Held controls
+are let go, so press again to steer and fire.
+
+**Between levels.** The hangar shows the next boss, its main threat and how to answer it; tap the
+card for a diagram. Wave 2 of levels 2 to 5 has two layouts that swap when you fly the level again.
+Each level has its own landscape.
+
+**Boss practice.** PRACTICE, under CHANGE PLANE, replays any boss you have met with three lives,
+your plane and no bought gear. It earns and costs nothing.
+
+The full player guide, with every control, the boss cards and what is saved, is
+[docs/PLAYING.md](docs/PLAYING.md).
 
 **Touch fire.** Hold the yellow FIRE button in the lower-right corner with your right thumb
 while you steer with the left. Any finger that is not on the stick fires, so you do not need

@@ -209,6 +209,13 @@ func _run() -> void:
 	await variety.check_boss_exits()
 	await variety.check_lance()
 	await variety.check_emp()
+	var next := CheckNext.new(self)
+	await next.check_layouts()
+	await next.check_pause()
+	await next.check_card()
+	await next.check_landscape()
+	next.check_encounters()
+	await next.check_practice()
 	await levels.check_whole_run(false)
 	await levels.check_whole_run(true)
 	Engine.time_scale = 1.0
@@ -1799,6 +1806,8 @@ func _reset_run() -> void:
 	_joystick.release()
 	_fire_button.release()
 	_game.career = Career.new()  # nothing bought or owned, and nothing on disk
+	_game.encounters = Encounters.new()
+	_game.attempts.clear()
 	_game.set_spawning(false)
 	_game.restart()
 	await _ticks(1)

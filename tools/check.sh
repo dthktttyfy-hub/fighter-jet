@@ -40,4 +40,7 @@ grep -q '^SELFTEST .* -> PASS' "$LOG" || { echo "FAILED: no PASS line"; exit 1; 
 "$PYTHON" tools/run_total.py "$LOG" || { echo "FAILED: run totals differ"; exit 1; }
 # The sound files must be exactly what tools/make_sounds.py makes, within the limits.
 "$PYTHON" tools/make_sounds.py --check || { echo "FAILED: sound files"; exit 1; }
+
+# The same for the landscape atlas.
+"$PYTHON" tools/make_landscapes.py --check || { echo "FAILED: landscape atlas"; exit 1; }
 echo "All checks passed."

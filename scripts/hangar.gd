@@ -14,6 +14,11 @@ const TAB_GEAR := "tab_gear"
 const TAB_PLANES := "tab_planes"
 const ACTION := "action"
 const TAKE_OFF := "take_off"
+## The card about the next boss, between two levels only (#61). A tap opens its
+## attack diagram and another tap closes it; CONTINUE works either way.
+const NEXT := "next_boss"
+const NEXT_AREA := Rect2(32.0, 300.0, 656.0, 102.0)
+const DIAGRAM_AREA := Rect2(32.0, 412.0, 656.0, 700.0)
 
 ## The menu in viewport units: everything under MENU_TOP is covered, the jet is above.
 const MARGIN := 32.0
@@ -53,6 +58,8 @@ var areas: Dictionary[String, Rect2] = {}
 var tab := TAB_GEAR
 ## The gear or plane the action button is about.
 var focus := Catalog.ENGINE
+## True while the next boss's diagram covers the shop.
+var expanded := false
 
 var _game: Game
 var _cursor := Catalog.ENGINE
@@ -120,9 +127,20 @@ func selected() -> String:
 	return _cursor
 
 
+## The level whose boss the card is about, or 0 when there is no card.
+func next_boss_level() -> int:
+	if _game.is_visiting() or Levels.is_last(_game.level):
+		return 0
+	return _game.level + 1
+
+
 ## The ids that are on the screen now, row by row.
 func rows() -> Array[Array]:
+	if expanded:
+		return [[NEXT], [TAKE_OFF]]
 	var found: Array[Array] = [[TAB_PLANES] if _game.is_visiting() else [TAB_GEAR, TAB_PLANES]]
+	if next_boss_level() > 0:
+		found.push_front([NEXT])
 	var ids: Array = Catalog.ids() if tab == TAB_GEAR else Planes.ids()
 	for i in range(0, ids.size(), 2):
 		found.append(ids.slice(i, i + 2))
@@ -160,6 +178,12 @@ func _can_act() -> bool:
 func _press(at: Vector2) -> void:
 	get_viewport().set_input_as_handled()
 	_show_cursor = false
+	# With the diagram open, a tap anywhere but CONTINUE closes it and does no more.
+	if expanded and not areas[TAKE_OFF].has_point(at):
+		if _lock == 0.0:
+			expanded = false
+			_cursor = NEXT
+		return
 	for row in rows():
 		for id: String in row:
 			if areas[id].has_point(at):
@@ -181,6 +205,8 @@ func _press_item(id: String, by_key: bool) -> void:
 			done = _game.buy_gear(focus)
 		if done:
 			_lock = PRESS_LOCK
+	elif id == NEXT:
+		expanded = not expanded
 	elif id == TAB_GEAR or id == TAB_PLANES:
 		_open_tab(id)
 	else:
@@ -213,6 +239,8 @@ func _move_cursor(across: int, down: int) -> void:
 				if absf(areas[all[row][i]].get_center().x - x) < absf(areas[all[row][column]].get_center().x - x):
 					column = i
 		_cursor = all[row][clampi(column + across, 0, all[row].size() - 1)]
+		if _cursor != NEXT:
+			expanded = false
 		# Moving over an item chooses it, so the button below is about it.
 		if areas.has(_cursor) and (Catalog.GEAR.has(_cursor) or Planes.TABLE.has(_cursor)):
 			focus = _cursor
@@ -221,6 +249,7 @@ func _move_cursor(across: int, down: int) -> void:
 
 
 func _on_hangar_opened() -> void:
+	expanded = false
 	_open_tab(TAB_PLANES if _game.is_visiting() else TAB_GEAR)
 	_cursor = focus
 	visible = true
@@ -239,6 +268,7 @@ func _lay_out() -> void:
 	for i in planes.size():
 		areas[planes[i]] = Rect2(Vector2(MARGIN + (i % 2) * (PLANE_SIZE.x + GAP),
 				ITEMS_TOP + (i / 2) * (PLANE_SIZE.y + GAP)), PLANE_SIZE)
+	areas[NEXT] = NEXT_AREA
 	areas[ACTION] = ACTION_AREA
 	areas[TAKE_OFF] = TAKE_OFF_AREA
 
@@ -270,9 +300,32 @@ func _draw() -> void:
 			TAKE_OFF_AREA.size.x, 34, TEXT if ready else TEXT_DIM)
 	_text("CR is saved" if not visiting else "starts a run",
 			Vector2(TAKE_OFF_AREA.position.x, TAKE_OFF_AREA.position.y + 86.0), TAKE_OFF_AREA.size.x, 19, TEXT_SOFT)
+	if next_boss_level() > 0:
+		_draw_next()
 	_text(detail_text(), Vector2(0.0, 1248.0), width, 22, TEXT)
 	if _show_cursor:
 		_text("Arrows or stick: choose    Fire or Enter: press", Vector2(0.0, 1272.0), width, 18, TEXT_SOFT)
+
+
+## The next boss: its shape, one threat and the answer to it, and on request a
+## picture of the attack. The words are in levels.gd.
+func _draw_next() -> void:
+	var number := next_boss_level()
+	var kind: String = Levels.boss(number)["kind"]
+	var intel: Dictionary = Levels.level(number)["intel"]
+	var at := NEXT_AREA.position
+	_draw_box(NEXT, Color(0.06, 0.1, 0.19, 0.96), ACCENT)
+	BossArt.silhouette(self, kind, at + Vector2(62.0, 54.0), 0.9)
+	_text("NEXT: %s" % Boss.NAMES[kind], at + Vector2(124.0, 32.0), -1.0, 26, GOLD)
+	_text_right("close" if expanded else "tap for diagram", at + Vector2(NEXT_AREA.size.x - 14.0, 30.0), 18, TEXT_SOFT)
+	_text(intel["threat"], at + Vector2(124.0, 62.0), -1.0, 22, TEXT)
+	_text(intel["counter"], at + Vector2(124.0, 90.0), -1.0, 22, ACCENT)
+	if expanded:
+		_box.bg_color = Color(0.04, 0.06, 0.12)
+		_box.border_color = ACCENT
+		_box.set_border_width_all(3)
+		draw_style_box(_box, DIAGRAM_AREA)
+		BossArt.diagram(self, kind, DIAGRAM_AREA.grow(-10.0))
 
 
 func _draw_tab(id: String, label: String) -> void:

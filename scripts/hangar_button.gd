@@ -6,6 +6,9 @@ extends Control
 
 const OPENING_AREA := Rect2(190.0, 560.0, 340.0, 96.0)
 const END_AREA := Rect2(190.0, 916.0, 340.0, 96.0)
+## Boss practice, under the hangar button (#65).
+const PRACTICE_OPENING_AREA := Rect2(190.0, 672.0, 340.0, 96.0)
+const PRACTICE_END_AREA := Rect2(190.0, 1028.0, 340.0, 96.0)
 
 @export var game_path := NodePath("../../Game")
 
@@ -28,6 +31,13 @@ func area() -> Rect2:
 	return END_AREA if _game.is_over() else OPENING_AREA
 
 
+## Where the practice button is now; empty until a boss has been met.
+func practice_area() -> Rect2:
+	if not _game.can_practice():
+		return Rect2()
+	return PRACTICE_END_AREA if _game.is_over() else PRACTICE_OPENING_AREA
+
+
 func _process(_delta: float) -> void:
 	if Input.is_action_just_pressed("hangar"):
 		_game.visit_hangar()
@@ -44,6 +54,8 @@ func _input(event: InputEvent) -> void:
 	# Used up here, so the same press cannot also steer, fire or restart.
 	if area().has_point(at) and _game.visit_hangar():
 		get_viewport().set_input_as_handled()
+	elif practice_area().has_point(at) and _game.open_practice_menu():
+		get_viewport().set_input_as_handled()
 
 
 func _draw() -> void:
@@ -53,6 +65,11 @@ func _draw() -> void:
 		var label := "HANGAR" if _game.is_over() else "CHANGE PLANE"
 		draw_string(ThemeDB.fallback_font, button.position + Vector2(0.0, 60.0), label,
 				HORIZONTAL_ALIGNMENT_CENTER, button.size.x, 34, Color.WHITE)
+	var practise := practice_area()
+	if practise.has_area():
+		draw_style_box(_box, practise)
+		draw_string(ThemeDB.fallback_font, practise.position + Vector2(0.0, 60.0), "PRACTICE",
+				HORIZONTAL_ALIGNMENT_CENTER, practise.size.x, 34, Color.WHITE)
 	if _game.career.notice != "" and (button.has_area() or _game.is_hangar_open()):
 		draw_string(ThemeDB.fallback_font, Vector2(0.0, 28.0), _game.career.notice,
 				HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, Color(1.0, 0.85, 0.3))

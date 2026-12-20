@@ -1,0 +1,100 @@
+# Playing Nighthawk
+
+A guide for players. How the rules are built and tested is in [LEVELS.md](LEVELS.md) and
+[MISSION.md](MISSION.md).
+
+## A run
+
+You have three lives and five levels. Each level has three waves of ships and a boss. Between
+levels the hangar opens: spend the credits (CR) you earned on gear for this run, then press
+CONTINUE. Credits and planes are kept between runs; gear is not.
+
+| Level | Name | Landscape | Landmark before the boss | Boss |
+|---|---|---|---|---|
+| 1 | FIRST CONTACT | Dawn coast | Lighthouse | WATCHER |
+| 2 | CROSSWIND | Wind farms | Wind turbine hub | LANCER |
+| 3 | THE SWARM | River delta | Great bridge | FAN |
+| 4 | GAUNTLET | Volcanic ridges | Crater | SENTINEL |
+| 5 | THE HIVE | Night citadel | Citadel keep | CROWN |
+
+The landscape is only scenery far below the clouds: nothing on the ground can hit you or be
+hit. Its landmark slides into view from wave 3, so you know the boss is close.
+
+## Controls
+
+| Action | Keyboard | Gamepad | Touch (phones) |
+|---|---|---|---|
+| Move | `WASD` / arrow keys | Left stick / D-pad | Put your left thumb down near the lower-left stick and slide it |
+| Fire | Hold `Space` | Hold `A` or `RT` | Hold FIRE (lower right) |
+| Barrel roll | `E` or `X` | `B` or `RB` | Tap ROLL |
+| Pause | `Esc` or `P` | `Start` | Tap the pause icon under the sound button |
+| Resume | `Esc`, `P`, `Enter` or `R` | `Start` | Tap RESUME |
+| Sound on or off | `M` | | Tap the speaker |
+| Hangar at the start or end of a run | `H` | `Y` | Tap CHANGE PLANE or HANGAR |
+| Boss practice | | | Tap PRACTICE (below CHANGE PLANE or HANGAR) |
+
+## Pause
+
+- **Ways to pause:** the pause icon, `Esc`, `P` or the gamepad's `Start`.
+- **Pauses by itself:** switching to another tab or app, locking the phone or clicking outside the
+  game window pauses the flight too.
+- **Everything stops:** ships, shots, timers, power-ups and sound all stand still. Nothing is paid
+  or lost while paused.
+- **Coming back:** press RESUME. A large 3, 2, 1 counts down over about two seconds with the field
+  in view, so you can see what is coming before it moves. If you are interrupted again during the
+  count, the game goes back to the pause.
+- **Let go and press again:** any steering or fire you were holding is dropped when the pause starts
+  and when the flight goes on. Lift your thumbs (or keys) and press again.
+- A pause does not survive closing or reloading the page.
+
+## Next boss card
+
+From the hangar after level 1, a card at the top shows the next boss: its shape, its main danger
+and how to beat it. Tap the card (or choose it with the arrows and press fire) to see a diagram of
+the attack: **red is danger, green is the way through**. Tap anywhere else, or the card again, to
+close it. CONTINUE still works with one tap, with the diagram open or closed.
+
+| Next | Danger | What to do |
+|---|---|---|
+| LANCER | It dashes down a dashed lane. | Move sideways when the line appears. |
+| FAN | A wide fan with one narrow opening. | Slip into the two-slot gap early. |
+| SENTINEL | A pulse wall, then armour on that side. | Cross over; hit the core or bare side. |
+| CROWN | Marked lanes and staggered fans. | Leave the lanes, then find the gap. |
+
+There is no card on the hangar visit before a run, and none after the last boss.
+
+## Wave 2 changes when you fly a level again
+
+Wave 1 of each level always teaches the same pattern. From level 2 on, wave 2 has two layouts:
+the first time you reach a level in a session you meet layout A, the next time layout B, then A
+again. Both send the same ships, worth the same credits, over the same time; only where they come
+from and in what order changes. There is always a way through without firing or rolling.
+
+## Boss practice
+
+Once you have met a boss, PRACTICE appears below CHANGE PLANE in the first seconds of a run, and
+below HANGAR on the panel after a run. It lists all five bosses; the ones you have not met yet show as `???`.
+
+- **A boss counts as met** as soon as it appears, even if it then shoots you down. Bosses of levels
+  you cleared before this feature existed count as met too.
+- **A practice fight** starts straight at the boss with three lives, the plane you have equipped
+  and no bought gear. The screen says PRACTICE instead of the level.
+- **Nothing counts:** practice never earns or costs credits and does not change your planes, gear,
+  best level or anything else that is saved.
+- **After the fight:** choose RETRY to fight the same boss again at once, or EXIT to go back to a
+  fresh run. Both are also on the pause screen during practice. On a keyboard, `Enter` or `R`
+  retries and `H` exits.
+
+## What is saved
+
+- `career.json`: credits, owned planes, the equipped plane and the best level cleared. Same as
+  before; older saves load unchanged.
+- `encounters.json`: which bosses you have met, for practice only.
+
+In a browser both live in the site's own storage. Clearing the site's data resets them.
+
+## The version on screen
+
+The start of a run, the pause screen, the practice screens and the end panel show a line such as
+`v2.19 · built 2026-12-20 14:05 UTC-06:00 · 1a2b3c4`: the version, when it was built and the
+exact source. Please quote it when you report a problem. See [VERSIONING.md](VERSIONING.md).

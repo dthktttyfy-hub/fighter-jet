@@ -76,8 +76,12 @@ signal chain_changed(chain: int, multiplier: int, next_at: int)
 signal chain_lost(length: int)
 ## The mission moved on: "GET READY", "WAVE 2", "WAVE 2 CLEAR" or "BOSS".
 signal stage_changed(text: String)
+## The list of bosses to practise is open (#65).
+signal practice_menu_opened
+## A practice fight is over; `won` when the boss fell.
+signal practice_ended(won: bool)
 
-enum State { PLAYING, HANGAR, GAME_OVER, VICTORY }
+enum State { PLAYING, HANGAR, GAME_OVER, VICTORY, PRACTICE_MENU, PRACTICE_OVER }
 
 const START_LIVES := 3
 ## After a hit the jet cannot be hit again for this long, and it blinks.
@@ -95,6 +99,9 @@ const HANGAR_DELAY := 1.5
 ## Where the jet is shown in the hangar, and how much larger than in flight.
 const HANGAR_SPOT := Vector3(0.0, 6.5, 0.0)
 const HANGAR_SIZE := 2.0
+## Between two levels the jet parks higher and smaller, above the next boss's card.
+const BRIEFED_SPOT := Vector3(0.0, 7.3, 0.0)
+const BRIEFED_SIZE := 1.6
 ## How long after the start of a run the hangar can still be visited.
 const OPENING_VISIT := 5.0
 
@@ -108,6 +115,14 @@ var lives := START_LIVES
 var level := 1
 ## The balance and the planes, kept between runs.
 var career: Career
+## The bosses met, kept apart from the career (scripts/encounters.gd).
+var encounters: Encounters
+## True in Boss practice: one boss, nothing earned, nothing recorded.
+var practice := false
+## Which layout of wave 2 the level is flown with: 0 or 1 (#63).
+var wave_variant := 0
+## Attempts at each level this session, so a retry gets the other layout.
+var attempts: Dictionary[int, int] = {}
 var kills := 0
 ## The most CR one run earned in this session; not saved.
 var best_score := 0
@@ -159,6 +174,8 @@ func _ready() -> void:
 	_build_shield()
 	if career == null:
 		career = Career.for_this_run()
+	if encounters == null:
+		encounters = Encounters.for_this_run()
 	boss = Boss.new()
 	boss.name = "Boss"
 	add_child(boss)
@@ -189,6 +206,8 @@ func _physics_process(delta: float) -> void:
 		_update_mission(delta)
 		guns.update_twin(delta)
 		boss.update(delta, _player_position())
+	elif state == State.PRACTICE_MENU or state == State.PRACTICE_OVER:
+		_over_time += delta
 	elif state == State.HANGAR:
 		_over_time += delta
 		if not _hangar_open and _over_time >= HANGAR_DELAY:
@@ -218,6 +237,18 @@ func _physics_process(delta: float) -> void:
 ## Starts a fresh run: full lives, nothing earned, the equipped plane without gear
 ## and level 1.
 func restart() -> void:
+	practice = false
+	_new_run()
+	print("RUN start")
+	run_started.emit()
+	_begin_level(1)
+	score_changed.emit(score)
+	lives_changed.emit(lives)
+	_emit_chain()
+
+
+## Clears what a run or a practice fight builds up.
+func _new_run() -> void:
 	score = 0
 	lives = START_LIVES
 	kills = 0
@@ -226,12 +257,6 @@ func restart() -> void:
 	chain.reset()
 	_banked = 0
 	loadout.reset(career.selected)
-	print("RUN start")
-	run_started.emit()
-	_begin_level(1)
-	score_changed.emit(score)
-	lives_changed.emit(lives)
-	_emit_chain()
 
 
 ## Starts a level from an empty sky, with wave 1 next and the jet back home. Earnings,
@@ -245,7 +270,11 @@ func _begin_level(number: int) -> void:
 	_hangar_open = false
 	_hit_this_level = false
 	_touch_restart = false
-	mission.waves = Levels.waves(level)
+	wave_variant = 0
+	if not practice:
+		wave_variant = attempts.get(level, 0) % Levels.variants(level)
+		attempts[level] = attempts.get(level, 0) + 1
+	mission.waves = Levels.waves(level, wave_variant)
 	enemies.pace = Levels.pace(level)
 	boss.configure(Levels.boss(level))
 	_fit_jet()
@@ -254,11 +283,13 @@ func _begin_level(number: int) -> void:
 	guns.reset()
 	_player.place(PLAYER_START)
 	_player.set_physics_process(true)
-	print("RUN level=%d plane=%s speed=%.2f interval=%.4f guns=%d twin=%.1f roll=%.1f" % [
-			level, loadout.plane, loadout.speed(), loadout.fire_interval(),
+	print("%s level=%d plane=%s speed=%.2f interval=%.4f guns=%d twin=%.1f roll=%.1f" % [
+			"PRACTICE" if practice else "RUN", level, loadout.plane, loadout.speed(), loadout.fire_interval(),
 			guns.muzzles.size(), loadout.twin_time(), loadout.roll_wait()])
 	level_started.emit(level)
 	_announce_stage()
+	if not practice and Levels.variants(level) > 1:
+		print("RUN layout level=%d wave=2 variant=%s" % [level, "AB"[wave_variant]])
 
 
 ## Hands the jet's plane and gear to the parts that use them.
@@ -328,6 +359,8 @@ func is_visiting() -> bool:
 
 ## The hangar is open to a visit at the very start of a run and after its end.
 func can_visit_hangar() -> bool:
+	if practice or state == State.PRACTICE_MENU:
+		return false
 	if is_over():
 		return restart_unlocked()
 	return state == State.PLAYING and level == 1 and score == 0 and lives == START_LIVES \
@@ -344,6 +377,64 @@ func visit_hangar() -> bool:
 	_player.velocity = Vector2.ZERO
 	_open_hangar()
 	return true
+
+
+## Practice is offered where the hangar is, once any boss has been met.
+func can_practice() -> bool:
+	return can_visit_hangar() and encounters.any(career)
+
+
+func open_practice_menu() -> bool:
+	if not can_practice():
+		return false
+	state = State.PRACTICE_MENU
+	_over_time = 0.0
+	_player.velocity = Vector2.ZERO
+	_player.set_physics_process(false)
+	practice_menu_opened.emit()
+	return true
+
+
+## Starts, or retries, the fight with the boss of level `number`: three lives, the
+## equipped plane and no gear.
+func start_practice(number: int) -> bool:
+	if not (practice or state == State.PRACTICE_MENU) or not encounters.has(number, career):
+		return false
+	practice = true
+	_new_run()
+	run_started.emit()
+	_begin_level(number)
+	score_changed.emit(score)
+	lives_changed.emit(lives)
+	_emit_chain()
+	skip_to_wave(mission.waves.size() + 1)
+	return true
+
+
+## Leaves practice, or its list, for a fresh run.
+func exit_practice() -> bool:
+	if not (practice or state == State.PRACTICE_MENU):
+		return false
+	restart()
+	return true
+
+
+func _end_practice(won: bool) -> void:
+	state = State.PRACTICE_OVER
+	_over_time = 0.0
+	_protection = 0.0
+	guns.set_twin_time(0.0)
+	guns.stop_lance()
+	if won:
+		_player.visible = true
+		effects.start(Vector2(boss.position.x, boss.position.y), 3.0)
+	else:
+		effects.start(_player_position(), 2.0)
+		_player.visible = false
+	_player.velocity = Vector2.ZERO
+	_player.set_physics_process(false)
+	print("PRACTICE %s boss=%s" % ["won" if won else "lost", boss.kind])
+	practice_ended.emit(won)
 
 
 ## Why this gear or plane cannot be bought now, or "" when it can.
@@ -380,7 +471,7 @@ func buy_gear(id: String) -> bool:
 	else:
 		loadout.upgrade(id)
 		_fit_jet()
-		_player.place(HANGAR_SPOT, HANGAR_SIZE)
+		_park()
 	_bought(id)
 	return true
 
@@ -428,6 +519,8 @@ func _bought(id: String) -> void:
 
 ## Pays what was earned since the last time into the balance and saves.
 func _bank() -> void:
+	if practice:
+		return
 	career.cr = mini(career.cr + score - _banked, Career.MAX_CR)
 	_banked = score
 	career.save()
@@ -526,6 +619,8 @@ func _emit_chain() -> void:
 
 
 func _on_boss_called() -> void:
+	if not practice:
+		encounters.mark(level)
 	boss.start()
 	_announce_stage()
 
@@ -598,7 +693,9 @@ func _hit_boss(damage: int, where: Vector2) -> bool:
 		Boss.Hit.DAMAGE:
 			effects.start(where, 0.35)
 		Boss.Hit.DEFEATED:
-			if Levels.is_last(level):
+			if practice:
+				_end_practice(true)
+			elif Levels.is_last(level):
 				_win(boss_at)
 			else:
 				_clear_level(boss_at)
@@ -666,9 +763,17 @@ func _open_hangar() -> void:
 	_hangar_open = true
 	clear_field()
 	_player.set_physics_process(false)
-	_player.place(HANGAR_SPOT, HANGAR_SIZE)
+	_park()
 	print("RUN hangar level=%d cr=%d visit=%d" % [level, career.cr, int(_visiting)])
 	hangar_opened.emit()
+
+
+## Where the jet stands in the hangar.
+func _park() -> void:
+	if _visiting:
+		_player.place(HANGAR_SPOT, HANGAR_SIZE)
+	else:
+		_player.place(BRIEFED_SPOT, BRIEFED_SIZE)
 
 
 ## A ship shot down: it is worth its points at the chain's multiplier and a carrier
@@ -750,14 +855,17 @@ func _lose_life() -> void:
 	lives -= 1
 	_hit_this_level = true
 	var lost := chain.hit()
-	print("RUN hit lives=%d chain_lost=%d" % [lives, lost])
+	print("PRACTICE hit lives=%d" % lives if practice else "RUN hit lives=%d chain_lost=%d" % [lives, lost])
 	player_hit.emit(lives)
 	lives_changed.emit(lives)
 	_emit_chain()
 	if lost > 0:
 		chain_lost.emit(lost)
 	if lives <= 0:
-		_end_run()
+		if practice:
+			_end_practice(false)
+		else:
+			_end_run()
 		return
 	_protection = PROTECTION_TIME
 

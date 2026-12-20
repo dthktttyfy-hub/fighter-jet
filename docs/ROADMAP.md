@@ -110,7 +110,7 @@ scene reads as one coherent art direction rather than placeholder primitives.
 
 - Five sounds: thruster loop, shot, enemy hit, explosion, player death
 - Difficulty curve tuning against real playthroughs
-- Pause menu
+- Pause menu (done in #62: pause, auto-pause on focus loss and a resume countdown)
 
 **Done when:** a full run sounds intentional, and the difficulty curve holds a player's
 attention across three sectors.
