@@ -126,6 +126,7 @@ they lie under FIRE and the stick, and a tap still meant for the fight must not 
 - **Boss practice:** bosses met are kept in `user://encounters.json`, apart from the career save.
   A save from before counts every cleared level's boss as met.
 - **Pause:** `scripts/pause_screen.gd`.
+- **For players:** [PLAYING.md](PLAYING.md).
 
 ## The save
 
@@ -158,7 +159,8 @@ Press `E` or `X`, `B` or `RB` on a gamepad, or the round ROLL button above FIRE.
 ```
 
 Further stages: `--hangar` (after the boss of `--level`), `--hangar-ready`, `--hangar-planes`, `--visit`,
-`--cr=2000`, `--roll`, `--victory`.
+`--cr=2000`, `--roll`, `--victory`, `--card` (next boss diagram), `--pause`, `--practice`,
+`--practice-over` and `--landmark`.
 Pictures: [the gear shop](art/hangar.png), [the planes](art/hangar-ready.png),
 [a barrel roll](art/roll.png), [the touch layout](art/touch-layout.png).
 
@@ -168,3 +170,7 @@ Pictures: [the gear shop](art/hangar.png), [the planes](art/hangar-ready.png),
   feels under real thumbs on a real phone is not known yet; `scripts/levels.gd` is the place to change it.
 - The browser check flies level 1, the hangar and the start of level 2. Levels 3 to 5 and the final
   panel are flown by the self-test, in the same browsers.
+- Checked only by people, not yet done (#61 to #65): whether five first-time players can name the
+  next danger from the boss card; whether players can tell the five landscapes apart without labels;
+  pause on a real phone when switching apps, locking the screen or taking a call; a real gamepad's
+  Start button; and whether the paler volcanic and night landscapes still read as their names.

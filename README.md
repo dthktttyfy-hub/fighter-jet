@@ -77,6 +77,9 @@ Each level has its own landscape.
 **Boss practice.** PRACTICE, under CHANGE PLANE, replays any boss you have met with three lives,
 your plane and no bought gear. It earns and costs nothing.
 
+The full player guide, with every control, the boss cards and what is saved, is
+[docs/PLAYING.md](docs/PLAYING.md).
+
 **Touch fire.** Hold the yellow FIRE button in the lower-right corner with your right thumb
 while you steer with the left. Any finger that is not on the stick fires, so you do not need
 to hit the button exactly. Lifting the thumb, or leaving the page, stops firing.

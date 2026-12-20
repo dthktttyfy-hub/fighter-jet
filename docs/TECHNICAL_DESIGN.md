@@ -222,7 +222,7 @@ support come free):
 | `restart` | `R`, `Enter`, `Start` | M2 |
 | `roll` | `E`, `X`, `B`, `RB` | #47 |
 | `mute` | `M` | M3 |
-| `pause` | `Escape`, `Start` (hold) | M5 |
+| `pause` | `Escape`, `P`, `Start` | #62 |
 
 `Input.get_vector()` handles deadzones and normalisation for both stick and keys — no
 per-device branching anywhere.

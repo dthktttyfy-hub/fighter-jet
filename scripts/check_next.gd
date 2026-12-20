@@ -215,6 +215,21 @@ func check_card() -> void:
 	await _t._ticks(2)
 	_expect(_game.level == 2 and not _hangar.visible, "one tap on CONTINUE still flies on")
 
+	# Every transition (#61): the card names the boss of the next level, and its diagram
+	# draws without an error (the runner fails on any error logged).
+	for level in range(2, Levels.count()):
+		await _t._open_hangar(level)
+		var kind: String = Levels.boss(level + 1)["kind"]
+		_expect(_hangar.next_boss_level() == level + 1 and _hangar.rows()[0] == [Hangar.NEXT],
+				"after level %d the card is about the %s" % [level, Boss.NAMES[kind]])
+		_hangar._press(Hangar.NEXT_AREA.get_center())
+		_hangar.queue_redraw()
+		await _t._ticks(2)
+		_expect(_hangar.expanded and _hangar.rows() == [[Hangar.NEXT], [Hangar.TAKE_OFF]],
+				"the %s diagram opens with only CONTINUE beside it" % Boss.NAMES[kind])
+	_game.skip_to_level(Levels.count())
+	_expect(_hangar.next_boss_level() == 0, "there is no card after the last level")
+
 	await _t._reset_run()
 	_expect(_game.visit_hangar(), "the hangar opens before a run")
 	await _t._ticks(2)
@@ -294,6 +309,9 @@ func check_practice() -> void:
 	var record := _record()
 	# The end panel takes presses after the same short wait as the hangar.
 	await _t._ticks(60)
+	# Gear of the run just lost must not come along into practice.
+	_game.loadout.upgrade(Catalog.ENGINE)
+	_expect(_game.loadout.step(Catalog.ENGINE) == 1, "the lost run had gear")
 	_expect(_game.can_practice() and _game.open_practice_menu(), "practice opens from the end panel")
 	_expect(not _game.start_practice(3), "a boss not met stays locked")
 	_expect(_game.start_practice(2) and _game.practice and _game.lives == Game.START_LIVES
@@ -308,8 +326,11 @@ func check_practice() -> void:
 		await _t._ticks(2)
 	_expect(_game.state == Game.State.PRACTICE_OVER and _record() == record,
 			"losing practice changes nothing (%s, %s)" % [_record(), record])
+	var attempts := _game.attempts.duplicate()
 	_expect(_game.start_practice(2) and _game.state == Game.State.PLAYING and _game.lives == Game.START_LIVES,
 			"retry is immediate")
+	_expect(_game.attempts == attempts and _game.wave_variant == 0,
+			"practice does not change which wave 2 layout a real run flies next")
 	_expect(_pause.pause(), "practice can pause")
 	_game.exit_practice()
 	_expect(not _t.get_tree().paused and not _game.practice and _game.level == 1
