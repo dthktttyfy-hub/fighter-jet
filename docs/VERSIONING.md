@@ -29,7 +29,7 @@ browser console at startup.
 
 | Part | Value | Where it comes from |
 |---|---|---|
-| series | `1` | the `VERSION` file in the repository root; raise it by hand for a big release |
+| series | `2` | the `VERSION` file in the repository root; raise it by hand for a big release |
 | merges | 15 | `git rev-list --count --first-parent HEAD`; each merge adds exactly one |
 | built_at | with offset | the clock when `tools/make_build_info.py` runs, once per build |
 | commit | 40 characters | `git rev-parse HEAD` |
@@ -66,6 +66,14 @@ your computer shows the number for that branch, which is provisional.
    release note.
 2. Open the game: the same text is at the bottom of the start screen.
 3. After deploying, repeat on the live site (`/build.json` and the screen).
+
+## Series history
+
+- **1** (v1.1 to v1.17): up to and including the credits shop, SR-71, five bosses, Snipers
+  and Weavers, weapon drops and the floating stick (#53, #58, #59).
+- **2** (from v2.18): raised because builds of the unmerged branches (v1.18, v1.19) were
+  published before those changes reached `main`, where the same work counted as only v1.17.
+  Series 2 keeps the live number going up. To avoid a repeat, publish builds made from `main`.
 
 ## Limits
 
