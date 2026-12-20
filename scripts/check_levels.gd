@@ -151,6 +151,17 @@ func check_whole_run(shopping: bool) -> void:
 	var count_diver := func(_x: float) -> void: sent[_game.level] = sent.get(_game.level, 0) + 1
 	_game.mission.scout_requested.connect(count_scout)
 	_game.mission.diver_requested.connect(count_diver)
+	var count_special := func(_kind: String, _at: Vector2) -> void: sent[_game.level] = sent.get(_game.level, 0) + 1
+	_game.mission.special_requested.connect(count_special)
+	# Attacks that really strike (#55): Sniper bolts fired and Divers that lock on. Gear
+	# kills ships sooner, so this shows how much of the threat is left with upgrades.
+	var bolts := {}
+	var locks := {}
+	var count_bolt := func(_from: Vector2) -> void: bolts[_game.level] = bolts.get(_game.level, 0) + 1
+	var count_lock := func() -> void: locks[_game.level] = locks.get(_game.level, 0) + 1
+	for sniper: Sniper in _game.enemies._snipers:
+		sniper.fired.connect(count_bolt)
+	_game.enemies.diver_locked.connect(count_lock)
 	var waves := {}
 	var ticks := 0
 	var bought: Array[String] = []
@@ -177,6 +188,17 @@ func check_whole_run(shopping: bool) -> void:
 	Input.action_release("fire")
 	_game.mission.scout_requested.disconnect(count_scout)
 	_game.mission.diver_requested.disconnect(count_diver)
+	_game.mission.special_requested.disconnect(count_special)
+	for sniper: Sniper in _game.enemies._snipers:
+		sniper.fired.disconnect(count_bolt)
+	_game.enemies.diver_locked.disconnect(count_lock)
+	var struck := range(1, 6).map(func(level: int) -> String:
+		return "%d bolts %d locks" % [bolts.get(level, 0), locks.get(level, 0)])
+	print("LEVELS attacks that struck (%s) by level: %s" % ["shopping" if shopping else "no purchases", struck])
+	for level in range(2, 6):
+		_t._expect(bolts.get(level, 0) > 0,
+				"Snipers still fire at level %d %s (%d bolts)" % [
+				level, "with the gear bought" if shopping else "without gear", bolts.get(level, 0)])
 	print("LEVELS a whole run (%s) took %.0f s: earned %d CR, balance at the stops %s, bought %s, lives %d" % [
 			"shopping" if shopping else "no purchases", ticks / 60.0, _game.score, balances, bought, _game.lives])
 	_t._expect(_game.state == Game.State.VICTORY and levels_flown == [1, 2, 3, 4, 5],

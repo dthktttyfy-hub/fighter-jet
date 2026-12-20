@@ -13,6 +13,10 @@ signal diver_locked
 const SCOUT_POOL_SIZE := 24
 ## At most this many Divers are alive at once; Mission's data is checked against it.
 const DIVER_POOL_SIZE := 4
+const SNIPER_POOL_SIZE := 4
+const WEAVER_POOL_SIZE := 8
+const BOLT_POOL_SIZE := 6
+const BOLT_RADIUS := 0.2
 
 ## Every pooled ship, alive or not, in a fixed order.
 var ships: Array[Enemy] = []
@@ -22,6 +26,11 @@ var pace := 1.0
 
 var _scouts: Array[Scout] = []
 var _divers: Array[Diver] = []
+var _snipers: Array[Sniper] = []
+var _weavers: Array[Weaver] = []
+## Sniper bolts in the air, and how fast each one falls.
+var _bolts: Array[MeshInstance3D] = []
+var _bolt_speeds: Array[float] = []
 
 
 ## Builds the pools as children of `parent`.
@@ -39,13 +48,37 @@ func build(parent: Node3D) -> void:
 		parent.add_child(diver)
 		_divers.append(diver)
 		ships.append(diver)
+	for i in SNIPER_POOL_SIZE:
+		var sniper := Sniper.new()
+		sniper.name = "Sniper%d" % i
+		sniper.fired.connect(_fire_bolt.bind(sniper))
+		parent.add_child(sniper)
+		_snipers.append(sniper)
+		ships.append(sniper)
+	for i in WEAVER_POOL_SIZE:
+		var weaver := Weaver.new()
+		weaver.name = "Weaver%d" % i
+		parent.add_child(weaver)
+		_weavers.append(weaver)
+		ships.append(weaver)
+	var bolt := Shapes.merge([
+		Shapes.prism(Vector2(0.3, 0.55), Vector2(0.0, 0.27)),
+		Shapes.prism(Vector2(0.3, 0.55), Vector2(0.0, -0.27), PI),
+	], FlatMaterial.make(Sniper.LANE_COLOUR))
+	for i in BOLT_POOL_SIZE:
+		var shown := Shapes.instance(bolt, "Bolt%d" % i)
+		shown.visible = false
+		parent.add_child(shown)
+		_bolts.append(shown)
+		_bolt_speeds.append(0.0)
 
 
-## Launches a scout at `at`, or returns null when all are flying.
-func launch_scout(at: Vector2, sway := 0.0, carrier := false) -> Scout:
+## Launches a scout at `at`, or returns null when all are flying. `weapon` is the
+## temporary weapon a marked scout carries ("" for none).
+func launch_scout(at: Vector2, sway := 0.0, carrier := false, weapon := "") -> Scout:
 	for scout in _scouts:
 		if not scout.is_alive():
-			scout.launch_scout(at, sway, carrier, pace)
+			scout.launch_scout(at, sway, carrier, pace, weapon)
 			return scout
 	return null
 
@@ -59,11 +92,59 @@ func launch_diver(x: float) -> Diver:
 	return null
 
 
-## Moves every flying ship for one physics tick.
+## Launches a sniper above the top edge, or returns null when all are flying.
+func launch_sniper(at: Vector2) -> Sniper:
+	for sniper in _snipers:
+		if not sniper.is_alive():
+			sniper.launch_sniper(at, pace)
+			return sniper
+	return null
+
+
+## Launches a weaver at `at`, or returns null when all are flying.
+func launch_weaver(at: Vector2) -> Weaver:
+	for weaver in _weavers:
+		if not weaver.is_alive():
+			weaver.launch_weaver(at, pace)
+			return weaver
+	return null
+
+
+## Moves every flying ship and bolt for one physics tick.
 func step(delta: float, jet_at: Vector2) -> void:
 	for ship in ships:
 		if ship.is_alive():
 			ship.step(delta, jet_at)
+	for i in _bolts.size():
+		if not _bolts[i].visible:
+			continue
+		_bolts[i].position.y -= _bolt_speeds[i] * delta
+		if _bolts[i].position.y < Playfield.BOTTOM_Y:
+			_bolts[i].visible = false
+
+
+## The bolts in the air, as [position, speed] pairs. Allocates; for the pilot and checks.
+func bolts() -> Array:
+	var flying: Array = []
+	for i in _bolts.size():
+		if _bolts[i].visible:
+			flying.append([Vector2(_bolts[i].position.x, _bolts[i].position.y), _bolt_speeds[i]])
+	return flying
+
+
+## True when a bolt touches a circle at `at`; that bolt is spent.
+func bolt_touches(at: Vector2, radius: float) -> bool:
+	for bolt in _bolts:
+		if bolt.visible and Vector2(bolt.position.x, bolt.position.y).distance_to(at) \
+				<= radius + BOLT_RADIUS:
+			bolt.visible = false
+			return true
+	return false
+
+
+func clear_bolts() -> void:
+	for bolt in _bolts:
+		bolt.visible = false
 
 
 func alive_count() -> int:
@@ -91,7 +172,18 @@ func diver_pool_size() -> int:
 	return _divers.size()
 
 
-## Puts every ship away.
+## Puts every ship and bolt away.
 func clear() -> void:
 	for ship in ships:
 		ship.remove()
+	clear_bolts()
+
+
+func _fire_bolt(from: Vector2, sniper: Sniper) -> void:
+	for i in _bolts.size():
+		if not _bolts[i].visible:
+			_bolts[i].position = Vector3(from.x, from.y - Sniper.MUZZLE, 0.0)
+			_bolts[i].visible = true
+			_bolts[i].reset_physics_interpolation()
+			_bolt_speeds[i] = Sniper.BOLT_SPEED * sniper.pace
+			return

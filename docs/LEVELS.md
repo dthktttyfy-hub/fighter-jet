@@ -42,6 +42,8 @@ chain and the boss. Its wave tables and times are those of level 1.
   locks on stays the same, so its warning never gets shorter.
 - The waves get fuller: rows follow each other faster, their gaps move further, and Divers come
   from level 2's first wave on.
+- Snipers join at level 2 and Weavers at level 3, and each level has its own boss (WATCHER, LANCER, FAN,
+  SENTINEL, CROWN). See [MISSION.md](MISSION.md).
 - Every level has a crystal in wave 1 and one at the end of wave 3 for its boss.
 - The boss pays **250 x the level**, times the chain. The chain runs on from level to level.
 - The pools did not grow: no level has more than 24 Scouts or 4 Divers in the sky.

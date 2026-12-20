@@ -67,6 +67,8 @@ signal ship_destroyed
 signal diver_locked
 ## The jet picked up a crystal.
 signal crystal_collected
+## A temporary weapon was picked up: "lance" or "emp".
+signal weapon_collected(kind: String)
 ## The chain changed: `chain` kills in a row, at `multiplier`, and the chain length
 ## `next_at` where the next step starts (0 at the top step).
 signal chain_changed(chain: int, multiplier: int, next_at: int)
@@ -162,6 +164,7 @@ func _ready() -> void:
 	add_child(boss)
 	mission.scout_requested.connect(_on_scout_requested)
 	mission.diver_requested.connect(_on_diver_requested)
+	mission.special_requested.connect(_on_special_requested)
 	mission.wave_started.connect(func(_n: int) -> void: _announce_stage())
 	mission.breather_started.connect(func(_n: int) -> void: _announce_stage())
 	mission.boss_called.connect(_on_boss_called)
@@ -185,7 +188,7 @@ func _physics_process(delta: float) -> void:
 		missiles.update(delta, _player_position(), _fire_held(), loadout.step(Catalog.RACK) > 0)
 		_update_mission(delta)
 		guns.update_twin(delta)
-		boss.update(delta)
+		boss.update(delta, _player_position())
 	elif state == State.HANGAR:
 		_over_time += delta
 		if not _hangar_open and _over_time >= HANGAR_DELAY:
@@ -202,6 +205,7 @@ func _physics_process(delta: float) -> void:
 		crystals.attract(_player_position(), Catalog.MAGNET_RANGE, Catalog.MAGNET_SPEED * delta)
 	_resolve_shot_hits()
 	_resolve_boss_hits()
+	_resolve_lance_hits()
 	_resolve_missile_hits()
 	if state == State.PLAYING:
 		_resolve_contacts()
@@ -493,6 +497,19 @@ func _on_diver_requested(x: float) -> void:
 		ships_skipped += 1
 
 
+func _on_special_requested(kind: String, at: Vector2) -> void:
+	var ship: Enemy
+	match kind:
+		"sniper":
+			ship = enemies.launch_sniper(at)
+		"weaver":
+			ship = enemies.launch_weaver(at)
+		_:
+			ship = enemies.launch_scout(at, 0.0, false, kind)
+	if ship == null:
+		ships_skipped += 1
+
+
 ## Ships fly on behind the game-over panel; a lock there warns nobody.
 func _on_diver_locked() -> void:
 	if state == State.PLAYING:
@@ -556,10 +573,28 @@ func _resolve_boss_hits() -> void:
 			return
 
 
+## A lance bolt flies on through every ship in its way. The boss stops it, and it
+## counts there as one hit.
+func _resolve_lance_hits() -> void:
+	for lance in guns.lances:
+		if not lance.visible:
+			continue
+		for ship in enemies.ships:
+			if ship.is_alive() and sweep_hits(lance.from - ship.from, lance.at() - ship.at(),
+					ship.radius + Guns.LANCE_RADIUS):
+				_kill_ship(ship)
+		if state != State.PLAYING or not boss.is_active():
+			continue
+		var boss_at := Vector2(boss.position.x, boss.position.y)
+		if sweep_hits(lance.from - boss.position_from, lance.at() - boss_at, Boss.RADIUS + Guns.LANCE_RADIUS):
+			lance.visible = false
+			_hit_boss(loadout.boss_damage(), lance.at())
+
+
 ## Returns whether that hit ended the fight.
 func _hit_boss(damage: int, where: Vector2) -> bool:
 	var boss_at := Vector2(boss.position.x, boss.position.y)
-	match boss.take_hit(damage):
+	match boss.take_hit(damage, where.x):
 		Boss.Hit.DAMAGE:
 			effects.start(where, 0.35)
 		Boss.Hit.DEFEATED:
@@ -621,6 +656,7 @@ func _finish_fight(next: State, boss_at: Vector2) -> String:
 	career.best_level = maxi(career.best_level, level)
 	_bank()
 	guns.set_twin_time(0.0)
+	guns.stop_lance()
 	effects.start(boss_at, 3.0)
 	return "score=%d bonus=%d base=%d mult=%d clean=%d" % [score, bonus, base, chain.multiplier(), clean]
 
@@ -645,6 +681,9 @@ func _kill_ship(ship: Enemy) -> void:
 		return
 	if ship.drops_crystal and crystals.drop(ship.at()):
 		print("RUN crystal dropped")
+	var scout := ship as Scout
+	if scout != null and scout.weapon != "" and crystals.drop_weapon(ship.at(), scout.weapon):
+		print("RUN weapon dropped %s" % scout.weapon)
 	kills += 1
 	var gained := chain.kill(ship.points)
 	score += gained
@@ -662,6 +701,8 @@ func _resolve_contacts() -> void:
 		guns.start_twin()
 		print("RUN crystal collected")
 		crystal_collected.emit()
+	for kind in crystals.collect_weapons(player_at, _player_radius):
+		_use_weapon(kind)
 	# A jet that was just hit or that rolls is immune; it takes nothing and spends nothing.
 	if is_protected():
 		return
@@ -675,8 +716,24 @@ func _resolve_contacts() -> void:
 		effects.start(ship.at(), 1.0)
 		_take_hit()
 		return
+	if enemies.bolt_touches(player_at, _player_radius):
+		_take_hit()
+		return
 	if boss.pulse_touches(player_at, _player_radius) or boss.body_touches(player_at, _player_radius):
 		_take_hit()
+
+
+## The lance starts its time; the EMP clears every hostile shot in the air, once.
+func _use_weapon(kind: String) -> void:
+	print("RUN weapon collected %s" % kind)
+	if kind == Crystals.LANCE:
+		guns.start_lance()
+	else:
+		enemies.clear_bolts()
+		boss.clear_pulses()
+		effects.start(_player_position(), 3.0)
+	crystal_collected.emit()
+	weapon_collected.emit(kind)
 
 
 ## The shield takes the hit if there is one: no life, chain and clean level are kept.
@@ -712,6 +769,7 @@ func _end_run() -> void:
 	best_score = maxi(best_score, score)
 	_bank()
 	guns.set_twin_time(0.0)
+	guns.stop_lance()
 	effects.start(_player_position(), 2.0)
 	_player.visible = false
 	_player.velocity = Vector2.ZERO

@@ -15,6 +15,9 @@ extends RefCounted
 signal scout_requested(at: Vector2, sway: float, carrier: bool)
 ## One Diver to put on screen: it comes in above the top edge at `x`.
 signal diver_requested(x: float)
+## Something newer to put on screen at `at`: "sniper", "weaver", or a scout marked
+## with a temporary weapon ("lance" or "emp").
+signal special_requested(kind: String, at: Vector2)
 signal wave_started(number: int)
 ## A hazard-free pause began. `next_wave` is 0 when the boss comes next.
 signal breather_started(next_wave: int)
@@ -122,15 +125,25 @@ func status_text() -> String:
 			return "BOSS"
 
 
-## Where every scout of a formation starts, as {"at", "sway", "carrier"} entries.
+## Where every ship of a formation starts, as {"at", "sway", "carrier", "kind"} entries.
 ## "sway" is how far it sways each way (0 for a V); a row sways as one piece.
 static func layout(formation: Dictionary) -> Array[Dictionary]:
 	var scouts: Array[Dictionary] = []
 	if formation["kind"] == "diver":
 		return scouts
 	if formation["kind"] == "v":
+		var snipers: Array = formation.get("snipers", [])
+		var weavers: Array = formation.get("weavers", [])
 		for i in V_OFFSETS.size():
+			var kind := "scout"
+			if i == 0 and formation.has("drop"):
+				kind = formation["drop"]
+			elif i in snipers:
+				kind = "sniper"
+			elif i in weavers:
+				kind = "weaver"
 			scouts.append({
+				"kind": kind,
 				"at": Vector2(float(formation["x"]) + V_OFFSETS[i].x, Playfield.TOP_Y + V_OFFSETS[i].y),
 				"sway": 0.0,
 				"carrier": i == 0 and bool(formation.get("carrier", false)),
@@ -140,6 +153,7 @@ static func layout(formation: Dictionary) -> Array[Dictionary]:
 			if slot == int(formation["gap"]):
 				continue
 			scouts.append({
+				"kind": "scout",
 				"at": Vector2(row_slot_x(slot), Playfield.TOP_Y),
 				"sway": float(formation["sway"]) * ROW_SWAY,
 				"carrier": false,
@@ -173,7 +187,16 @@ static func side_room(formation: Dictionary) -> float:
 		return Playfield.side_limit(Diver.AIM_HALF_WIDTH) - absf(float(formation["x"]))
 	for scout in layout(formation):
 		var furthest := absf(scout["at"].x) + absf(scout["sway"])
-		room = minf(room, Playfield.side_limit(Scout.drawn_half_width(scout["carrier"])) - furthest)
+		var half := Scout.drawn_half_width(scout["carrier"])
+		match scout["kind"]:
+			"sniper":
+				half = Sniper.DRAWN_HALF_WIDTH
+			"weaver":
+				half = Weaver.DRAWN_HALF_WIDTH
+				furthest = maxf(furthest, absf(Weaver.arc_end(scout["at"].x)))
+			"lance", "emp":
+				half = Scout.CARRIER_HALF_WIDTH
+		room = minf(room, Playfield.side_limit(half) - furthest)
 	return room
 
 
@@ -205,4 +228,7 @@ func _spawn_formation(formation: Dictionary) -> void:
 		diver_requested.emit(float(formation["x"]))
 		return
 	for scout in layout(formation):
-		scout_requested.emit(scout["at"], scout["sway"], scout["carrier"])
+		if scout["kind"] == "scout":
+			scout_requested.emit(scout["at"], scout["sway"], scout["carrier"])
+		else:
+			special_requested.emit(scout["kind"], scout["at"])
