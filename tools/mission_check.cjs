@@ -18,15 +18,22 @@
 //   --headed                    show the browser window
 //
 // The plan:
+//   0. Write a save with SAVED credits into the empty browser storage and load the page.
 //   1. Fly level 1 along ROUTES below, up to ATTEMPTS times, until its boss is down. The
 //      run that counts must collect both crystals and fly wave 2 unarmed without a hit.
-//   2. In the hangar take EXTRA GUNS and, with a second pick, EXTRA LIFE; change to the
-//      Raptor; take off. Level 2 must start with that jet, those guns and those lives.
+//   2. In the hangar the balance must be the save plus what the runs so far paid in. Try HOMING (refused
+//      without the rack), the Raptor, ENGINE and REPAIR in this order with the normal input:
+//      each is sold only when the balance covers it, for its price. Equip the Raptor; take
+//      off. Level 2 must start with that jet, that engine and those lives.
 //   3. In level 2, wave 2, roll through a ship of the first row without a hit, and wait
 //      for the same ship of the second row without a roll: that one must hit.
-//   4. Fly on unarmed until the last life is lost, then start again from the game-over
-//      panel: level 1, the plain Nighthawk, and a first kill that scores 10.
-//   5. Through all of it: no ship and no Diver ring drawn against a side of the picture.
+//   4. Fly on unarmed until the last life is lost: the run is paid in. Start again from the
+//      game-over panel: level 1, the Raptor without the gear, and a first kill that pays 10.
+//   5. Load the page again: the same plane and balance (the run that was cut off is not
+//      paid). In the hangar visit change to the Nighthawk, load again, and change back to
+//      the Raptor without paying for it again.
+//   6. Through all of it: no ship and no Diver ring drawn against a side of the picture.
+// Each browser starts with empty storage, so other saves never leak in.
 // The levels after that and the victory panel are flown by the self-test (check_levels.gd).
 //
 // It needs a computer that draws the game at 12 pictures a second or more, so it is not
@@ -37,9 +44,16 @@
 
 const fs = require('fs');
 const path = require('path');
-const { readOptions, openGame, restartRun, leaveHangar, count, waitFor } = require('./browser_play.cjs');
+const { readOptions, openGame, restartRun, leaveHangar, visitHangar, reloadGame, seedSave, count, waitFor } = require('./browser_play.cjs');
 
 const ATTEMPTS = 3;
+// Credits saved from earlier runs: this pilot flies wave 2 unarmed for the roll check and
+// earns about 1000 CR in level 1, less than a Raptor; the save makes up the difference.
+const SAVED = 1000;
+// The documented prices (docs/LEVELS.md), written out on purpose, and plane speeds.
+const PRICES = { homing: 650, raptor: 1200, engine: 400, repair: 600 };
+const SPEED = { nighthawk: 9.0, raptor: 10.35 };
+const ENGINE = 1.1;
 const LEVEL_SECONDS = 150;
 const DEFEAT_SECONDS = 120;
 // The view is 11.25 world units wide (scripts/playfield.gd); ships keep 0.1 clear of a side.
@@ -218,17 +232,18 @@ function watchGame() {
 }
 
 // ---- Flying ------------------------------------------------------------------------
-// Thumbs steer by degrees: full over `fullAt` units, never less than `least`, because the
-// stick has a dead middle. When few pictures are drawn the jet goes far between two looks,
-// so full steering starts further out. Keys are all or nothing, so they let go earlier.
-const THUMB = { closeEnough: 0.08, fullAt: 0.9, least: 0.15 };
+// Thumbs steer by degrees, as a share of full speed: full over `fullAt` units, never less
+// than `least`. When few pictures are drawn the jet goes far between two looks, so full
+// steering starts further out (`ahead` times the distance flown in one step). Keys are all
+// or nothing, so they let go earlier.
+const THUMB = { closeEnough: 0.08, fullAt: 0.39, ahead: 0.86, least: 0.1 };
 const KEYS_CLOSE_ENOUGH = 0.28;
 
 function steering(distance, iphone, step, speed) {
 	const side = Math.sign(distance);
 	if (!iphone) return Math.abs(distance) < KEYS_CLOSE_ENOUGH ? 0 : side;
 	if (Math.abs(distance) < THUMB.closeEnough) return 0;
-	return Math.max(-1, Math.min(1, distance / Math.max(THUMB.fullAt, 2 * step * speed) + side * THUMB.least));
+	return Math.max(-1, Math.min(1, distance / Math.max(THUMB.fullAt, THUMB.ahead * step * speed) + side * THUMB.least));
 }
 
 // Reads the clock, the jet and the new RUN lines from the page, and sums up the current run.
@@ -332,6 +347,7 @@ async function main() {
 		await pilot.see();
 	};
 	const result = { url: game.url, browser: options.browser, input: input.name };
+	await seedSave(game, { version: 1, cr: SAVED, owned: ['nighthawk'], selected: 'nighthawk', best_level: 0 });
 	await input.focus();
 
 	// Flies unarmed from side to side until the last life is lost.
@@ -375,19 +391,42 @@ async function main() {
 	need(clean, `level 1 not cleared with both crystals and wave 2 unarmed and unhurt in ${ATTEMPTS} missions`);
 
 	// 2. The hangar, and level 2 in the jet that left it.
+	let balance = null;
+	let plane = 'nighthawk';
 	if (clean) {
 		await waitFor(game.events, 0, /^RUN hangar/, 20000);
 		await page.waitForTimeout(500);
 		await shot('hangar');
-		const livesLeft = 3 - count(pilot.thisRun(), /^RUN hit/);
-		result.level_2 = await leaveHangar(game, { upgrades: ['guns', 'life'], plane: 'raptor' });
+		const texts = game.events.map((event) => event.text);
+		const number = (pattern, text) => Number(pattern.exec(text || '')[1]);
+		const lost = texts.filter((text) => /^RUN over/.test(text)).reduce((sum, text) => sum + number(/score=(\d+)/, text), 0);
+		const paid = number(/score=(\d+)/, texts.findLast((text) => /^RUN level_clear/.test(text)));
+		let lives = 3 - count(pilot.thisRun(), /^RUN hit/);
+		const shop = await leaveHangar(game, { buy: ['homing', 'raptor', 'engine', 'repair'], plane: 'raptor' });
 		await pilot.see();
-		const picked = pilot.thisRun().filter((line) => /^RUN upgrade/.test(line.text)).map((line) => line.text);
-		result.picked = picked;
-		need(/^RUN level=2 plane=raptor speed=10.35 .* guns=3 /.test(result.level_2 || ''), `level 2 began with: ${result.level_2}`);
-		need(/^RUN upgrade guns step=1 /.test(picked[0] || ''), `the first pick was: ${picked[0]}`);
-		need(picked.length === (livesLeft === 3 ? 2 : 1), `${picked.length} picks after a level that left ${livesLeft} lives`);
-		need(new RegExp(`lives=${livesLeft + picked.length - 1}$`).test(picked.at(-1) || ''), `lives after the hangar: ${picked.at(-1)}`);
+		result.hangar = shop;
+		balance = number(/cr=(\d+)/, shop.hangar);
+		need(balance === SAVED + lost + paid, `the hangar opened with ${balance} CR, not the ${SAVED} saved + ${lost} + ${paid} paid in`);
+		const sold = (id) => shop.bought.find((line) => line.startsWith(`RUN buy item=${id} `));
+		need(!sold('homing') && shop.refused.includes('homing'), 'HOMING was sold without the rack');
+		for (const id of ['raptor', 'engine', 'repair']) {
+			const line = sold(id);
+			const affordable = balance >= PRICES[id] && (id !== 'repair' || lives < 5);
+			need(Boolean(line) === affordable, `${id} ${line ? 'sold' : 'refused'} with ${balance} CR`);
+			if (!line) continue;
+			balance -= PRICES[id];
+			if (id === 'repair') lives++;
+			need(line === `RUN buy item=${id} cost=${PRICES[id]} cr=${balance} lives=${lives}`, `the sale was: ${line}`);
+		}
+		need(sold('raptor'), `level 1 paid too little for the Raptor (${balance} CR left)`);
+		if (sold('raptor')) {
+			plane = 'raptor';
+			need(shop.plane === 'RUN plane raptor', `equipping the Raptor said: ${shop.plane}`);
+		}
+		const speed = SPEED[plane] * (sold('engine') ? ENGINE : 1);
+		result.level_2 = shop.next;
+		need(new RegExp(`^RUN level=2 plane=${plane} speed=[\\d.]+ .* guns=2 `).test(shop.next || '')
+			&& Math.abs(number(/speed=([\d.]+)/, shop.next) - speed) < 0.006, `level 2 began with: ${shop.next}`);
 
 		// 3. The same ship twice: rolled through, then not.
 		const end = await flyLevel(pilot, input, shot, (run) => run.stage === 'WAVE 2' && run.stageSeconds > SECOND_ROW + SHIP_ARRIVES + 0.4);
@@ -402,11 +441,17 @@ async function main() {
 	// 4. To the game over, and the first kill of the new run.
 	result.defeat = await lose();
 	need(/^RUN over/.test(result.defeat || ''), 'the unarmed run did not end');
+	if (balance !== null) {
+		const earned = Number((/score=(\d+)/.exec(result.defeat || '') || [0, 0])[1]);
+		const paid = Number(/score=(\d+)/.exec(game.events.map((event) => event.text).findLast((text) => /^RUN level_clear/.test(text)))[1]);
+		balance += earned - paid;
+	}
 	await page.waitForTimeout(900);
 	await shot('defeat');
 	await restart('the game over');
 	const again = pilot.thisRun().find((line) => /^RUN level=/.test(line.text));
-	need(/^RUN level=1 plane=nighthawk speed=9.00 .* guns=2 /.test(again ? again.text : ''), `the new run began with: ${again && again.text}`);
+	need(new RegExp(`^RUN level=1 plane=${plane} speed=${SPEED[plane].toFixed(2)} .* guns=2 `).test(again ? again.text : ''),
+		`the new run began with: ${again && again.text}`);
 	const from = game.events.length;
 	const killed = waitFor(game.events, from, /^RUN kill/, 30000).catch(() => null);
 	let first;
@@ -419,7 +464,28 @@ async function main() {
 	result.first_kill_after_restart = first;
 	need(/^RUN kill score=10 /.test(first), `the first kill of a new run was: ${first}`);
 
-	// 5. The sides.
+	// 5. The save, after loading the page again.
+	if (balance !== null) {
+		result.reload = [];
+		for (const next of plane === 'raptor' ? ['nighthawk', 'raptor'] : ['nighthawk']) {
+			const at = await reloadGame(game);
+			const began = (await waitFor(game.events, at, /^RUN level=/, 5000).catch(() => null));
+			need(new RegExp(`^RUN level=1 plane=${plane} `).test(began ? began.text : ''), `after loading again the run began with: ${began && began.text}`);
+			await input.focus();
+			const open = await visitHangar(game, 'start');
+			need(open === `RUN hangar level=1 cr=${balance} visit=1`, `after loading again the hangar said: ${open} (expected ${balance} CR)`);
+			if (!open) break;
+			await shot(`visit-${next}`);
+			const shop = await leaveHangar(game, { plane: next });
+			result.reload.push({ began: began && began.text, hangar: open, ...shop });
+			need(shop.bought.length === 0 && (next === plane ? !shop.plane : shop.plane === `RUN plane ${next}`),
+				`changing to the ${next}: ${JSON.stringify(shop)}`);
+			need(new RegExp(`^RUN level=1 plane=${next} `).test(shop.next || ''), `flying from the visit began: ${shop.next}`);
+			plane = next;
+		}
+	}
+
+	// 6. The sides.
 	const furthest = await page.evaluate(() => window.__watch.furthest);
 	result.furthest_drawn = Object.fromEntries(Object.entries(furthest).sort().map(([what, x]) => [what, Number(x.toFixed(2))]));
 	for (const [what, x] of Object.entries(furthest)) {

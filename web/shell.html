@@ -317,7 +317,13 @@ const engine = new Engine(GODOT_CONFIG);
 
 	// Debug exports only: ?selftest runs scripts/self_test.gd inside the browser, which
 	// prints a "SELFTEST ... -> PASS" line to the console. Release exports ignore it.
-	const args = new URLSearchParams(window.location.search).has('selftest') ? ['--', '--selftest'] : [];
+	// Any export: ?stick-probe shows and prints what the touch stick reads (docs/WEB.md).
+	const query = new URLSearchParams(window.location.search);
+	const flags = [
+		...(query.has('selftest') ? ['--selftest'] : []),
+		...(query.has('stick-probe') ? ['--stick-probe'] : []),
+	];
+	const args = flags.length ? ['--', ...flags] : [];
 
 	const missing = Engine.getMissingFeatures({
 		threads: GODOT_THREADS_ENABLED,

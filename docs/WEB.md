@@ -82,9 +82,14 @@ It prints each step, then `"problems": []` and `"pass": true` when everything pa
 it exits with 1. It takes about 30 seconds, because it waits for the drones to win. It is not
 part of GitHub's checks yet, so run it before merging a gameplay change.
 
-**Full mission.** `mission_check` flies level 1 from the start to its boss, picks upgrades and the
-Raptor in the hangar, takes off, rolls through a ship in level 2, loses the run on purpose and starts
-again. It sees the jet in the drawn picture and presses normal keys or
+**Full mission.** `mission_check` writes a small test save (1000 CR) into the empty browser
+storage, flies level 1 from the start to its boss, checks that the hangar holds the save plus what
+the run paid in, buys the Raptor and gear with the normal input (and is refused HOMING
+without the rack), equips the Raptor, takes off, rolls through a ship in level 2, loses the run on
+purpose and starts again in the Raptor without the gear. Then it loads the page twice more to see
+the balance and the chosen plane come back from the browser's storage, changing plane in the hangar
+visit each time. Every browser it opens starts with empty storage, so it never meets a real save.
+It sees the jet in the drawn picture and presses normal keys or
 touches; the place to be in every stage is in its `ROUTES` table, with the reason beside it, so
 a changed wave needs its route changed there. Two things end it with an error besides a failed
 step: a hit in the unarmed wave 2, and a ship or Diver ring drawn against a side.
@@ -108,6 +113,78 @@ in every order, starts with mute as the very first touch, and mutes on the game-
 node tools/touch_check.cjs build/web --gpu
 node tools/touch_check.cjs build/web --browser webkit
 ```
+
+**Fine steering (#57).** `touch_check --steering` measures the left stick the way a thumb uses it, in
+CSS points (the unit of an iPhone screen; on an iPhone 13 one point is 2.2 view units). It reads the
+game's own numbers, not the picture: with `?stick-probe` in the address, any build prints a
+`STICK f=… held=… mv=… v=… p=… top=…` line every physics tick (the stick's vector, the jet's speed
+and place, its top speed) and draws the thumb's distance and the share of full speed above the
+stick. It measures:
+
+- a thumb landing 0 to 30 pt off the middle and staying still,
+- a slide from the middle, 1 pt at a time,
+- a sloppy landing (8 pt right, 6 pt down) and small slides from there,
+- diagonals at 30, 45 and 60 degrees,
+- a push 45 pt right, then back 2 pt at a time,
+- full speed, and the stop when the thumb lifts.
+
+It prints the numbers and `"problems"`. It exits with 1 when a landing moves the jet, a slide needs
+more than 5 pt to start, a diagonal is off by more than a degree, the jet keeps full speed for more
+than 4 pt after the thumb comes back, full deflection is short of top speed, or the jet takes more
+than 3 ticks to stop. A crash cuts a part short; that part is measured again in a new run.
+
+```bash
+node tools/touch_check.cjs build/web --steering
+node tools/touch_check.cjs build/web --steering --browser webkit
+```
+
+Emulated iPhone 13 (390 x 664, safe area 47/34), the same in Chromium and WebKit:
+
+| Measure | Before (1398e72) | After (#57) |
+|---|---|---|
+| Thumb lands 6 / 10 / 15 / 20 pt off the middle | 6% / 26% / 51% / 77% of full speed | 0 (the middle moves to the thumb) |
+| Sloppy landing 8 pt right, 6 pt down | 26% at once | 0; 1% after a 4 pt slide |
+| Slide: first movement / full speed | 5 pt / 25 pt (20 pt of range) | 4 pt / 30 pt (26 pt of range) |
+| Slide 10 / 15 / 20 pt | 26% / 51% / 77% | 16% / 33% / 53% |
+| Diagonals 30 / 45 / 60 degrees | exact | exact |
+| Back from 45 pt right: slows / stops / turns / full left | 22 / 42 / 50 / 70 pt | 2 / 26 / 34 / 58 pt |
+| Full deflection | 9 units/s | 9 units/s |
+| Thumb lifts | stops in 2 ticks, 0.05 units | stops in 2 ticks, 0.05 units |
+
+What changed: the stick's middle goes where the thumb lands, so landing never moves the jet; past full
+travel the middle follows the thumb, so sliding back slows the jet at once; the travel grew from about
+25 to 29 pt and the dead middle shrank from 20% to 12%; and a curve gives finer control at low speed
+(half travel gives 36% speed instead of 43%). The ring is drawn where the thumb landed and goes back
+home when it lifts. Near the left and bottom edges the middle stays a full travel (about 29 pt) inside,
+so a thumb in the corner still reaches full speed both ways. The price: a thumb landing closer than that
+to the left or bottom edge (the outer rim of the drawn ring, or beyond it) starts the jet gently away
+from the middle, as the old stick did everywhere.
+
+**Fine steering on a real iPhone.** The emulator proves the arithmetic, not the feel. It sends perfect
+touch points at the frame rate the computer runs, in a desktop browser engine, and it cannot show:
+how much a real thumb's contact point jitters, how often Safari reports a moving touch (an iPhone can
+show 120 pictures a second while the game reads input 60 times), iOS edge swipes (Back, Home, Control
+Centre) taking a touch near the corner, or the real Safari address bar and safe areas. Check these on
+the phone with the release you test, one change at a time:
+
+1. Open the build with `?stick-probe` added to the address (for example `…/index.html?stick-probe`).
+   The numbers above the stick show the thumb's distance from the middle in view units and the share of
+   full speed.
+2. Put the thumb down anywhere on the stick and hold it still: the share stays 0% and the jet stays put.
+3. Slide very slowly right: the share starts within a few points (about the width of a pencil line)
+   and rises smoothly to 100%. Note any jump of more than about 10% between two looks.
+4. Push hard past the ring, then come back a little: the jet slows at once.
+5. Try diagonals and a full circle: the jet follows without sticking to the axes.
+6. Start a touch in the far lower-left corner: no iOS gesture takes it, and full speed is reachable
+   both ways.
+7. Hold FIRE with the right thumb and tap ROLL and mute while steering: each finger keeps its job.
+8. Lift the thumb at full speed: the jet stops at once.
+9. Open the address without `?stick-probe` and play a level: the steering feels the same, and the
+   version footer still shows on the start screen.
+
+Write down the iPhone model, iOS version, Safari or home-screen app, and what each step showed. A
+problem that the emulator measurement does not show is a physical one (touch sampling, contact jitter
+or a gesture), and the probe's numbers on the phone tell which.
 
 **Sound.** `sound_check` measures the audio signal, see [SOUND.md](SOUND.md).
 

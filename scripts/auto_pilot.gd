@@ -45,11 +45,13 @@ func fly(wanted := NAN) -> void:
 	_player.position.x = move_toward(_player.position.x, _target, _player.top_speed * effort / 60.0)
 
 
-## Where a gunner wants to be: under a falling crystal, then the open eye, then the
+## Where a gunner wants to be: under a falling crystal or weapon, then the open eye, then the
 ## lowest ship that can still be shot. NAN when there is nothing to do.
 func best_target() -> float:
 	for crystal in _game.crystals.active():
 		return crystal.position.x
+	for weapon in _game.crystals.active_weapons():
+		return weapon.position.x
 	if _game.boss.is_active():
 		return _game.boss.position.x
 	var at := NAN
@@ -71,8 +73,24 @@ func _plan(wanted: float) -> float:
 	for ship in _game.enemies.alive():
 		for i in steps:
 			_block(blocked[i], _ship_ahead(ship, (i + 1) * TIME_STEP), ship.radius)
-	for pulse in _game.boss._pulses.size():
-		_block_pulse(blocked, pulse)
+	for i in steps:
+		for danger in _game.boss.forecast((i + 1) * TIME_STEP):
+			_block(blocked[i], Vector2(danger.x, danger.y), danger.z)
+	for bolt: Array in _game.enemies.bolts():
+		for i in steps:
+			_block(blocked[i], bolt[0] + Vector2(0.0, -1.0) * bolt[1] * (i + 1) * TIME_STEP, Enemies.BOLT_RADIUS)
+	# A marked lane is a bolt that has not left yet.
+	for ship in _game.enemies.alive():
+		var sniper := ship as Sniper
+		if sniper == null or sniper.time_to_fire() < 0.0:
+			continue
+		var muzzle := Vector2(sniper.position.x,
+				minf(sniper.position.y, Sniper.HOVER_Y) - Sniper.MUZZLE)
+		for i in steps:
+			var since := (i + 1) * TIME_STEP - sniper.time_to_fire()
+			if since >= 0.0:
+				_block(blocked[i], muzzle + Vector2(0.0, -1.0) * Sniper.BOLT_SPEED * sniper.pace * since,
+						Enemies.BOLT_RADIUS)
 
 	# From the last moment back: a place is safe when nothing is there and a safe
 	# place of the next moment is within reach.
@@ -108,17 +126,6 @@ func _block(row: PackedByteArray, at: Vector2, radius: float) -> void:
 		row[cell] = 1
 
 
-func _block_pulse(blocked: Array[PackedByteArray], number: int) -> void:
-	var boss := _game.boss
-	var pulse := boss._pulses[number]
-	if not pulse.visible:
-		return
-	for i in blocked.size():
-		var at := Vector2(pulse.position.x, pulse.position.y) \
-				+ boss._pulse_dir[number] * boss.pulse_speed * (i + 1) * TIME_STEP
-		_block(blocked[i], at, Boss.PULSE_RADIUS)
-
-
 ## Where a ship will be, as far as a player could know it now: a Diver that has not
 ## locked on yet just hovers.
 func _ship_ahead(ship: Enemy, seconds: float) -> Vector2:
@@ -126,6 +133,10 @@ func _ship_ahead(ship: Enemy, seconds: float) -> Vector2:
 		var scout := ship as Scout
 		return Vector2(scout._centre_x + Scout.sway_offset(scout.sway, scout._age + seconds),
 				scout.position.y - scout._speed * seconds)
+	if ship is Weaver:
+		return (ship as Weaver).ahead(seconds)
+	if ship is Sniper:
+		return ship.at()
 	var diver := ship as Diver
 	match diver.phase:
 		Diver.Phase.LOCK:

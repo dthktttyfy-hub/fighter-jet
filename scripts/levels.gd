@@ -12,7 +12,8 @@ extends RefCounted
 ## Keys of a level:
 ##   name   shown in the hangar before the level
 ##   pace   how fast Scouts fly and Divers dive, as a factor (1.0 is level 1)
-##   boss   health, pulse_speed (units a second), guard_time and exposed_time (seconds)
+##   boss   kind (which fight, see boss.gd), health, pulse_speed (units a second),
+##          guard_time and exposed_time (seconds)
 ##   waves  a list of waves; every wave is a list of formations
 ##
 ## Keys of a formation:
@@ -22,13 +23,16 @@ extends RefCounted
 ##   gap      row: slot left empty, 1 .. Mission.ROW_SLOTS - 2 (3 is the middle)
 ##   sway     row: 1.0 starts the sway to the right, -1.0 to the left
 ##   carrier  true: the point scout (v) carries the crystal
+##   snipers  v: which places (0 is the point, 1-4 the wings) are Snipers instead
+##   weavers  v: the same for Weavers
+##   drop     v: the point scout is marked and drops this weapon ("lance" or "emp")
 ## A wave ends when all its formations have appeared and none is left on screen.
 
 const LEVELS: Array[Dictionary] = [
 	{
 		"name": "FIRST CONTACT",
 		"pace": 1.0,
-		"boss": {"health": 60, "pulse_speed": 5.0, "guard_time": 1.0, "exposed_time": 3.0},
+		"boss": {"kind": "eye", "health": 60, "pulse_speed": 5.0, "guard_time": 1.0, "exposed_time": 3.0},
 		"waves": [
 			# Wave 1: three Vs. The second V's point scout carries the crystal.
 			[
@@ -61,14 +65,14 @@ const LEVELS: Array[Dictionary] = [
 	{
 		"name": "CROSSWIND",
 		"pace": 1.08,
-		"boss": {"health": 85, "pulse_speed": 5.4, "guard_time": 0.9, "exposed_time": 2.8},
+		"boss": {"kind": "lancer", "health": 85, "pulse_speed": 5.4, "guard_time": 0.9, "exposed_time": 2.8},
 		"waves": [
 			# Wave 1: the Vs come closer together, with a Diver through the middle.
 			[
-				{"kind": "v", "delay": 0.0, "x": 2.25},
+				{"kind": "v", "delay": 0.0, "x": 2.25, "snipers": [3], "drop": "lance"},
 				{"kind": "v", "delay": 1.7, "x": -2.25, "carrier": true},
 				{"kind": "diver", "delay": 2.4, "x": 0.0},
-				{"kind": "v", "delay": 3.4, "x": 0.0},
+				{"kind": "v", "delay": 3.4, "x": 0.0, "snipers": [1, 2]},
 			],
 			# Wave 2: three rows whose gaps walk across the sky, then three Divers.
 			[
@@ -84,9 +88,9 @@ const LEVELS: Array[Dictionary] = [
 				{"kind": "row", "delay": 0.0, "gap": 2, "sway": 1.0},
 				{"kind": "diver", "delay": 1.2, "x": -3.0},
 				{"kind": "diver", "delay": 1.9, "x": 3.0},
-				{"kind": "v", "delay": 3.0, "x": 2.25},
+				{"kind": "v", "delay": 3.0, "x": 2.25, "snipers": [4]},
 				{"kind": "row", "delay": 5.6, "gap": 4, "sway": -1.0},
-				{"kind": "v", "delay": 8.0, "x": -2.25},
+				{"kind": "v", "delay": 8.0, "x": -2.25, "snipers": [3], "drop": "lance"},
 				{"kind": "v", "delay": 9.8, "x": 0.0, "carrier": true},
 			],
 		],
@@ -94,14 +98,14 @@ const LEVELS: Array[Dictionary] = [
 	{
 		"name": "THE SWARM",
 		"pace": 1.16,
-		"boss": {"health": 110, "pulse_speed": 5.8, "guard_time": 0.8, "exposed_time": 2.6},
+		"boss": {"kind": "fan", "health": 110, "pulse_speed": 5.8, "guard_time": 0.8, "exposed_time": 2.6},
 		"waves": [
 			# Wave 1: four Vs in quick turns from side to side.
 			[
-				{"kind": "v", "delay": 0.0, "x": -2.25},
+				{"kind": "v", "delay": 0.0, "x": -2.25, "weavers": [1, 2], "drop": "lance"},
 				{"kind": "v", "delay": 1.5, "x": 2.25, "carrier": true},
-				{"kind": "v", "delay": 3.0, "x": -2.25},
-				{"kind": "v", "delay": 4.5, "x": 2.25},
+				{"kind": "v", "delay": 3.0, "x": -2.25, "snipers": [3], "drop": "emp"},
+				{"kind": "v", "delay": 4.5, "x": 2.25, "weavers": [1, 2]},
 			],
 			# Wave 2: rows and Divers take turns.
 			[
@@ -115,9 +119,9 @@ const LEVELS: Array[Dictionary] = [
 			],
 			# Wave 3: rows between Vs, then three Divers and the crystal.
 			[
-				{"kind": "v", "delay": 0.0, "x": 0.0},
+				{"kind": "v", "delay": 0.0, "x": 0.0, "weavers": [3, 4], "drop": "lance"},
 				{"kind": "row", "delay": 2.0, "gap": 4, "sway": 1.0},
-				{"kind": "v", "delay": 4.0, "x": -2.25},
+				{"kind": "v", "delay": 4.0, "x": -2.25, "weavers": [1, 2], "drop": "emp"},
 				{"kind": "row", "delay": 6.0, "gap": 1, "sway": -1.0},
 				{"kind": "diver", "delay": 7.2, "x": 3.2},
 				{"kind": "diver", "delay": 7.7, "x": -3.2},
@@ -129,16 +133,16 @@ const LEVELS: Array[Dictionary] = [
 	{
 		"name": "GAUNTLET",
 		"pace": 1.24,
-		"boss": {"health": 140, "pulse_speed": 6.2, "guard_time": 0.7, "exposed_time": 2.4},
+		"boss": {"kind": "sentinel", "health": 140, "pulse_speed": 6.2, "guard_time": 0.7, "exposed_time": 2.4},
 		"waves": [
 			# Wave 1: Vs with Divers between them.
 			[
-				{"kind": "v", "delay": 0.0, "x": 2.25},
+				{"kind": "v", "delay": 0.0, "x": 2.25, "snipers": [3], "drop": "lance"},
 				{"kind": "diver", "delay": 0.6, "x": -3.2},
-				{"kind": "v", "delay": 1.6, "x": -2.25, "carrier": true},
+				{"kind": "v", "delay": 1.6, "x": -2.25, "carrier": true, "weavers": [1, 2]},
 				{"kind": "diver", "delay": 2.4, "x": 3.2},
-				{"kind": "v", "delay": 3.4, "x": 0.0},
-				{"kind": "v", "delay": 4.8, "x": 2.25},
+				{"kind": "v", "delay": 3.4, "x": 0.0, "snipers": [4], "drop": "emp"},
+				{"kind": "v", "delay": 4.8, "x": 2.25, "weavers": [1, 2]},
 			],
 			# Wave 2: four rows, close together.
 			[
@@ -155,27 +159,27 @@ const LEVELS: Array[Dictionary] = [
 				{"kind": "diver", "delay": 0.0, "x": -3.2},
 				{"kind": "diver", "delay": 0.4, "x": 3.2},
 				{"kind": "row", "delay": 3.3, "gap": 5, "sway": -1.0},
-				{"kind": "v", "delay": 4.8, "x": 0.0},
+				{"kind": "v", "delay": 4.8, "x": 0.0, "weavers": [1, 2], "drop": "lance"},
 				{"kind": "row", "delay": 6.6, "gap": 1, "sway": 1.0},
 				{"kind": "diver", "delay": 7.6, "x": 3.2},
 				{"kind": "diver", "delay": 8.1, "x": 0.0},
-				{"kind": "v", "delay": 9.4, "x": -2.25},
-				{"kind": "v", "delay": 10.9, "x": 2.25, "carrier": true},
+				{"kind": "v", "delay": 9.4, "x": -2.25, "snipers": [3, 4], "drop": "emp"},
+				{"kind": "v", "delay": 10.9, "x": 2.25, "carrier": true, "weavers": [1, 2]},
 			],
 		],
 	},
 	{
 		"name": "THE HIVE",
 		"pace": 1.32,
-		"boss": {"health": 180, "pulse_speed": 6.6, "guard_time": 0.6, "exposed_time": 2.2},
+		"boss": {"kind": "crown", "health": 180, "pulse_speed": 6.6, "guard_time": 0.6, "exposed_time": 2.2},
 		"waves": [
 			# Wave 1: five Vs without a pause.
 			[
-				{"kind": "v", "delay": 0.0, "x": 0.0},
-				{"kind": "v", "delay": 1.3, "x": -2.25},
-				{"kind": "v", "delay": 2.6, "x": 2.25, "carrier": true},
-				{"kind": "v", "delay": 3.9, "x": -2.25},
-				{"kind": "v", "delay": 5.2, "x": 2.25},
+				{"kind": "v", "delay": 0.0, "x": 0.0, "snipers": [3, 4], "drop": "lance"},
+				{"kind": "v", "delay": 1.3, "x": -2.25, "weavers": [1, 2]},
+				{"kind": "v", "delay": 2.6, "x": 2.25, "carrier": true, "weavers": [3, 4]},
+				{"kind": "v", "delay": 3.9, "x": -2.25, "snipers": [1, 2], "drop": "emp"},
+				{"kind": "v", "delay": 5.2, "x": 2.25, "weavers": [1, 2, 3, 4]},
 			],
 			# Wave 2: rows and pairs of Divers take turns, faster than ever.
 			[
@@ -191,17 +195,17 @@ const LEVELS: Array[Dictionary] = [
 			],
 			# Wave 3: everything at once, with the crystal for the last boss.
 			[
-				{"kind": "v", "delay": 0.0, "x": 2.25},
+				{"kind": "v", "delay": 0.0, "x": 2.25, "weavers": [1, 2], "drop": "lance"},
 				{"kind": "row", "delay": 1.8, "gap": 4, "sway": -1.0},
 				{"kind": "diver", "delay": 2.7, "x": 0.0},
 				{"kind": "diver", "delay": 3.1, "x": 3.2},
-				{"kind": "v", "delay": 4.4, "x": -2.25},
+				{"kind": "v", "delay": 4.4, "x": -2.25, "weavers": [3, 4], "drop": "emp"},
 				{"kind": "row", "delay": 6.0, "gap": 2, "sway": 1.0},
 				{"kind": "diver", "delay": 6.9, "x": -3.2},
 				{"kind": "diver", "delay": 7.3, "x": 3.2},
 				{"kind": "diver", "delay": 7.7, "x": 0.0},
-				{"kind": "v", "delay": 8.6, "x": 0.0},
-				{"kind": "v", "delay": 10.0, "x": -2.25, "carrier": true},
+				{"kind": "v", "delay": 8.6, "x": 0.0, "snipers": [1, 2]},
+				{"kind": "v", "delay": 10.0, "x": -2.25, "carrier": true, "snipers": [3, 4]},
 			],
 		],
 	},

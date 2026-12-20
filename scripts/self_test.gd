@@ -10,8 +10,10 @@ extends Node
 ## A hang guard, not a check, in game seconds: most of a run goes at four times the real
 ## speed, so this is about 12 minutes. A run takes about 7 (about 1600 game seconds).
 const TIMEOUT_SECONDS := 3000.0
-## The scene must stay lean for phones: it was 337 nodes after the Vesper mission.
-const NODE_BUDGET := 400
+## The scene must stay lean for phones: it was 337 nodes after the Vesper mission and 392
+## at 1398e72. The bosses, Snipers, Weavers and weapons of #54-56 are pooled and hidden
+## when unused; they bring it to about 503.
+const NODE_BUDGET := 520
 ## Seconds of twin shot the wave 3 crystal must leave for the first 3 s eye opening.
 const MIN_TWIN_AT_FIRST_OPENING := 2.0
 const TOLERANCE := 0.001
@@ -25,13 +27,13 @@ const VIEW_HALF_HEIGHT := 10.0
 ## Triangle budget for the player art.
 const MAX_TRIANGLES := 3000
 ## How wide every plane is, in units (docs/art/PLANES.md).
-const WINGSPANS := {"nighthawk": 1.6, "raptor": 1.6, "spirit": 2.0}
+const WINGSPANS := {"nighthawk": 1.6, "raptor": 1.6, "spirit": 2.0, "sr71": 1.32}
 
 ## Touch layout and safe-area expectations, in viewport units. See the layout
 ## image in docs/art/touch-layout.png.
 const TOUCH_EDGE_CLEARANCE := 24.0
 const TOUCH_ZONE_MIN_RADIUS := 160.0
-## Touch presses aim this far from the stick centre: beyond any sane travel
+## Touch presses slide this far from where they land: beyond any sane travel
 ## radius, so the stick is at full deflection, and well inside its zone.
 const TOUCH_TEST_REACH := 100.0
 ## Screen-space push directions; diagonals are normalised where used.
@@ -110,6 +112,7 @@ func _run() -> void:
 	await _check_banking()
 	_check_touch_layout()
 	await _check_touch_movement()
+	await _check_touch_precision()
 	await _check_touch_release_and_cancel()
 	await _check_touch_second_finger()
 	await _check_touch_zone_reach()
@@ -188,15 +191,26 @@ func _run() -> void:
 	var hangar := CheckHangar.new(self)
 	hangar.check_data()
 	hangar.check_layout()
-	await hangar.check_upgrades_work()
-	await hangar.check_picks()
-	await hangar.check_planes()
+	await hangar.check_gear_and_planes()
+	await hangar.check_buying()
+	hangar.check_save()
+	await hangar.check_combat()
 	await hangar.check_controls()
 	var levels := CheckLevels.new(self)
 	levels.check_data()
 	await levels.check_fans()
 	await levels.check_bonus()
-	await levels.check_whole_run()
+	var variety := CheckVariety.new(self)
+	variety.check_data()
+	await variety.check_sniper()
+	await variety.check_weaver()
+	await variety.check_boss_windows()
+	await variety.check_boss_threat()
+	await variety.check_boss_exits()
+	await variety.check_lance()
+	await variety.check_emp()
+	await levels.check_whole_run(false)
+	await levels.check_whole_run(true)
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = 60
 	Engine.max_physics_steps_per_frame = usual_steps
@@ -523,7 +537,7 @@ func _check_touch_movement() -> void:
 		var aim := screen_dir.normalized()
 		var at := centre + aim * TOUCH_TEST_REACH
 		await _reset_player()
-		_touch_event(0, at, true)
+		await _stick_press(0, at)
 		await _settle()
 		await _ticks(10)
 		var start := _player_position()
@@ -548,14 +562,14 @@ func _check_touch_movement() -> void:
 	# A gentle push moves slower, like a gamepad stick past its deadzone.
 	var gentle := centre + Vector2.RIGHT * TouchJoystick.TRAVEL_RADIUS * 0.6
 	await _reset_player()
-	_touch_event(0, gentle, true)
+	await _stick_press(0, gentle)
 	await _settle()
 	await _ticks(10)
 	var before := _player_position()
 	await _ticks(10)
 	var moved := _player_position() - before
 	_touch_event(0, gentle, false)
-	var slowed := 9.0 * (0.6 - 0.2) / (1.0 - 0.2)
+	var slowed := 9.0 * TouchJoystick.strength_for(0.6)
 	_expect(absf(moved.x - slowed * 10.0 / Engine.physics_ticks_per_second) < TOLERANCE,
 			"a 60%% push moves at %.1f units/s (moved %.4f)" % [slowed, moved.x])
 	_expect(absf(moved.y) < TOLERANCE, "a 60%% push stays on its axis")
@@ -564,7 +578,7 @@ func _check_touch_movement() -> void:
 	# A thumb resting near the centre is ignored.
 	var resting := centre + Vector2.RIGHT * TouchJoystick.TRAVEL_RADIUS * 0.1
 	await _reset_player()
-	_touch_event(0, resting, true)
+	await _stick_press(0, resting)
 	await _settle()
 	await _ticks(5)
 	_expect(_joystick.move_vector == Vector2.ZERO, "a touch inside the deadzone steers nothing")
@@ -573,13 +587,77 @@ func _check_touch_movement() -> void:
 	await _settle()
 
 
+## #57: a thumb that lands off the middle does not jolt the jet, small slides give
+## small speeds, and sliding back after a push past the edge slows at once.
+func _check_touch_precision() -> void:
+	var home := _joystick.base_centre()
+	var travel := TouchJoystick.TRAVEL_RADIUS
+
+	# The speed curve: nothing in the deadzone, gentle at first, full at the edge.
+	_expect(TouchJoystick.strength_for(TouchJoystick.DEADZONE) == 0.0, "the deadzone gives no speed")
+	_expect(TouchJoystick.strength_for(1.0) == 1.0 and TouchJoystick.strength_for(1.5) == 1.0,
+			"the edge of the travel and beyond give full speed")
+	var half := TouchJoystick.strength_for(0.5)
+	_expect(half > 0.25 and half < 0.5, "halfway gives less than half speed (%.3f)" % half)
+	var rising := true
+	for step in range(1, 21):
+		rising = rising and TouchJoystick.strength_for(step / 20.0) >= TouchJoystick.strength_for((step - 1) / 20.0)
+	_expect(rising, "the speed never drops as the thumb slides out")
+
+	# Landing anywhere in the zone, even far off the middle, moves nothing; the base
+	# goes where the thumb is.
+	for landing: Vector2 in [Vector2(100.0, 0.0), Vector2(-60.0, -120.0), Vector2(140.0, -140.0)]:
+		await _reset_player()
+		_touch_event(0, home + landing, true)
+		await _settle()
+		await _ticks(10)
+		_expect(_joystick.is_active() and _joystick.move_vector == Vector2.ZERO,
+				"a thumb landing %s from home holds the stick and steers nothing" % landing)
+		_expect(_player_position() == Vector2.ZERO, "the jet stays put after a landing %s from home" % landing)
+		_expect(_joystick.middle().distance_to(home + landing) < 0.01, "the stick's middle goes where the thumb landed")
+		# A small slide from there steers a little, along the slide only.
+		_drag_event(0, home + landing + Vector2(travel * 0.3, 0.0))
+		await _settle()
+		var small := _joystick.move_vector
+		_expect(absf(small.x - TouchJoystick.strength_for(0.3)) < TOLERANCE and absf(small.y) < TOLERANCE,
+				"a slide of 30%% of the travel from a landing %s gives %.3f to the right (got %s)" % [
+						landing, TouchJoystick.strength_for(0.3), small])
+		_touch_event(0, home + landing + Vector2(travel * 0.3, 0.0), false)
+		await _settle()
+		_expect(_joystick.middle().distance_to(home) < 0.01, "after a release the stick waits at home again")
+
+	# Past the edge the middle follows the thumb, so the way back slows the jet at once.
+	await _reset_player()
+	_touch_event(0, home, true)
+	await _settle()
+	_drag_event(0, home + Vector2(travel * 2.0, 0.0))
+	await _settle()
+	_expect(is_equal_approx(_joystick.move_vector.x, 1.0), "a slide past the edge flies at full speed")
+	var turn := home + Vector2(travel * 2.0, 0.0)
+	_drag_event(0, turn + Vector2(-travel * 0.25, 0.0))
+	await _settle()
+	var slower := _joystick.move_vector.x
+	_expect(absf(slower - TouchJoystick.strength_for(0.75)) < TOLERANCE,
+			"a quarter of the travel back slows the jet at once (%.3f)" % slower)
+	_drag_event(0, turn + Vector2(-travel, 0.0))
+	await _settle()
+	_expect(_joystick.move_vector == Vector2.ZERO, "one travel back stops the jet")
+	_drag_event(0, turn + Vector2(-travel * 2.5, 0.0))
+	await _settle()
+	_expect(is_equal_approx(_joystick.move_vector.x, -1.0), "two travels back and more fly full speed the other way")
+	_touch_event(0, turn + Vector2(-travel * 2.5, 0.0), false)
+	await _settle()
+	_expect(_joystick.move_vector == Vector2.ZERO, "lifting the thumb stops the steering at once")
+	await _ticks(10)
+
+
 func _check_touch_release_and_cancel() -> void:
 	var centre := _joystick.base_centre()
 	var up := centre + Vector2.UP * TOUCH_TEST_REACH
 
 	# The system may cancel a touch (a call, a gesture): it must let go at once.
 	await _reset_player()
-	_touch_event(0, up, true)
+	await _stick_press(0, up)
 	await _settle()
 	await _ticks(6)
 	_expect(_joystick.move_vector.y > 0.9, "a touch up steers up")
@@ -593,7 +671,7 @@ func _check_touch_release_and_cancel() -> void:
 
 	# Losing the window focus stops the jet even with the finger still down.
 	await _reset_player()
-	_touch_event(0, up, true)
+	await _stick_press(0, up)
 	await _settle()
 	await _ticks(6)
 	_joystick.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
@@ -615,7 +693,7 @@ func _check_touch_second_finger() -> void:
 	var right := centre + Vector2.RIGHT * TOUCH_TEST_REACH
 	var up := centre + Vector2.UP * TOUCH_TEST_REACH
 	await _reset_player()
-	_touch_event(0, right, true)
+	await _stick_press(0, right)
 	await _settle()
 	await _ticks(4)
 	var held := _joystick.move_vector
@@ -645,7 +723,7 @@ func _check_touch_second_finger() -> void:
 	await _settle()
 
 	# A fresh touch works normally after all of that.
-	_touch_event(2, up, true)
+	await _stick_press(2, up)
 	await _settle()
 	_expect(_joystick.move_vector.y > 0.9, "a fresh touch steers again")
 	_touch_event(2, up, false)
@@ -682,7 +760,7 @@ func _check_touch_zone_reach() -> void:
 func _check_hint_at_start() -> void:
 	_expect(_hud.is_hint_shown(), "the controls hint shows when the game starts")
 	_expect(_hud.is_footer_shown() and _hud.footer_text() != "", "the build footer shows with the hint (%s)" % _hud.footer_text())
-	_expect(_hud.score_text() == "SCORE 0", "the score starts at 0 (%s)" % _hud.score_text())
+	_expect(_hud.score_text() == "CR 0", "the score starts at 0 (%s)" % _hud.score_text())
 	_expect(_hud.lives_text() == "LIVES 3", "the jet starts with 3 lives (%s)" % _hud.lives_text())
 
 
@@ -769,7 +847,7 @@ func _check_kills() -> void:
 	_expect(_game.score == 10, "one kill scores 10 (got %d)" % _game.score)
 	_expect(_game.kills == 1, "a double hit counts one kill (got %d)" % _game.kills)
 	_expect(_game.enemies.alive().is_empty(), "the hit drone is gone")
-	_expect(_hud.score_text() == "SCORE 10", "the score shows the kill (%s)" % _hud.score_text())
+	_expect(_hud.score_text() == "CR 10", "the score shows the kill (%s)" % _hud.score_text())
 	_expect(_game.lives == 3, "a kill costs no life")
 
 	# Shots that pass beside a drone do nothing.
@@ -839,7 +917,7 @@ func _check_game_over_and_restart() -> void:
 	_expect(_game.state == Game.State.GAME_OVER, "the run ends after the last life")
 	_expect(not _player.visible, "the jet is gone at game over")
 	_expect(_hud.is_game_over_shown(), "the game-over panel shows")
-	_expect("SCORE 0" in _hud.game_over_text() and "BEST" in _hud.game_over_text(),
+	_expect("EARNED 0 CR" in _hud.game_over_text() and "BALANCE" in _hud.game_over_text(),
 			"the panel shows the score and best (%s)" % _hud.game_over_text())
 
 	# Nothing flies, fires or spawns after game over.
@@ -904,7 +982,7 @@ func _check_touch_combat() -> void:
 	# One thumb steers while the other fires.
 	await _reset_run()
 	var home := _player_position()
-	_touch_event(0, stick + Vector2.RIGHT * TOUCH_TEST_REACH, true)
+	await _stick_press(0, stick + Vector2.RIGHT * TOUCH_TEST_REACH)
 	_touch_event(1, button, true)
 	await _settle()
 	await _ticks(10)
@@ -978,8 +1056,9 @@ func _check_drone_look() -> void:
 			"the scout fits the 1.3 x 1.1 footprint (%.2f x %.2f)" % [box.size.x, box.size.y])
 	_expect(box.size.x > 0.9 and box.size.y > 0.7, "the scout is not shrunken (%.2f x %.2f)" % [box.size.x, box.size.y])
 	_expect(box.size.z < 0.5, "the scout is thin seen from above (%.2f)" % box.size.z)
-	_expect(drone.get_child_count() == 2 and drone.has_node("Ship") and drone.has_node("Mark"),
-			"a drone has only its ship and its (hidden) carrier mark as children")
+	_expect(drone.get_child_count() == 3 and drone.has_node("Ship") and drone.has_node("Mark")
+			and drone.has_node("WeaponMark"),
+			"a drone has only its ship and its (hidden) carrier and weapon marks as children")
 	await _reset_run()
 
 
@@ -1374,14 +1453,22 @@ func _check_crystal() -> void:
 	_expect(twin_events == [true], "a refresh is not a new start")
 	_expect(await _volley_size() == 4, "a refresh does not add more guns")
 
-	# It ends on time, with a short note.
+	# It ends on time, with a short note. The note counts drawn-frame time, and a slow browser
+	# (7 pictures a second on GitHub) can spend all 1.2 s of it in one frame before the check
+	# looks. So the HUD's frames stop here and the test steps them itself, the same at any speed.
 	var needed := int(ceil(_game.guns.twin_time_left() * 60.0))
 	await _ticks(needed - 5)
 	_expect(_game.guns.twin_active(), "twin shots last until the end of the 8 s")
+	_hud.set_process(false)
 	await _ticks(10)
 	_expect(not _game.guns.twin_active() and twin_events == [true, false], "twin shots end by themselves")
-	await _settle()
+	_hud._update_mission_display(1.0 / 60.0)
 	_expect(_hud.twin_text() == "TWIN SHOT ENDED", "the HUD says when twin shots end (%s)" % _hud.twin_text())
+	_hud._update_mission_display(Hud.TWIN_END_NOTE_TIME - 2.0 / 60.0)
+	_expect(_hud.twin_text() == "TWIN SHOT ENDED", "the note stays for its 1.2 s (%s)" % _hud.twin_text())
+	_hud._update_mission_display(2.0 / 60.0)
+	_expect(_hud.twin_text() == "", "the note goes after 1.2 s (%s)" % _hud.twin_text())
+	_hud.set_process(true)
 	_expect(await _volley_size() == 2, "fire goes back to two shots")
 	_game.twin_changed.disconnect(on_twin)
 
@@ -1417,6 +1504,8 @@ func _check_crystal() -> void:
 func _fell_boss() -> void:
 	_game.skip_to_wave(4)
 	_player.position = Vector3(-4.6, 5.0, 0.0)  # beside the fan
+	# Not every boss leaves this spot alone, and this helper is about what a kill pays.
+	_game._protection = 60.0
 	await _ticks(1)
 	await _until_phase(Boss.Phase.EXPOSED)
 	var boss := _game.boss
@@ -1436,7 +1525,7 @@ func _open_hangar(level: int, hits := 0) -> void:
 		await _ticks(2)
 		_game._protection = 0.0
 	await _fell_boss()
-	await _ticks(int(Game.HANGAR_DELAY * 60.0) + 3)
+	await _ticks(int((Game.HANGAR_DELAY + Hangar.OPEN_LOCK) * 60.0) + 10)  # past the press locks too
 	await _settle()
 
 
@@ -1570,7 +1659,7 @@ func _check_boss_outcomes() -> void:
 
 	# Victory: once, with the final score, the fire stops, and replay starts wave 1.
 	var last := Levels.count()
-	var bonus := 1250  # five times the 250 of level 1
+	var bonus := 1250 + Catalog.CLEAN_BONUS  # five times the 250 of level 1, and no life lost
 	await _start_boss(3, last)
 	await _until_phase(Boss.Phase.EXPOSED)
 	_game.boss.health = 1
@@ -1585,7 +1674,7 @@ func _check_boss_outcomes() -> void:
 	_expect(not _game.restart_unlocked(), "the victory screen cannot be skipped by a held fire button")
 	_expect(_game.boss.phase == Boss.Phase.DEFEATED and _game.boss.active_pulses().is_empty(),
 			"a defeated boss leaves no pulses")
-	_expect(_hud.is_victory_shown() and _hud.game_over_text().contains("SCORE %d" % bonus),
+	_expect(_hud.is_victory_shown() and _hud.game_over_text().contains("EARNED %d CR" % bonus),
 			"the victory panel shows the final score (%s)" % _hud.game_over_text())
 	var fired := _game.guns.shots_fired
 	await _ticks(30)
@@ -1687,7 +1776,7 @@ func _expect_fresh_run(how: String) -> void:
 	_expect(_player.visible and _player_position().is_equal_approx(Vector2(0.0, -6.0)),
 			"%s brings the jet back home" % how)
 	_expect(not _hud.is_game_over_shown(), "%s hides the game-over panel" % how)
-	_expect(_hud.score_text() == "SCORE 0" and _hud.lives_text() == "LIVES 3",
+	_expect(_hud.score_text() == "CR 0" and _hud.lives_text() == "LIVES 3",
 			"%s resets the score and lives display" % how)
 	_expect(_game.crystals.active().is_empty() and not _game.guns.twin_active(),
 			"%s clears crystals and twin shots" % how)
@@ -1697,8 +1786,8 @@ func _expect_fresh_run(how: String) -> void:
 			and not _hud.is_boss_bar_shown() and _hud.stage_text() == "GET READY",
 			"%s puts the boss and its warning away (stage %s)" % [how, _hud.stage_text()])
 	_expect(_game.level == 1 and _hud.level_text() == "LEVEL 1" and _game.loadout.plane == Planes.NIGHTHAWK
-			and Upgrades.ids().all(func(id: String) -> bool: return _game.loadout.step(id) == 0),
-			"%s goes back to level 1 and the Nighthawk without upgrades" % how)
+			and Catalog.ids().all(func(id: String) -> bool: return _game.loadout.step(id) == 0),
+			"%s goes back to level 1 and the Nighthawk without gear" % how)
 
 
 ## A fresh run with no drones, no shots and no input held.
@@ -1709,6 +1798,7 @@ func _reset_run() -> void:
 	Input.action_release("roll")
 	_joystick.release()
 	_fire_button.release()
+	_game.career = Career.new()  # nothing bought or owned, and nothing on disk
 	_game.set_spawning(false)
 	_game.restart()
 	await _ticks(1)
@@ -1748,6 +1838,15 @@ func _drag_event(index: int, position: Vector2) -> void:
 ## Window pixels for a point in view units, whatever the window size.
 func _to_window(view_position: Vector2) -> Vector2:
 	return get_viewport().get_final_transform() * view_position
+
+
+## A thumb that steers: it lands on the stick's home and slides to `at` (view
+## units), the way a player steers. Landing alone never moves the jet (#57).
+## Await _settle() after it, as after _touch_event().
+func _stick_press(index: int, at: Vector2) -> void:
+	_touch_event(index, _joystick.base_centre(), true)
+	await _settle()
+	_drag_event(index, at)
 
 
 ## Lets the engine deliver the events parsed just now.

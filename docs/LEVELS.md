@@ -1,8 +1,8 @@
 # Levels, hangar, planes and the barrel roll (issues #45, #46, #47)
 
 A run is now five levels. Each one is harder than the last, and between two levels the jet
-goes into the hangar, where the player makes it better. Everything starts again with the next
-run: nothing is saved.
+goes into the hangar, where the player spends credits. A new run starts at level 1 without gear;
+the balance and the planes are kept.
 
 ```
 LEVEL 1 -> boss -> HANGAR -> LEVEL 2 -> boss -> HANGAR -> ... -> LEVEL 5 -> boss -> MISSION COMPLETE
@@ -18,11 +18,13 @@ chain and the boss. Its wave tables and times are those of level 1.
 | What | File | Tune here |
 |---|---|---|
 | The levels: names, speed, boss, waves | `scripts/levels.gd` | the `LEVELS` list; a new entry at the end is a new level |
-| What an upgrade does and how often it can be taken | `scripts/upgrades.gd` | the `TABLE` and the constants below it |
+| Gear: prices and effects | `scripts/catalog.gd` | the `GEAR` table and the constants below it |
+| The save | `scripts/career.gd` | |
+| The missiles | `scripts/missiles.gd` | the constants at the top |
 | The planes | `scripts/planes.gd` | the `TABLE`; models in [art/PLANES.md](art/PLANES.md) |
 | What the jet adds up to | `scripts/loadout.gd` | formulas only, no numbers |
 | The barrel roll | `scripts/player.gd`, `scripts/roll_button.gd` | `ROLL_TIME`, `ROLL_BOOST`, `ROLL_WAIT` |
-| The order of a run, the picks | `scripts/game.gd` | `_begin_level`, `_clear_level`, `take_off` |
+| The order of a run, buying | `scripts/game.gd` | `_begin_level`, `_clear_level`, `take_off` |
 | The hangar screen | `scripts/hangar.gd` | it draws and asks `Game`; it decides nothing |
 | Checks | `scripts/check_levels.gd`, `check_hangar.gd`, `check_roll.gd`, `check_sides.gd`, `check_diver.gd`; `tools/mission_check.cjs` in a browser | |
 
@@ -40,6 +42,8 @@ chain and the boss. Its wave tables and times are those of level 1.
   locks on stays the same, so its warning never gets shorter.
 - The waves get fuller: rows follow each other faster, their gaps move further, and Divers come
   from level 2's first wave on.
+- Snipers join at level 2 and Weavers at level 3, and each level has its own boss (WATCHER, LANCER, FAN,
+  SENTINEL, CROWN). See [MISSION.md](MISSION.md).
 - Every level has a crystal in wave 1 and one at the end of wave 3 for its boss.
 - The boss pays **250 x the level**, times the chain. The chain runs on from level to level.
 - The pools did not grow: no level has more than 24 Scouts or 4 Divers in the sky.
@@ -50,39 +54,79 @@ them), every boss fan has a gap that can be reached, and each level is harder th
 in every column above. It flies all five levels unarmed, and one whole run from GET READY to
 MISSION COMPLETE with a simple automatic pilot (`scripts/auto_pilot.gd`).
 
+## Credits (CR)
+
+Every enemy and boss pays credits, a made-up currency. The amounts are the old points: the enemy's
+bounty times the chain, and 250 x the level for a boss, times the chain. A level cleared without a
+hit (a shield blocking it counts as a hit) pays 150 CR more. What a run earned is paid into the
+balance when a level is cleared and when the run ends, lost or won, and only once.
+
 ## The hangar (#46)
 
-After a boss falls, the hangar opens. The player picks **two** upgrades after a level without a
-lost life and **one** otherwise, may change the plane, and takes off.
+It opens after a boss falls, between two levels. Before a run (the CHANGE PLANE button, first five
+seconds) and after one (the HANGAR button) it opens for planes only, so starting stays one press.
+There are no free picks: choose a tile, then press BUY or EQUIP, then CONTINUE (or FLY).
 
-| Upgrade | One step | Steps |
-|---|---|---|
-| ENGINE | 8% more speed | 3 |
-| RAPID FIRE | a tenth less time between two volleys | 3 |
-| EXTRA GUNS | 3 shots a volley instead of 2, then 5 | 2 |
-| EXTRA LIFE | one life more, at once | 3 |
-| LONG TWIN | twin shots last 3 s longer | 2 |
-| QUICK ROLL | the barrel roll is ready 0.6 s sooner | 2 |
+**Gear lasts for the run it was bought in.**
 
-- Four hangars with at most two picks are 8 picks, and there are 15 steps, so every run has to
-  choose.
-- TAKE OFF stays locked until the picks are used, so none is lost by mistake.
-- **Touch or mouse:** tap a tile. **Keyboard or gamepad:** the arrows or the stick move the white
-  frame, fire or Enter takes what is in it.
-- A fire button still held from the fight picks nothing: the menu takes presses that begin after
-  it opened.
+| Gear | CR | What it does | Most |
+|---|---|---|---|
+| ENGINE | 400 | 10% more speed | 2 |
+| HANDLING | 400 | roll ready 0.8 s sooner, 5% more speed | 1 |
+| HEAVY CANNON | 600 | bigger bolts; a hit on the boss counts twice | 1 |
+| RAPID FIRE | 500 | 12% less time between two volleys | 2 |
+| MISSILES | 750 | a straight missile leaves while you hold fire, one every 1.3 s | 1 |
+| HOMING | 650 | the missiles steer to a target; needs MISSILES | 1 |
+| SHIELD | 450 | takes one hit: no life and no chain lost | 1 at a time |
+| MAGNET | 300 | crystals within 3.5 units fly to the jet | 1 |
+| REPAIR | 600 | one life more | up to 5 lives |
 
-## The planes (#47)
+**Planes are yours for good.** Switching between owned planes is free.
 
-| Plane | Opens | Speed | Guns | Extra |
+| Plane | CR | On sale after | Speed | Guns | Extra |
+|---|---|---|---|---|---|
+| **Nighthawk** | 0 | the start | 9.0 units/s | 2, every 0.125 s | balanced |
+| **Raptor** | 1200 | level 1 | x1.15 | 12% slower fire | roll ready 0.5 s sooner |
+| **Spirit** | 3000 | level 2 | x0.88 | one gun step more | twin shots 3 s longer |
+| **SR-71 Blackbird** | 7500 | level 3 | x1.30 | 30% slower fire | roll ready 1.2 s sooner |
+
+**Why these prices.** Level 1 pays about 1300 CR to an ordinary pilot (three kills in four, one
+hit a level) and at most about 2600 to a perfect one, so the first stop is a real choice: the Raptor
+or two or three pieces of gear. Saving everything buys the SR-71 at the stop after level 3 for a good
+or perfect pilot and after level 3 or 4 for an ordinary one; a weaker pilot gets there after level 4
+or over more than one run, since the balance is kept. Gear lasts one run, so a whole ordinary run
+(about 18700 CR) still buys most of it along the way. Nothing has to be bought: the self-test wins a
+whole run without a purchase.
+
+| Pilot, saving everything | after L1 | after L2 | after L3 | after L4 |
 |---|---|---|---|---|
-| **Nighthawk** | from the start | 9.0 units/s | 2, every 0.125 s | balanced |
-| **Raptor** | after level 1 | x1.15 | 12% slower fire | roll ready 0.5 s sooner |
-| **Spirit** | after level 3 | x0.88 | one gun step more | twin shots 3 s longer |
+| perfect (every ship, no hit) | 2610 | 6690 | 11775 | 18000 |
+| ordinary (3 in 4 ships, 1 hit a level) | 1280 | 4050 | 7990 | 12760 |
+| weak (3 in 5 ships, 2 hits a level) | 985 | 2745 | 5105 | 8225 |
 
-Upgrades belong to the pilot, not to the plane: they stay when the plane changes. All planes have
-the same small hit circle (radius 0.22), so a wide one is not easier to hit. Five shots is the most
-any jet fires, so the Spirit has its guns full after one EXTRA GUNS, and the tile says so.
+All planes have the same small hit circle (radius 0.22). Planes and gear do not stack with
+themselves: the jet is worked out again from the plane and the fitted gear each time.
+
+**Controls.** Touch or mouse: tap a tile, then the button. Keyboard or gamepad: arrows or stick move
+the white frame; fire or Enter on a tile jumps to the button, and on the button it presses it. `H`
+or the gamepad's Y button opens the hangar where the button is shown. The menu takes no press for
+0.35 s after it opens or sells, so a held or double press buys nothing by accident. Between two
+levels the two buttons at the bottom wait 1 s after the menu opens (they are drawn dim until then):
+they lie under FIRE and the stick, and a tap still meant for the fight must not skip the shop.
+
+## The save
+
+`user://career.json` (in a browser: the site's own storage) keeps the balance, the owned planes, the
+chosen plane and the highest level cleared. It is written at a cleared level, at the end of a run and
+after a purchase or a change of plane, through a temporary file. A damaged file is set aside as
+`career.json.bad` and the game starts fresh with a notice. A file from a newer version is left
+alone. If nothing can be written, the game keeps the numbers until it is closed and says so.
+The self-test and screenshots never touch the real save.
+
+## Where the numbers are
+
+Prices and effects: `scripts/catalog.gd`. Planes: `scripts/planes.gd`. What the jet adds up to:
+`scripts/loadout.gd`. Missiles: `scripts/missiles.gd`. The save: `scripts/career.gd`.
 
 ## The barrel roll (#47)
 
@@ -97,11 +141,12 @@ Press `E` or `X`, `B` or `RB` on a gamepad, or the round ROLL button above FIRE.
 ## Seeing it
 
 ```
-"$GODOT" --path . --resolution 720x1280 -- --shot=out.png --level=5 --plane=raptor --guns=2 --wave=2
+"$GODOT" --path . --resolution 720x1280 -- --shot=out.png --level=5 --plane=sr71 --gear=rack,homing --wave=2
 ```
 
-Further stages: `--hangar` (after the boss of `--level`), `--hangar-ready`, `--roll`, `--victory`.
-Pictures: [the hangar](art/hangar.png), [ready to take off](art/hangar-ready.png),
+Further stages: `--hangar` (after the boss of `--level`), `--hangar-ready`, `--hangar-planes`, `--visit`,
+`--cr=2000`, `--roll`, `--victory`.
+Pictures: [the gear shop](art/hangar.png), [the planes](art/hangar-ready.png),
 [a barrel roll](art/roll.png), [the touch layout](art/touch-layout.png).
 
 ## Known limits
