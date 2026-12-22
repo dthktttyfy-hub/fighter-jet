@@ -302,6 +302,15 @@ func story_text() -> String:
 	return _story.text if _story.visible else ""
 
 
+## The caption's lines and where it is on screen; 0 and empty once it has gone.
+func story_lines() -> int:
+	return _story.get_line_count() if _story.visible else 0
+
+
+func story_rect() -> Rect2:
+	return _story.get_global_rect() if _story.visible else Rect2()
+
+
 ## The last words of the story on the victory panel, or "".
 func ending_text() -> String:
 	return _over_story.text if _over_panel.visible and _over_story.visible else ""
@@ -559,8 +568,9 @@ func _build() -> void:
 	_story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_story.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_story.offset_left = MARGIN * 2.0
-	_story.offset_right = -MARGIN * 2.0
+	# Wide enough for one line, so the caption stays between CONTROLS and the jet.
+	_story.offset_left = MARGIN * 0.5
+	_story.offset_right = -MARGIN * 0.5
 	_story.offset_top = STORY_TOP
 	_story.visible = false
 	root.add_child(_story)

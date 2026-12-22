@@ -88,6 +88,9 @@ func check_defeat() -> void:
 	_game.restart()
 	await _t._settle()
 	_t._expect(_hud.story_text() == Levels.story(1), "the next run starts at the first line again")
+	_t._expect(_hud.story_lines() == 1
+			and _hud.story_rect().position.y >= HangarButton.OPTIONS_OPENING_AREA.end.y,
+			"the opening line is one line under CONTROLS (%d)" % _hud.story_lines())
 
 
 ## The same stop with and without captions, on the same ticks.
