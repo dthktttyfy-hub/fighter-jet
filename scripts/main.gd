@@ -9,6 +9,10 @@ extends Node3D
 func _ready() -> void:
 	# In every build, so the browser checks can compare it with build.json.
 	print(BuildInfo.load_from().log_line())
+	# Every child is ready by now, so every pool and its materials exist (#32).
+	var warmup := Warmup.new()
+	add_child(warmup)
+	warmup.start(self)
 	if not OS.is_debug_build():
 		return
 	for argument in OS.get_cmdline_user_args():

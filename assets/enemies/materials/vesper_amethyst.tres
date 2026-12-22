@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "Amethyst ceramic"
+cull_mode = 2
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.5064, 0.2453, 0.5926, 1)
+metallic = 0.55
+roughness = 0.32

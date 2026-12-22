@@ -98,6 +98,9 @@ func _ready() -> void:
 func _run() -> void:
 	# Let the main scene finish its own _ready() first.
 	await get_tree().physics_frame
+	# And the warm-up squares (#32) go, so that no count of nodes starts with them in it.
+	for frame in Warmup.FRAMES + 2:
+		await get_tree().process_frame
 	# The flight checks need an empty sky; the combat checks place their own drones.
 	_check_hint_at_start()
 	_game.set_spawning(false)
@@ -222,6 +225,7 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = 60
 	Engine.max_physics_steps_per_frame = usual_steps
 	_check_clouds()
+	CheckWarmup.new(self).check()
 	_finish()
 
 
