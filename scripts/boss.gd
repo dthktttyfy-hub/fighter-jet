@@ -111,6 +111,8 @@ const LANE_COLOUR := Color(0.3, 1.0, 0.35, 0.32)
 var phase := Phase.OFF
 ## Which fight this is; see NAMES.
 var kind := "eye"
+## Where the pulse that last touched the jet was (#69).
+var hit_at := Vector2.ZERO
 ## The crown has passed half health.
 var second_phase := false
 ## The numbers of this level's boss; see configure().
@@ -377,6 +379,7 @@ func pulse_touches(at: Vector2, radius: float) -> bool:
 	for pulse in _pulses:
 		if pulse.visible and Vector2(pulse.position.x, pulse.position.y).distance_to(at) <= reach:
 			pulse.visible = false
+			hit_at = Vector2(pulse.position.x, pulse.position.y)
 			return true
 	return false
 

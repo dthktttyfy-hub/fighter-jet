@@ -12,6 +12,7 @@ const STANDARD := "standard"
 const FINE := "fine"
 const RESET := "reset"
 const BACK := "back"
+const SYMBOLS := "symbols"
 
 const PAD := Rect2(140.0, 180.0, 440.0, 420.0)
 const COVER := Color(0.03, 0.05, 0.1, 0.98)
@@ -25,6 +26,7 @@ const SOFT := Color(0.72, 0.82, 0.95)
 var areas: Dictionary[String, Rect2] = {
 	STANDARD: Rect2(32.0, 690.0, 321.0, 96.0),
 	FINE: Rect2(367.0, 690.0, 321.0, 96.0),
+	SYMBOLS: Rect2(32.0, 890.0, 321.0, 96.0),
 	RESET: Rect2(32.0, 1130.0, 321.0, 96.0),
 	BACK: Rect2(367.0, 1130.0, 321.0, 96.0),
 }
@@ -72,7 +74,7 @@ static func reading_text(vector: Vector2) -> String:
 
 
 func rows() -> Array[Array]:
-	return [[STANDARD, FINE], [RESET, BACK]]
+	return [[STANDARD, FINE], [SYMBOLS], [RESET, BACK]]
 
 
 func _process(_delta: float) -> void:
@@ -148,6 +150,8 @@ func _press_item(id: String) -> void:
 			_game.settings.choose("fine", false)
 		FINE:
 			_game.settings.choose("fine", true)
+		SYMBOLS:
+			_game.settings.choose("bold_symbols", not _game.settings.bold_symbols)
 		RESET:
 			_game.settings.reset()
 		BACK:
@@ -202,17 +206,19 @@ func _draw() -> void:
 	_draw_choice(FINE, "FINE", _game.settings.fine)
 	_text("Fine moves the jet more gently over the first half of the stick.", Vector2(0.0, 822.0), size.x, 20, SOFT)
 	_text("Full speed is the same. Keyboard and gamepad are not changed.", Vector2(0.0, 850.0), size.x, 20, SOFT)
+	_draw_choice(SYMBOLS, "BOLD SYMBOLS: %s" % ("ON" if _game.settings.bold_symbols else "OFF"),
+			_game.settings.bold_symbols, 26)
 	_draw_choice(RESET, "RESET", false)
 	_draw_choice(BACK, "BACK", false)
 
 
-func _draw_choice(id: String, label: String, chosen: bool) -> void:
+func _draw_choice(id: String, label: String, chosen: bool, font_size := 30) -> void:
 	var at_cursor := _show_cursor and _cursor == id
 	_box.bg_color = ITEM
 	_box.border_color = Color.WHITE if at_cursor else (GOLD if chosen else ACCENT)
 	_box.set_border_width_all(5 if at_cursor or chosen else 2)
 	draw_style_box(_box, areas[id])
-	_text(label, areas[id].position + Vector2(0.0, 60.0), areas[id].size.x, 30, GOLD if chosen else Color.WHITE)
+	_text(label, areas[id].position + Vector2(0.0, 60.0), areas[id].size.x, font_size, GOLD if chosen else Color.WHITE)
 
 
 func _text(text: String, at: Vector2, width: float, font_size: int, colour: Color) -> void:

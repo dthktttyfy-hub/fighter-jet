@@ -54,6 +54,23 @@ starts the run afresh.
 - Keyboard and gamepad are not changed. With them, open the screen from the hangar: move to
   CONTROLS, press fire, and press `H` or gamepad `Y` to go back.
 
+## Pickups and hits
+
+Each pickup sits in an outlined badge of its own shape, so you can tell them apart without colour:
+
+| Pickup | Badge | What it does |
+|---|---|---|
+| Crystal | Diamond | Twin shots for 8 s |
+| Lance | Triangle | A piercing shot for a while |
+| EMP | Hexagon | Clears every hostile shot in the air, once |
+
+When something hits the jet, an arrow shows for a moment on the side it came from, with a symbol of
+what struck: a triangle for a ship, a dot for a shot, a ring for a boss pulse, a square for the
+boss itself. If your shield took the hit, a broken shield shows above the jet.
+
+**Bold symbols**, on the CONTROLS screen, makes badges thicker and hit marks white, larger and
+still, and stops the crystal spinning.
+
 ## Pause
 
 - **Ways to pause:** the pause icon, `Esc`, `P` or the gamepad's `Start`.
@@ -129,7 +146,7 @@ below HANGAR on the panel after a run. It lists all five bosses; the ones you ha
 - `career.json`: credits, owned planes, the equipped plane and the best level cleared. Same as
   before; older saves load unchanged.
 - `encounters.json`: which bosses you have met, for practice only.
-- `settings.json`: your choice on the controls screen. If it cannot be read, the stick is Standard.
+- `settings.json`: your choices on the controls screen. If it cannot be read, they are the defaults.
 
 In a browser they all live in the site's own storage. Clearing the site's data resets them.
 

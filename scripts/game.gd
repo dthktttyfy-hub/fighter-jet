@@ -82,6 +82,9 @@ signal practice_menu_opened
 signal practice_ended(won: bool)
 ## The preflight screen is open (#68).
 signal options_opened
+## Something hit the jet: where it was, what it was (HitMarks names them) and
+## whether the shield took it (#69).
+signal struck(from: Vector2, source: String, absorbed: bool)
 
 enum State { PLAYING, HANGAR, GAME_OVER, VICTORY, PRACTICE_MENU, PRACTICE_OVER, OPTIONS }
 
@@ -177,6 +180,8 @@ func _ready() -> void:
 	enemies.build(self)
 	guns.build(self)
 	crystals.build(self)
+	crystals.set_bold(settings.bold_symbols)
+	settings.changed.connect(func() -> void: crystals.set_bold(settings.bold_symbols))
 	effects.build(self)
 	missiles.build(self)
 	_build_shield()
@@ -873,13 +878,15 @@ func _resolve_contacts() -> void:
 		# The ship breaks up on the jet; the player earns nothing for it.
 		ship.remove()
 		effects.start(ship.at(), 1.0)
-		_take_hit()
+		_take_hit(ship.at(), HitMarks.SHIP)
 		return
 	if enemies.bolt_touches(player_at, _player_radius):
-		_take_hit()
+		_take_hit(enemies.hit_at, HitMarks.SHOT)
 		return
-	if boss.pulse_touches(player_at, _player_radius) or boss.body_touches(player_at, _player_radius):
-		_take_hit()
+	if boss.pulse_touches(player_at, _player_radius):
+		_take_hit(boss.hit_at, HitMarks.PULSE)
+	elif boss.body_touches(player_at, _player_radius):
+		_take_hit(Vector2(boss.position.x, boss.position.y), HitMarks.BOSS)
 
 
 ## The lance starts its time; the EMP clears every hostile shot in the air, once.
@@ -896,8 +903,10 @@ func _use_weapon(kind: String) -> void:
 
 
 ## The shield takes the hit if there is one: no life, chain and clean level are kept.
-func _take_hit() -> void:
-	if loadout.step(Catalog.SHIELD) > 0:
+func _take_hit(from: Vector2, source: String) -> void:
+	var shielded := loadout.step(Catalog.SHIELD) > 0
+	struck.emit(from, source, shielded)
+	if shielded:
 		loadout.remove(Catalog.SHIELD)
 		_protection = PROTECTION_TIME
 		print("RUN shield lives=%d" % lives)

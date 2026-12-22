@@ -58,6 +58,7 @@ var _banner: Label
 var _twin: Label
 var _lance: Label
 var _alert: Label
+var _marks: HitMarks
 var _boss_bar: Control
 var _boss_fill: ColorRect
 var _hint_left := HINT_TIME
@@ -76,6 +77,9 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
 	_game = get_node(game_path) as Game
+	# Under the texts and the panels, over the red edge glow.
+	_marks = HitMarks.new(_game)
+	_glow.add_sibling(_marks)
 	_game.score_changed.connect(_on_score_changed)
 	_game.lives_changed.connect(_on_lives_changed)
 	_game.player_hit.connect(_on_player_hit)
@@ -108,6 +112,7 @@ func _process(delta: float) -> void:
 		_footer.visible = true
 		return
 	_update_mission_display(delta)
+	_marks.step(delta)
 	if _hint.visible:
 		_hint_left -= delta
 		_hint.modulate.a = clampf(_hint_left, 0.0, 1.0)
@@ -273,6 +278,10 @@ func footer_rect() -> Rect2:
 	var box := _footer.get_global_rect()
 	var width := minf(_footer.get_minimum_size().x, box.size.x)
 	return Rect2(box.position.x + (box.size.x - width) / 2.0, box.position.y, width, box.size.y)
+
+
+func hit_marks() -> HitMarks:
+	return _marks
 
 
 func hit_glow() -> float:

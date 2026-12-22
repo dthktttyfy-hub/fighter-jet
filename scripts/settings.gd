@@ -11,6 +11,8 @@ const PATH := "user://settings.json"
 
 ## The touch stick's curve (#68): false is Standard, true is Fine.
 var fine := false
+## Pickup badges and hit marks white, larger and standing still (#69).
+var bold_symbols := false
 
 ## Empty keeps everything in memory only.
 var _path := ""
@@ -61,7 +63,7 @@ func save() -> bool:
 
 
 func _names() -> Array[String]:
-	return ["fine"]
+	return ["fine", "bold_symbols"]
 
 
 ## Each setting is taken on its own, and only as a true or false.

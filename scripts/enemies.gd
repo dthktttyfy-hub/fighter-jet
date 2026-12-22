@@ -23,6 +23,8 @@ var ships: Array[Enemy] = []
 ## How fast this level's ships are: a factor on the speed of a Scout and of a dive.
 ## Game sets it when a level starts; it counts for ships launched after that.
 var pace := 1.0
+## Where the bolt that last touched the jet was (#69).
+var hit_at := Vector2.ZERO
 
 var _scouts: Array[Scout] = []
 var _divers: Array[Diver] = []
@@ -138,6 +140,7 @@ func bolt_touches(at: Vector2, radius: float) -> bool:
 		if bolt.visible and Vector2(bolt.position.x, bolt.position.y).distance_to(at) \
 				<= radius + BOLT_RADIUS:
 			bolt.visible = false
+			hit_at = Vector2(bolt.position.x, bolt.position.y)
 			return true
 	return false
 

@@ -52,7 +52,8 @@ func _requested_path() -> String:
 ## and "--victory" (always the last level). "--hangar" (after the boss of the level),
 ## "--roll" (leaning into a barrel roll), "--hangar-ready" (some gear bought),
 ## "--hangar-planes" (the planes tab) and "--visit" (the hangar before a run).
-## "--card" (the next boss's diagram), "--pause", "--practice", "--practice-over" and
+## "--pickups" (the three badges) and "--hit" (a shield breaking), with "--bold" for
+## bold symbols, "--card" (the next boss's diagram), "--pause", "--practice", "--practice-over" and
 ## "--landmark" (the level's landmark, with no ships).
 ## Before any of them: "--level=2" starts that level, "--plane=sr71" changes the
 ## jet, "--gear=rack,homing" fits gear, "--cr=2000" sets the balance, and "--muted" turns the sound off. The jet gets many
@@ -119,6 +120,23 @@ func _stage_combat() -> void:
 		game.enemies.launch_scout(Vector2(2.0, 6.0))
 		game.enemies.launch_scout(Vector2(0.0, 8.5), 0.0, true)
 		await get_tree().create_timer(0.1).timeout
+	elif args.has("--pickups") or args.has("--hit"):
+		game.set_spawning(false)
+		game.clear_field()
+		game.lives = 1000
+		if args.has("--bold"):
+			game.settings.choose("bold_symbols", true)
+		var jet := get_parent().get_node("Playfield/Player") as Node3D
+		var at := Vector2(jet.position.x, jet.position.y)
+		if args.has("--pickups"):
+			game.crystals.drop(at + Vector2(-2.6, 4.0))
+			game.crystals.drop_weapon(at + Vector2(0.0, 4.0), Crystals.LANCE)
+			game.crystals.drop_weapon(at + Vector2(2.6, 4.0), Crystals.EMP)
+			await get_tree().create_timer(0.2).timeout
+		else:
+			game.loadout.upgrade(Catalog.SHIELD)
+			game.enemies.launch_scout(at + Vector2(0.5, 0.2))
+			await get_tree().create_timer(0.15).timeout
 	elif args.has("--twin"):
 		game.set_spawning(false)
 		game.clear_field()
