@@ -29,7 +29,10 @@ GET READY -> WAVE 1 -> breather -> WAVE 2 -> breather -> WAVE 3 -> breather -> B
 | Sound volumes, importance, voices; the sounds; the mute button | `scripts/sound_fx.gd`, `tools/make_sounds.py`, `scripts/mute_button.gd` | the `SoundFx.SOUNDS` table; see [SOUND.md](SOUND.md) |
 | Win, loss, lives, score rules | `scripts/game.gd` | `START_LIVES`, `PROTECTION_TIME`, `BOSS_SCORE` |
 | Wave banner, twin timer, boss bar, victory panel | `scripts/hud.gd` | |
-| Checks | `scripts/self_test.gd` and its parts `check_*.gd`; in a browser `tools/play_check.cjs` and `tools/mission_check.cjs` | |
+| Checks: the runner, its helpers and the order | `scripts/self_test.gd` | `_run()` |
+| Checks: the jet, the touch stick, firing and hits, the waves, the first boss | `scripts/check_flight.gd`, `check_touch.gd`, `check_combat.gd`, `check_mission.gd`, `check_boss.gd` | the constants at the top |
+| Checks: everything added later, one file per topic | the other `scripts/check_*.gd` | |
+| Checks in a browser | `tools/play_check.cjs` and `tools/mission_check.cjs` | |
 
 `Mission` knows nothing about nodes. It only emits `scout_requested(at, sway, carrier)`, `diver_requested(x)`,
 `wave_started`, `breather_started` and `boss_called`, and `Game` launches the ships from the `Enemies` pool.
@@ -149,7 +152,7 @@ Pictures: [4 kills](art/chain-4.png), [x2](art/chain-10.png), [x3](art/chain-25.
   volley, drawn in cyan). Cadence is unchanged. The Architect accepted this reading.
 - **The wave 3 crystal is for the boss.** A bot that keeps the jet at its normal height and picks
   the crystal up leaves **2.37 s** of twin shot when the eye first opens (needs at least 2.0 s of
-  the 3.0 s opening; the check is `_check_crystal_reaches_boss`). Before the retune it left 0.40 s.
+  the 3.0 s opening; the check is `check_crystal_reaches_boss` in `scripts/check_mission.gd`). Before the retune it left 0.40 s.
   Three timings produce this: the crystal falls at 3.0 (was 3.5), the boss enters in 1.6 s (was
   2.5) and the breather before it is 2.0 s (was 2.5).
 

@@ -22,7 +22,7 @@ Movement, hit tests, scoring and the pool are unchanged: only how the drone look
 - The `Scout` node keeps the position, the visible flag and the hit circle (`Scout.RADIUS` 0.55). The ship is
   1.22 wide and 0.93 long, inside the old 1.3 x 1.1 footprint, so the wings reach slightly past the hit circle.
   That is deliberate: shots and contact stay forgiving to the player.
-- The self-test (`_check_drone_look`) checks that a scout has the model, the glowing eye, and the footprint.
+- The self-test (`check_drone_look` in `scripts/check_combat.gd`) checks that a scout has the model, the glowing eye, and the footprint.
 
 ## Making the next enemy
 

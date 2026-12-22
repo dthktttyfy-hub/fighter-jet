@@ -36,7 +36,7 @@ on the real aircraft: across the wing, behind the nose, height.
    `raptor.glb.import` does.
 3. Add a row to `Planes.TABLE` in `scripts/planes.gd`. `exhaust_at` is the middle of the exhaust slot
    on the positive side; the glow is mirrored to the other side.
-4. Add its numbers to the tables in `scripts/check_hangar.gd` and `WINGSPANS` in `scripts/self_test.gd`.
+4. Add its numbers to the tables in `scripts/check_hangar.gd` and `WINGSPANS` in `scripts/check_flight.gd`.
    The self-test then checks its size, triangles, surfaces, that it flies nose up and canopy to the
    camera, and that the glow sits on its exhaust.
 

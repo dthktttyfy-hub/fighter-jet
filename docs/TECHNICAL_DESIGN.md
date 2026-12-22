@@ -52,7 +52,10 @@ fighter-jet/
 │   ├── touch_joystick.gd, fire_button.gd, roll_button.gd
 │   ├── player.gd
 │   ├── camera_shake.gd
-│   └── self_test.gd, check_*.gd, screenshot.gd   # debug-only, see §9
+│   ├── self_test.gd              # debug-only: starts the checks in order, counts them, prints the result, see §9
+│   ├── check_flight.gd, check_touch.gd, check_combat.gd, check_mission.gd, check_boss.gd   # debug-only: the core checks
+│   ├── check_*.gd                # debug-only: the other checks, one file per topic
+│   └── screenshot.gd             # debug-only
 ├── assets/
 │   ├── models/*.glb
 │   └── materials/*.tres
@@ -357,7 +360,11 @@ a base class. Anything that moves keeps `from`, where it was at the start of the
 `Game.sweep_hits` is the one swept test. `Playfield` owns the top and bottom lines of the field, and
 `Scout` owns its radius, so nothing has to be kept equal by hand.
 
-Each milestone extends `scripts/self_test.gd` with the behaviour it adds. M2 added firing
+Each milestone extends the self-test with the behaviour it adds. `scripts/self_test.gd` is only the runner:
+the start, the order of the checks, the helpers they share and the result. The checks are in
+`scripts/check_*.gd`, one file per topic: `check_flight.gd` (the jet), `check_touch.gd` (the stick),
+`check_combat.gd` (firing, hits, crystals), `check_mission.gd` (the waves), `check_boss.gd` (the first boss),
+and one for each feature since. M2 added firing
 (rate, muzzles, pool bounds, recycling), kills scored once, misses, escapes, contact and
 protection, game over, every restart path, touch steering and firing together, focus loss,
 and the whole mission. Most checks stop the mission and place their ships
@@ -386,7 +393,7 @@ reproducible spawn pattern while tuning.
 | Frame time | ≤ 16.6 ms sustained (60 fps), measured with Godot's own monitor |
 | Draw calls | < 150 |
 | Total triangles on screen | < 150 k |
-| Live nodes | < 520 |
+| Live nodes | < 560 |
 | Lights | 1 directional, shadows **off** (engine glow is additive halos, not lights) |
 | Post-processing | none in v1 (glow and bloom are the first things to add if there is budget) |
 

@@ -160,15 +160,16 @@ func check_gear_and_planes() -> void:
 			await _expect_jet("%s level %d" % [id, step + 1], UPGRADED[id][step])
 
 	var radius: float = _t._player_radius_for_tests()
+	var flight := CheckFlight.new(_t)
 	var nodes: int = _t.get_tree().get_node_count()
 	var meshes := {}
 	for id: String in PLANES:
 		await _t._reset_run()
 		_game.loadout.plane = id
 		await _expect_jet("the %s" % id, PLANES[id])
-		_t._check_model(id)
-		_t._check_exhaust_glow()
-		meshes[_t._airframe().mesh] = true
+		flight.check_model(id)
+		flight.check_exhaust_glow()
+		meshes[flight.airframe().mesh] = true
 		_t._expect(_t._player_radius_for_tests() == radius, "the %s has the same hit circle" % id)
 	_t._expect(meshes.size() == 5, "every plane has its own model")
 	_t._expect(_t.get_tree().get_node_count() == nodes, "changing planes adds no node")
