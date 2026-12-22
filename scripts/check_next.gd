@@ -233,7 +233,9 @@ func check_card() -> void:
 	await _t._reset_run()
 	_expect(_game.visit_hangar(), "the hangar opens before a run")
 	await _t._ticks(2)
-	_expect(_hangar.next_boss_level() == 0 and _hangar.rows()[0] == [Hangar.TAB_PLANES],
+	# The first row of a visit is the receipt, the planes tab and the controls (#67, #68).
+	_expect(_hangar.next_boss_level() == 0 and _hangar.rows()[0] == [Hangar.RECEIPT, Hangar.TAB_PLANES, Hangar.OPTIONS]
+			and not _hangar.rows().any(func(row: Array) -> bool: return row.has(Hangar.NEXT)),
 			"a visit has no card")
 	await _t._reset_run()
 
