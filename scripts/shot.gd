@@ -6,6 +6,8 @@ extends MeshInstance3D
 
 ## Where the shot was at the start of the current tick, on the gameplay plane.
 var from := Vector2.ZERO
+## Sideways units a second; only the SPREAD module gives a shot any (#74).
+var drift := 0.0
 
 
 func at() -> Vector2:

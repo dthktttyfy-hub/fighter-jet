@@ -7,6 +7,9 @@ extends Control
 ## RECEIPT and CONTROLS, beside the tabs for keyboard and gamepad, show what moved
 ## the balance and open the preflight screen.
 ##
+## MODULE, after the gear, opens the two weapon modules with a picture of where the
+## bolts would go (#74). One is chosen there and bought with the button at the bottom.
+##
 ## Planes come in pages of four. The one under the cursor turns above the menu and is
 ## compared with the equipped one (scripts/plane_compare.gd).
 ##
@@ -19,6 +22,15 @@ extends Control
 const TAB_GEAR := "tab_gear"
 const TAB_PLANES := "tab_planes"
 const ACTION := "action"
+## The gear tab's last tile and the way out of the panel it opens (#74).
+const MODULE := "module"
+const MODULE_BACK := "module_back"
+const MODULE_AREA := Rect2(32.0, 538.0, 656.0, 574.0)
+const MODULE_CARDS: Dictionary[String, Rect2] = {
+	Catalog.FOCUS: Rect2(48.0, 596.0, 304.0, 412.0),
+	Catalog.SPREAD: Rect2(368.0, 596.0, 304.0, 412.0),
+}
+const MODULE_BACK_AREA := Rect2(190.0, 1016.0, 340.0, 88.0)
 const TAKE_OFF := "take_off"
 ## The card about the next boss, between two levels only (#61). A tap opens its
 ## attack diagram and another tap closes it; CONTINUE works either way.
@@ -87,6 +99,8 @@ var focus := Catalog.ENGINE
 var expanded := false
 ## True while the receipt covers the shop.
 var receipt_open := false
+## True while the weapon modules cover the shop.
+var modules_open := false
 ## The page of planes that is shown, from 0.
 var page := 0
 
@@ -184,11 +198,13 @@ func rows() -> Array[Array]:
 		return [[NEXT], [TAKE_OFF]]
 	if receipt_open:
 		return [[RECEIPT], [TAKE_OFF]]
+	if modules_open:
+		return [[Catalog.FOCUS, Catalog.SPREAD], [MODULE_BACK], [ACTION, TAKE_OFF]]
 	var found: Array[Array] = [[RECEIPT, TAB_PLANES, OPTIONS] if _game.is_visiting()
 			else [RECEIPT, TAB_GEAR, TAB_PLANES, OPTIONS]]
 	if next_boss_level() > 0:
 		found.push_front([NEXT])
-	var ids: Array = Catalog.ids() if tab == TAB_GEAR else page_ids()
+	var ids: Array = Catalog.ids() + [MODULE] if tab == TAB_GEAR else page_ids()
 	for i in range(0, ids.size(), 2):
 		found.append(ids.slice(i, i + 2))
 	if tab == TAB_PLANES and page_count() > 1:
@@ -208,6 +224,9 @@ func action_text() -> String:
 		"locked": return "LOCKED: CLEAR LEVEL %d" % Planes.TABLE[focus]["opens_after"]
 		"needs": return "NEEDS %s" % Catalog.title(Catalog.GEAR[focus]["needs"])
 		"full": return "FITTED" if focus != Catalog.REPAIR else "LIVES FULL"
+		"early": return "AFTER LEVEL %d" % Catalog.MODULE_OPENS_AFTER
+		"other": return "ONE MODULE A RUN"
+		"single": return "ONE STREAM ONLY"
 	return ""
 
 
@@ -215,7 +234,20 @@ func action_text() -> String:
 func detail_text() -> String:
 	if Planes.TABLE.has(focus):
 		return "%s: %s. Yours for good." % [Planes.TABLE[focus]["title"], Planes.TABLE[focus]["feel"]]
+	if Catalog.MODULES.has(focus):
+		if _game.loadout.is_single_stream():
+			return "%s fires one stream: nothing for a module to move." % Planes.TABLE[_game.loadout.plane]["title"]
+		return "%s: %s. This run only." % [Catalog.title(focus), Catalog.MODULES[focus]["effect"]]
 	return "%s: %s. This run only." % [Catalog.GEAR[focus]["title"], Catalog.GEAR[focus]["effect"]]
+
+
+## What the MODULE tile says on its right.
+func module_tag() -> String:
+	if _game.loadout.module != "":
+		return "RESTING" if _game.loadout.is_single_stream() else "FITTED"
+	if _game.level < Catalog.MODULE_OPENS_AFTER:
+		return "LEVEL %d" % Catalog.MODULE_OPENS_AFTER
+	return "ONE STREAM" if _game.loadout.is_single_stream() else "%d CR" % Catalog.price(Catalog.FOCUS)
 
 
 func _can_act() -> bool:
@@ -241,6 +273,9 @@ func _press(at: Vector2) -> void:
 				_cursor = id
 				_press_item(id, false)
 				return
+	# A tap beside the modules' cards and buttons closes them.
+	if modules_open and _lock == 0.0:
+		_close_modules()
 
 
 func _press_item(id: String, by_key: bool) -> void:
@@ -252,6 +287,8 @@ func _press_item(id: String, by_key: bool) -> void:
 		var done := false
 		if Planes.TABLE.has(focus):
 			done = _game.choose_plane(focus) if _game.career.owns(focus) else _game.buy_plane(focus)
+		elif Catalog.MODULES.has(focus):
+			done = _game.buy_module(focus)
 		else:
 			done = _game.buy_gear(focus)
 		if done:
@@ -262,6 +299,12 @@ func _press_item(id: String, by_key: bool) -> void:
 		receipt_open = not receipt_open
 	elif id == OPTIONS:
 		_game.open_options()
+	elif id == MODULE:
+		modules_open = true
+		_look_at(_game.loadout.module if _game.loadout.module != "" else Catalog.FOCUS)
+		_cursor = focus
+	elif id == MODULE_BACK:
+		_close_modules()
 	elif id == TAB_GEAR or id == TAB_PLANES:
 		_open_tab(id)
 	elif id == PAGE_BACK or id == PAGE_ON:
@@ -279,6 +322,13 @@ func _open_tab(id: String) -> void:
 	_look_at(Catalog.ENGINE if tab == TAB_GEAR else _game.loadout.plane)
 	if tab == TAB_PLANES:
 		page = Planes.ids().find(focus) / PAGE_SIZE
+
+
+func _close_modules() -> void:
+	modules_open = false
+	_look_at(Catalog.ENGINE)
+	_cursor = MODULE
+	queue_redraw()
 
 
 ## Chooses what the button and the comparison are about.
@@ -324,7 +374,7 @@ func _move_cursor(across: int, down: int) -> void:
 		if _cursor != RECEIPT:
 			receipt_open = false
 		# Moving over an item chooses it, so the button below is about it.
-		if areas.has(_cursor) and (Catalog.GEAR.has(_cursor) or Planes.TABLE.has(_cursor)):
+		if Catalog.GEAR.has(_cursor) or Catalog.MODULES.has(_cursor) or Planes.TABLE.has(_cursor):
 			_look_at(_cursor)
 	_show_cursor = true
 	queue_redraw()
@@ -333,6 +383,7 @@ func _move_cursor(across: int, down: int) -> void:
 func _on_hangar_opened() -> void:
 	expanded = false
 	receipt_open = false
+	modules_open = false
 	_open_tab(TAB_PLANES if _game.is_visiting() else TAB_GEAR)
 	_cursor = focus
 	visible = true
@@ -344,7 +395,7 @@ func _on_hangar_opened() -> void:
 func _lay_out() -> void:
 	areas[TAB_GEAR] = Rect2(Vector2(MARGIN, TABS_TOP), TAB_SIZE)
 	areas[TAB_PLANES] = Rect2(Vector2(MARGIN + TAB_SIZE.x + GAP, TABS_TOP), TAB_SIZE)
-	var gear := Catalog.ids()
+	var gear := Catalog.ids() + [MODULE]
 	for i in gear.size():
 		areas[gear[i]] = Rect2(Vector2(MARGIN + (i % 2) * (TILE.x + GAP), ITEMS_TOP + (i / 2) * (TILE.y + 8.0)), TILE)
 	var planes := Planes.ids()
@@ -356,6 +407,9 @@ func _lay_out() -> void:
 	areas[NEXT] = NEXT_AREA
 	areas[RECEIPT] = RECEIPT_BUTTON
 	areas[OPTIONS] = OPTIONS_BUTTON
+	for id: String in MODULE_CARDS:
+		areas[id] = MODULE_CARDS[id]
+	areas[MODULE_BACK] = MODULE_BACK_AREA
 	areas[ACTION] = ACTION_AREA
 	areas[TAKE_OFF] = TAKE_OFF_AREA
 
@@ -392,12 +446,15 @@ func _draw() -> void:
 	if tab == TAB_GEAR:
 		for id in Catalog.ids():
 			_draw_gear(id)
+		_draw_module_tile()
 	else:
 		for id: String in page_ids():
 			_draw_plane(id)
 		if page_count() > 1:
 			_draw_pager()
 		_draw_compare()
+	if modules_open:
+		_draw_modules()
 	var ready := _bottom_lock == 0.0
 	_draw_box(ACTION, BUY if _can_act() and ready else ITEM_DIM, Color.TRANSPARENT)
 	_text(action_text(), Vector2(ACTION_AREA.position.x, ACTION_AREA.position.y + 62.0), ACTION_AREA.size.x, 30,
@@ -470,6 +527,42 @@ func _draw_gear(id: String) -> void:
 	elif why == "needs":
 		tag = "LOCKED"
 	_text_right(tag, area.position + Vector2(area.size.x - 14.0, 36.0), 22, GOLD if open else TEXT_DIM)
+
+
+func _draw_module_tile() -> void:
+	var area := areas[MODULE]
+	var held := _game.loadout.module
+	var open := held != "" or _game.why_not(Catalog.FOCUS) in ["", "short"]
+	_draw_box(MODULE, ITEM if open else ITEM_DIM, Color.TRANSPARENT)
+	var title := "MODULE" if held == "" else Catalog.title(held)
+	_text(title, area.position + Vector2(14.0, 36.0), -1.0, 24, TEXT if open else TEXT_DIM)
+	_text("focus or spread" if held == "" else str(Catalog.MODULES[held]["effect"]),
+			area.position + Vector2(14.0, 70.0), -1.0, 20, TEXT_SOFT if open else TEXT_DIM)
+	_text_right(module_tag(), area.position + Vector2(area.size.x - 14.0, 36.0), 20, GOLD if open else TEXT_DIM)
+
+
+## The two modules over the shop, each with this jet's bolts drawn both ways.
+func _draw_modules() -> void:
+	_box.bg_color = Color(0.04, 0.06, 0.12)
+	_box.border_color = ACCENT
+	_box.set_border_width_all(3)
+	draw_style_box(_box, MODULE_AREA)
+	_text("ONE MODULE A RUN", Vector2(MODULE_AREA.position.x, 576.0), MODULE_AREA.size.x, 26, TEXT)
+	for id: String in MODULE_CARDS:
+		var area := areas[id]
+		var row: Dictionary = Catalog.MODULES[id]
+		_draw_box(id, ITEM, GOLD if focus == id else Color.TRANSPARENT)
+		_text(row["title"], area.position + Vector2(0.0, 38.0), area.size.x, 30, TEXT)
+		_text(row["use"], area.position + Vector2(0.0, 66.0), area.size.x, 20, TEXT_SOFT)
+		ModulePreview.draw(self, Vector2(area.get_center().x, area.end.y - 60.0), _game.loadout, id)
+		var state := "%d CR" % row["price"]
+		if _game.loadout.module == id:
+			state = "FITTED"
+		elif _game.loadout.is_single_stream():
+			state = "no effect on this plane"
+		_text(state, Vector2(area.position.x, area.end.y - 14.0), area.size.x, 22, GOLD)
+	_draw_box(MODULE_BACK, ITEM, ACCENT)
+	_text("BACK TO GEAR", MODULE_BACK_AREA.position + Vector2(0.0, 54.0), MODULE_BACK_AREA.size.x, 26, TEXT)
 
 
 func _draw_plane(id: String) -> void:

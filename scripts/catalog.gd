@@ -34,6 +34,20 @@ const GEAR: Dictionary[String, Dictionary] = {
 	REPAIR: {"title": "REPAIR", "effect": "+1 life", "price": 600, "steps": 1},
 }
 
+## A weapon module (#74): one a run, one of two, on sale once this level is cleared.
+## It moves only the guns off the middle of the jet and changes neither how many bolts
+## leave nor what one does. The lance and the missiles are left alone.
+const FOCUS := "focus"
+const SPREAD := "spread"
+const MODULE_OPENS_AFTER := 2
+## FOCUS brings the outer guns this much of the way in; SPREAD tilts their bolts out.
+const FOCUS_SCALE := 0.4
+const SPREAD_DEGREES := 9.0
+const MODULES: Dictionary[String, Dictionary] = {
+	FOCUS: {"title": "FOCUS", "effect": "outer guns close in", "use": "for a boss", "price": 600},
+	SPREAD: {"title": "SPREAD", "effect": "outer guns angle out", "use": "for crossing waves", "price": 600},
+}
+
 ## Paid on top of the boss bounty for a level with no life lost.
 const CLEAN_BONUS := 150
 const MAX_LIVES := 5
@@ -54,8 +68,14 @@ static func ids() -> Array[String]:
 
 
 static func price(id: String) -> int:
-	return int(Planes.TABLE[id]["price"] if Planes.TABLE.has(id) else GEAR[id]["price"])
+	return int(_row(id)["price"])
 
 
 static func title(id: String) -> String:
-	return Planes.TABLE[id]["title"] if Planes.TABLE.has(id) else GEAR[id]["title"]
+	return _row(id)["title"]
+
+
+static func _row(id: String) -> Dictionary:
+	if Planes.TABLE.has(id):
+		return Planes.TABLE[id]
+	return MODULES[id] if MODULES.has(id) else GEAR[id]

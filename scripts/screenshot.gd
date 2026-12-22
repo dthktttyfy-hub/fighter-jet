@@ -52,7 +52,8 @@ func _requested_path() -> String:
 ## and "--victory" (always the last level). "--boss-enter" (the boss half unfolded),
 ## "--boss-wreck" (going dark after the last hit). "--hangar" (after the boss of the level),
 ## "--roll" (leaning into a barrel roll), "--hangar-ready" (some gear bought),
-## "--hangar-planes" (the planes tab) and "--visit" (the hangar before a run).
+## "--hangar-planes" (the planes tab), "--hangar-modules" (the weapon modules, after
+## "--level=2") and "--visit" (the hangar before a run).
 ## "--pickups" (the three badges) and "--hit" (a shield breaking), with "--bold" for
 ## bold symbols, "--rescue" (a pod in its gap), "--card" (the next boss's diagram), "--pause", "--practice", "--practice-over" and
 ## "--landmark" (the level's landmark, with no ships).
@@ -172,7 +173,8 @@ func _stage_combat() -> void:
 		game.skip_to_level(Levels.count())
 		await _beat_boss(game)
 		await get_tree().create_timer(Game.RESTART_LOCKOUT + 0.3).timeout
-	elif args.has("--hangar") or args.has("--hangar-ready") or args.has("--hangar-planes"):
+	elif args.has("--hangar") or args.has("--hangar-ready") or args.has("--hangar-planes") \
+			or args.has("--hangar-modules"):
 		await _beat_boss(game)
 		await _until(game.is_hangar_open)
 		var menu := get_parent().get_node("Hangar/Menu") as Hangar
@@ -183,6 +185,9 @@ func _stage_combat() -> void:
 		if args.has("--hangar-planes"):
 			menu.tab = Hangar.TAB_PLANES
 			menu.focus = Planes.RAPTOR
+		if args.has("--hangar-modules"):
+			menu.modules_open = true
+			menu.focus = Catalog.SPREAD
 		await get_tree().create_timer(0.2).timeout
 	elif args.has("--card"):
 		await _beat_boss(game)

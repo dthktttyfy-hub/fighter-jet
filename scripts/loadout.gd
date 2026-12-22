@@ -9,6 +9,8 @@ extends RefCounted
 ## back and forth can never stack anything.
 
 var plane := Planes.NIGHTHAWK
+## The weapon module bought this run (#74), or "".
+var module := ""
 
 var _steps: Dictionary[String, int] = {}
 
@@ -16,6 +18,7 @@ var _steps: Dictionary[String, int] = {}
 ## The start of a run: the given plane without gear.
 func reset(with_plane := Planes.NIGHTHAWK) -> void:
 	plane = with_plane
+	module = ""
 	_steps.clear()
 
 
@@ -45,6 +48,7 @@ func remove(id: String) -> void:
 func with_plane(id: String) -> Loadout:
 	var other := without_gear(id)
 	other._steps = _steps.duplicate()
+	other.module = module
 	return other
 
 
@@ -64,6 +68,16 @@ func speed() -> float:
 ## Whether this plane fires in bursts.
 func is_burst() -> bool:
 	return Planes.TABLE[plane].get("burst", false)
+
+
+## A plane that fires one stream down the middle has no gun for a module to move.
+func is_single_stream() -> bool:
+	return is_burst()
+
+
+## The module that is working now: a held one rests while a single-stream plane flies.
+func active_module() -> String:
+	return "" if is_single_stream() else module
 
 
 ## Seconds between two volleys, or for a burst plane the recovery between two bursts.

@@ -116,6 +116,24 @@ White numbers are what the plane does by itself, blue ones what this run's gear 
 costs nothing: you still press BUY or EQUIP to change anything. Planes come four to a page;
 use `< MORE` and `MORE >` for the others.
 
+## Weapon modules
+
+From the stop after level 2 a run can carry **one** module for 600 CR. Tap **MODULE**, the last gear
+tile. Each card draws your bolts both ways: dashed lines where they go now, yellow where they would
+go. Choose a card, then press BUY. It lasts for this run only.
+
+| Module | What it does | Width of a volley 8 units ahead | Good for |
+|---|---|---|---|
+| none | | 0.7 | |
+| FOCUS | The outer guns close in | 0.3 | A boss |
+| SPREAD | The outer bolts angle out | 3.2 | Crossing waves |
+
+- The number of bolts and what each one does stay the same. A gun on the middle of the jet, the
+  lance and the missiles are not changed.
+- One module a run: once you own one, the other is not sold.
+- The **KESTREL** fires a single stream, so a module does nothing on it and none is sold. A module
+  you already own rests while you fly it and works again on another plane.
+
 ## Next boss card
 
 From the hangar after level 1, a card at the top shows the next boss: its shape, its main danger

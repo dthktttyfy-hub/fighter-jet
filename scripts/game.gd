@@ -328,7 +328,8 @@ func _begin_level(number: int) -> void:
 func _fit_jet() -> void:
 	_player.configure(loadout.speed(), loadout.roll_wait())
 	_player.show_plane(loadout.plane)
-	guns.configure(loadout.fire_interval(), loadout.gun_step(), loadout.twin_time(), loadout.is_burst())
+	guns.configure(loadout.fire_interval(), loadout.gun_step(), loadout.twin_time(), loadout.is_burst(),
+			loadout.active_module())
 	guns.shot_size = loadout.shot_radius() / Guns.SHOT_RADIUS
 
 
@@ -507,6 +508,10 @@ func why_not(id: String) -> String:
 			return "owned"
 		if not Planes.is_open(id, career.best_level):
 			return "locked"
+	elif Catalog.MODULES.has(id):
+		var barred := _module_barred(id)
+		if barred != "":
+			return barred
 	else:
 		if _visiting:
 			return "closed"
@@ -533,6 +538,28 @@ func buy_gear(id: String) -> bool:
 		loadout.upgrade(id)
 		_fit_jet()
 		_park()
+	_bought(id)
+	return true
+
+
+func _module_barred(id: String) -> String:
+	if _visiting:
+		return "closed"
+	if level < Catalog.MODULE_OPENS_AFTER:
+		return "early"
+	if loadout.module != "":
+		return "full" if loadout.module == id else "other"
+	return "single" if loadout.is_single_stream() else ""
+
+
+## Buys this run's weapon module (#74); a run takes only one.
+func buy_module(id: String) -> bool:
+	if not Catalog.MODULES.has(id) or why_not(id) != "":
+		return false
+	career.cr -= Catalog.price(id)
+	loadout.module = id
+	_fit_jet()
+	_park()
 	_bought(id)
 	return true
 
