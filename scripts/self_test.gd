@@ -27,7 +27,7 @@ const VIEW_HALF_HEIGHT := 10.0
 ## Triangle budget for the player art.
 const MAX_TRIANGLES := 3000
 ## How wide every plane is, in units (docs/art/PLANES.md).
-const WINGSPANS := {"nighthawk": 1.6, "raptor": 1.6, "spirit": 2.0, "sr71": 1.32}
+const WINGSPANS := {"nighthawk": 1.6, "raptor": 1.6, "spirit": 2.0, "sr71": 1.32, "kestrel": 1.55}
 
 ## Touch layout and safe-area expectations, in viewport units. See the layout
 ## image in docs/art/touch-layout.png.
@@ -202,6 +202,10 @@ func _run() -> void:
 	var compare := CheckCompare.new(self)
 	await compare.check_numbers()
 	await compare.check_preview()
+	var kestrel := CheckKestrel.new(self)
+	kestrel.check_bursts()
+	await kestrel.check_pool()
+	await kestrel.check_page()
 	var levels := CheckLevels.new(self)
 	levels.check_data()
 	await levels.check_fans()

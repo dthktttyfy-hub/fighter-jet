@@ -61,9 +61,15 @@ func speed() -> float:
 			+ Catalog.HANDLING_SPEED * step(Catalog.HANDLING))
 
 
-## Seconds between two volleys.
+## Whether this plane fires in bursts.
+func is_burst() -> bool:
+	return Planes.TABLE[plane].get("burst", false)
+
+
+## Seconds between two volleys, or for a burst plane the recovery between two bursts.
 func fire_interval() -> float:
-	return Guns.FIRE_INTERVAL * _plane_number("interval") * pow(Catalog.RAPID_INTERVAL, step(Catalog.RAPID))
+	var base := Guns.BURST_RECOVERY if is_burst() else Guns.FIRE_INTERVAL
+	return base * _plane_number("interval") * pow(Catalog.RAPID_INTERVAL, step(Catalog.RAPID))
 
 
 ## Which entry of Guns.MUZZLE_STEPS fires.
@@ -73,12 +79,15 @@ func gun_step() -> int:
 
 ## Guns that fire in one volley, without twin shots.
 func gun_count() -> int:
-	return Guns.MUZZLE_STEPS[gun_step()].size()
+	return Guns.BURST_VOLLEYS[0].size() if is_burst() else Guns.MUZZLE_STEPS[gun_step()].size()
 
 
 ## Seconds a volley, taken over a long press.
 func volley_interval() -> float:
-	return fire_interval()
+	if not is_burst():
+		return fire_interval()
+	var volleys := Guns.BURST_VOLLEYS.size()
+	return (Guns.BURST_SPACING * (volleys - 1) + fire_interval()) / volleys
 
 
 ## Hit radius of one bolt.

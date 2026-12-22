@@ -89,6 +89,12 @@ There are no free picks: choose a tile, then press BUY or EQUIP, then CONTINUE (
 | **Raptor** | 1200 | level 1 | x1.15 | 12% slower fire | roll ready 0.5 s sooner |
 | **Spirit** | 3000 | level 2 | x0.88 | one gun step more | twin shots 3 s longer |
 | **SR-71 Blackbird** | 7500 | level 3 | x1.30 | 30% slower fire | roll ready 1.2 s sooner |
+| **Kestrel** | 5000 | level 4 | x1.08 | bursts of 3, 3 and 4 bolts 0.10 s apart, then 0.45 s | tapping is no faster than holding |
+
+The Kestrel's bolts fly down the middle. Over 30 s of held fire it lands within a tenth of the
+Nighthawk's bolts; rapid fire shortens the 0.45 s recovery. Planes are saved by their id, and new
+ones are added at the end, so older saves keep theirs. A build from before the Kestrel does not
+know its id and would set aside a save that owns it.
 
 **Why these prices.** Level 1 pays about 1300 CR to an ordinary pilot (three kills in four, one
 hit a level) and at most about 2600 to a perfect one, so the first stop is a real choice: the Raptor

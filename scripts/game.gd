@@ -296,7 +296,7 @@ func _begin_level(number: int) -> void:
 func _fit_jet() -> void:
 	_player.configure(loadout.speed(), loadout.roll_wait())
 	_player.show_plane(loadout.plane)
-	guns.configure(loadout.fire_interval(), loadout.gun_step(), loadout.twin_time())
+	guns.configure(loadout.fire_interval(), loadout.gun_step(), loadout.twin_time(), loadout.is_burst())
 	guns.shot_size = loadout.shot_radius() / Guns.SHOT_RADIUS
 
 

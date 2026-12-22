@@ -25,6 +25,16 @@ const MUZZLE_STEPS: Array[Array] = [
 ## up another one while it runs starts the time over; it never stacks.
 const TWIN_TIME := 8.0
 const TWIN_MUZZLES: Array[Vector2] = [Vector2(-0.85, 0.5), Vector2(0.85, 0.5)]
+## A burst plane's three volleys, all down the middle; the last has one bolt more, so
+## that over a long press it lands within a tenth of the two ordinary guns' damage.
+const BURST_VOLLEYS: Array[Array] = [
+	[Vector2(-0.18, 0.75), Vector2(0.0, 0.95), Vector2(0.18, 0.75)],
+	[Vector2(-0.18, 0.75), Vector2(0.0, 0.95), Vector2(0.18, 0.75)],
+	[Vector2(-0.27, 0.7), Vector2(-0.09, 0.9), Vector2(0.09, 0.9), Vector2(0.27, 0.7)],
+]
+## Seconds between the volleys of a burst, and from its last volley to the next burst.
+const BURST_SPACING := 0.10
+const BURST_RECOVERY := 0.45
 const SHOT_SPEED := 24.0
 const SHOT_RADIUS := 0.12
 ## Enough for the most guns firing as fast as upgrades allow, with twin shots, from
@@ -52,6 +62,8 @@ var shot_size := 1.0
 var fire_interval := FIRE_INTERVAL
 var muzzles: Array = MUZZLE_STEPS[0]
 var twin_time := TWIN_TIME
+## True for a burst plane; `fire_interval` is then the recovery between bursts.
+var burst := false
 
 ## Every pooled lance bolt, flying or not.
 var lances: Array[Shot] = []
@@ -59,6 +71,9 @@ var lances: Array[Shot] = []
 var _twin_time := 0.0
 var _lance_time := 0.0
 var _lance_cooldown := 0.0
+## Which volley of the burst comes next. Letting go of fire does not start it over, so
+## tapping is never faster than holding.
+var _burst_next := 0
 var _fire_cooldown := 0.0
 var _flash_time := 0.0
 var _twin_material: StandardMaterial3D
@@ -112,11 +127,13 @@ func build(parent: Node3D) -> void:
 		_flashes.append(flash)
 
 
-## Takes the jet's numbers: seconds between volleys, the gun step (an index in
-## MUZZLE_STEPS) and how long twin shots last.
-func configure(interval: float, gun_step: int, twin_seconds: float) -> void:
+## Takes the jet's numbers: seconds between volleys (between bursts for a burst
+## plane), the gun step (an index in MUZZLE_STEPS) and how long twin shots last.
+func configure(interval: float, gun_step: int, twin_seconds: float, in_bursts := false) -> void:
 	fire_interval = interval
-	muzzles = MUZZLE_STEPS[gun_step]
+	burst = in_bursts
+	_burst_next = 0
+	muzzles = BURST_VOLLEYS[0] if burst else MUZZLE_STEPS[gun_step]
 	twin_time = twin_seconds
 
 
@@ -124,6 +141,7 @@ func configure(interval: float, gun_step: int, twin_seconds: float) -> void:
 func reset() -> void:
 	shots_fired = 0
 	_fire_cooldown = 0.0
+	_burst_next = 0
 	set_twin_time(0.0)
 	stop_lance()
 
@@ -146,7 +164,7 @@ func update(delta: float, centre: Vector2, firing: bool) -> void:
 	_fire_cooldown -= delta
 	if _fire_cooldown > 0.0:
 		return
-	_fire_cooldown += fire_interval
+	_fire_cooldown += _next_wait()
 	for muzzle: Vector2 in muzzles:
 		fire_shot(centre + muzzle, false)
 	if twin_active():
@@ -154,6 +172,15 @@ func update(delta: float, centre: Vector2, firing: bool) -> void:
 			fire_shot(centre + muzzle, true)
 	_flash_time = MUZZLE_FLASH_TIME
 	volley_fired.emit(twin_active())
+
+
+## Seconds until the volley after the one that is leaving now, whose guns it picks.
+func _next_wait() -> float:
+	if not burst:
+		return fire_interval
+	muzzles = BURST_VOLLEYS[_burst_next]
+	_burst_next = (_burst_next + 1) % BURST_VOLLEYS.size()
+	return fire_interval if _burst_next == 0 else BURST_SPACING
 
 
 ## Counts the twin shot time down.

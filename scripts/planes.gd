@@ -11,6 +11,8 @@ extends RefCounted
 ##   guns          extra gun steps it brings along (see Guns.MUZZLE_STEPS)
 ##   twin_seconds  how much longer twin shots last
 ##   roll_seconds  how much sooner the barrel roll is ready again
+##   burst         true when holding fire gives three-volley bursts (Guns.BURST_VOLLEYS);
+##                 rapid fire then shortens the recovery between bursts
 ##   mesh          the model: one mesh with the Nighthawk's three surfaces
 ##   exhaust_at    where its exhaust glow sits on the positive side (x to the side,
 ##                 z along the body, negative is behind the centre)
@@ -22,6 +24,7 @@ const NIGHTHAWK := "nighthawk"
 const RAPTOR := "raptor"
 const SPIRIT := "spirit"
 const BLACKBIRD := "sr71"
+const KESTREL := "kestrel"
 
 const TABLE: Dictionary[String, Dictionary] = {
 	NIGHTHAWK: {
@@ -47,6 +50,13 @@ const TABLE: Dictionary[String, Dictionary] = {
 		"speed": 1.3, "interval": 1.3, "guns": 0, "twin_seconds": 0.0, "roll_seconds": 1.2,
 		"mesh": "res://assets/models/sr71.glb",
 		"exhaust_at": Vector3(0.36, 0.04, -1.165), "exhaust_turn": 0.0,
+	},
+	# New planes are added at the end: a save file knows each by its id.
+	KESTREL: {
+		"title": "KESTREL", "feel": "three-shot bursts", "opens_after": 4, "price": 5000,
+		"speed": 1.08, "interval": 1.0, "guns": 0, "twin_seconds": 0.0, "roll_seconds": 0.0, "burst": true,
+		"mesh": "res://assets/models/kestrel.glb",
+		"exhaust_at": Vector3(0.07, 0.04, -0.84), "exhaust_turn": 0.0,
 	},
 }
 
