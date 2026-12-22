@@ -207,7 +207,8 @@ under the bosses. Before that the row says how to open it.
   update again.
 - `encounters.json`: which bosses you have met, for practice only.
 - `challenge.json`: your best five-boss challenge time with each plane.
-- `settings.json`: your choices on the controls screen. If it cannot be read, they are the defaults.
+- `settings.json`: your choices on the controls screen. They are written through a temporary file, so a
+  stop half way keeps the old choices. If it cannot be read, they are the defaults.
 
 In a browser they all live in the site's own storage. Clearing the site's data resets them.
 

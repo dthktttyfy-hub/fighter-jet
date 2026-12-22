@@ -224,6 +224,7 @@ func _run() -> void:
 	rollback.check_damaged()
 	rollback.check_interrupted()
 	await rollback.check_purchase()
+	rollback.check_settings()
 	var pickups := CheckPickups.new(self)
 	await pickups.check_badges()
 	await pickups.check_marks()

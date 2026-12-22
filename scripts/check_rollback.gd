@@ -1,6 +1,7 @@
 class_name CheckRollback
 extends RefCounted
-## Self-test checks for putting v2.19 back after the Kestrel was bought (#72). v2.19 sets a career.json that names an unknown
+## Self-test checks for putting v2.19 back after the Kestrel was bought (#72), and for
+## the settings file's safe write (#68). v2.19 sets a career.json that names an unknown
 ## plane aside as damaged and rewrites it with only the fields it knows, so the Kestrel
 ## is owned in a file of its own and career.json keeps its first shape. Here that build's
 ## reading and rewriting are copied (`_old_build_reads`, `_old_build_rewrites`);
@@ -202,6 +203,38 @@ func check_purchase() -> void:
 			"it is not sold again, and no CR is taken (%d)" % _game.career.cr)
 	_game.career = Career.new()
 	_game.restart()
+
+
+## The settings file: a stop before the swap leaves the choices, one after it too.
+func check_settings() -> void:
+	var path := _case("settings") + "/settings.json"
+	var first := Settings.new(path)
+	first.choose("fine", true)
+	_t._expect(first.save() and not FileAccess.file_exists(path + ".tmp") and Settings.new(path).fine,
+			"settings are saved through a second file that is gone after the swap")
+	var kept := FileAccess.get_file_as_string(path)
+
+	# A stop while the new file is being written: the old file is whole.
+	_write(path + ".tmp", "{\"version\":1,\"fi")
+	_t._expect(Settings.new(path).fine, "a half-written new file is ignored")
+	first.choose("bold_symbols", true)
+	var both := Settings.new(path)
+	_t._expect(both.fine and both.bold_symbols and not FileAccess.file_exists(path + ".tmp"),
+			"and the next save replaces it")
+
+	# A place that cannot take the new file leaves the old one as it was.
+	var blocked := _case("settings_blocked") + "/settings.json"
+	var choice := Settings.new(blocked)
+	choice.choose("fine", true)
+	var before := FileAccess.get_file_as_string(blocked)
+	DirAccess.make_dir_recursive_absolute(blocked + ".tmp")
+	_t._expect(not choice.save() and FileAccess.get_file_as_string(blocked) == before and Settings.new(blocked).fine,
+			"when the new file cannot be written the old choices are not touched (%s)" % before)
+
+	# The swap stopped between its two steps: only the new file is there.
+	var swap := _case("settings_swap") + "/settings.json"
+	_write(swap + ".tmp", kept)
+	_t._expect(Settings.new(swap).fine, "settings are found where the swap stopped")
 
 
 ## Whether v2.19 takes this career.json: the rules of its Career._read.

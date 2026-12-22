@@ -2,7 +2,8 @@ class_name Settings
 extends RefCounted
 ## The player's choices about how the game feels and reads, kept apart from the
 ## career in user://settings.json. Nothing here changes what a run pays or what an
-## enemy does. A file that cannot be read gives the defaults.
+## enemy does. A file that cannot be read gives the defaults. It is written beside the
+## old file and swapped in, as the career is, so a stop half way keeps the choices.
 
 signal changed
 
@@ -68,10 +69,12 @@ func save() -> bool:
 		if setting != "reduced_motion" or _chose_motion:
 			data[setting] = get(setting)
 	DirAccess.make_dir_recursive_absolute(_path.get_base_dir())
-	var file := FileAccess.open(_path, FileAccess.WRITE)
+	var file := FileAccess.open(_path + ".tmp", FileAccess.WRITE)
 	if file == null:
 		return false
-	return file.store_string(JSON.stringify(data))
+	var ok := file.store_string(JSON.stringify(data))
+	file.close()
+	return ok and DirAccess.rename_absolute(_path + ".tmp", _path) == OK
 
 
 func _names() -> Array[String]:
@@ -85,7 +88,9 @@ static func _system_reduced_motion() -> bool:
 
 ## Each setting is taken on its own, and only as a true or false.
 func _load() -> void:
-	var file := FileAccess.open(_path, FileAccess.READ)
+	# A swap that stopped between the two steps leaves only the new file.
+	var from := _path if FileAccess.file_exists(_path) else _path + ".tmp"
+	var file := FileAccess.open(from, FileAccess.READ)
 	var json := JSON.new()  # parse() reports a bad file quietly
 	if file == null or file.get_length() > 4096 or json.parse(file.get_as_text()) != OK \
 			or not json.data is Dictionary or json.data.get("version") != float(VERSION):
