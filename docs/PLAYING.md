@@ -32,6 +32,27 @@ hit. Its landmark slides into view from wave 3, so you know the boss is close.
 | Sound on or off | `M` | | Tap the speaker |
 | Hangar at the start or end of a run | `H` | `Y` | Tap CHANGE PLANE or HANGAR |
 | Boss practice | | | Tap PRACTICE (below CHANGE PLANE or HANGAR) |
+| Controls screen | CONTROLS in the hangar | CONTROLS in the hangar | Tap CONTROLS at the start of a run or in the hangar |
+
+## The controls screen and the Fine stick
+
+Tap **CONTROLS** in the first seconds of a run, or in the hangar. The flight waits; going back
+starts the run afresh.
+
+- **Try it:** slide a thumb inside the box. It shows the direction and the share of full speed the
+  jet would get. Nothing moves and nothing fires.
+- **Standard or Fine:** Fine moves the jet more gently over the first half of the stick's travel.
+  Full speed at full travel is the same.
+
+| Thumb travel | Standard | Fine |
+|---|---|---|
+| A quarter | 8% | 5% |
+| Half | 31% | 19% |
+| All of it | 100% | 100% |
+
+- **Reset** goes back to Standard.
+- Keyboard and gamepad are not changed. With them, open the screen from the hangar: move to
+  CONTROLS, press fire, and press `H` or gamepad `Y` to go back.
 
 ## Pause
 
@@ -108,8 +129,9 @@ below HANGAR on the panel after a run. It lists all five bosses; the ones you ha
 - `career.json`: credits, owned planes, the equipped plane and the best level cleared. Same as
   before; older saves load unchanged.
 - `encounters.json`: which bosses you have met, for practice only.
+- `settings.json`: your choice on the controls screen. If it cannot be read, the stick is Standard.
 
-In a browser both live in the site's own storage. Clearing the site's data resets them.
+In a browser they all live in the site's own storage. Clearing the site's data resets them.
 
 ## The version on screen
 

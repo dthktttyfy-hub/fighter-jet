@@ -4,7 +4,8 @@ extends Control
 ## It shows the CR earned and held, what everything does and costs, and why it
 ## cannot be bought. Every rule is in Game, Catalog and Planes.
 ##
-## RECEIPT, beside the tabs for keyboard and gamepad, shows what moved the balance.
+## RECEIPT and CONTROLS, beside the tabs for keyboard and gamepad, show what moved
+## the balance and open the preflight screen.
 ##
 ## Planes come in pages of four. The one under the cursor turns above the menu and is
 ## compared with the equipped one (scripts/plane_compare.gd).
@@ -26,6 +27,9 @@ const NEXT := "next_boss"
 const RECEIPT := "receipt"
 const RECEIPT_BUTTON := Rect2(16.0, 418.0, 150.0, 88.0)
 const RECEIPT_AREA := Rect2(32.0, 538.0, 656.0, 574.0)
+## The preflight screen (#68), across from the receipt.
+const OPTIONS := "options"
+const OPTIONS_BUTTON := Rect2(554.0, 418.0, 150.0, 88.0)
 const NEXT_AREA := Rect2(32.0, 300.0, 656.0, 102.0)
 const DIAGRAM_AREA := Rect2(32.0, 412.0, 656.0, 700.0)
 
@@ -119,6 +123,10 @@ func _process(delta: float) -> void:
 		return
 	queue_redraw()
 	_show_off(delta)
+	if _game.options_open:
+		# BACK lies over FLY: a second tap on it must not take off.
+		_bottom_lock = maxf(_bottom_lock, PRESS_LOCK)
+		return
 	if Engine.get_process_frames() == _opened_in:
 		return
 	var across := int(Input.is_action_just_pressed("move_right")) - int(Input.is_action_just_pressed("move_left"))
@@ -131,7 +139,7 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not visible:
+	if not visible or _game.options_open:
 		return
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
@@ -174,7 +182,8 @@ func rows() -> Array[Array]:
 		return [[NEXT], [TAKE_OFF]]
 	if receipt_open:
 		return [[RECEIPT], [TAKE_OFF]]
-	var found: Array[Array] = [[RECEIPT, TAB_PLANES] if _game.is_visiting() else [RECEIPT, TAB_GEAR, TAB_PLANES]]
+	var found: Array[Array] = [[RECEIPT, TAB_PLANES, OPTIONS] if _game.is_visiting()
+			else [RECEIPT, TAB_GEAR, TAB_PLANES, OPTIONS]]
 	if next_boss_level() > 0:
 		found.push_front([NEXT])
 	var ids: Array = Catalog.ids() if tab == TAB_GEAR else page_ids()
@@ -249,6 +258,8 @@ func _press_item(id: String, by_key: bool) -> void:
 		expanded = not expanded
 	elif id == RECEIPT:
 		receipt_open = not receipt_open
+	elif id == OPTIONS:
+		_game.open_options()
 	elif id == TAB_GEAR or id == TAB_PLANES:
 		_open_tab(id)
 	elif id == PAGE_BACK or id == PAGE_ON:
@@ -298,10 +309,10 @@ func _move_cursor(across: int, down: int) -> void:
 		if down != 0:
 			var x := areas[_cursor].get_center().x
 			row = clampi(row + down, 0, all.size() - 1)
-			# Up and down pass the receipt by; it is reached from the tabs, to the left.
+			# Up and down pass by the buttons beside the tabs; go left or right for them.
 			column = -1
 			for i in all[row].size():
-				if all[row][i] == RECEIPT and all[row].size() > 1:
+				if all[row][i] in [RECEIPT, OPTIONS] and all[row].size() > 1:
 					continue
 				if column < 0 or absf(areas[all[row][i]].get_center().x - x) < absf(areas[all[row][column]].get_center().x - x):
 					column = i
@@ -342,6 +353,7 @@ func _lay_out() -> void:
 	areas[PAGE_ON] = PAGE_ON_AREA
 	areas[NEXT] = NEXT_AREA
 	areas[RECEIPT] = RECEIPT_BUTTON
+	areas[OPTIONS] = OPTIONS_BUTTON
 	areas[ACTION] = ACTION_AREA
 	areas[TAKE_OFF] = TAKE_OFF_AREA
 
@@ -378,6 +390,8 @@ func _draw() -> void:
 			Vector2(TAKE_OFF_AREA.position.x, TAKE_OFF_AREA.position.y + 86.0), TAKE_OFF_AREA.size.x, 19, TEXT_SOFT)
 	_draw_box(RECEIPT, ITEM, ACCENT if receipt_open else Color.TRANSPARENT)
 	_text("RECEIPT", RECEIPT_BUTTON.position + Vector2(0.0, 52.0), RECEIPT_BUTTON.size.x, 22, TEXT)
+	_draw_box(OPTIONS, ITEM, Color.TRANSPARENT)
+	_text("CONTROLS", OPTIONS_BUTTON.position + Vector2(0.0, 52.0), OPTIONS_BUTTON.size.x, 22, TEXT)
 	if receipt_open:
 		_game.receipt.draw(self, RECEIPT_AREA, _game.career.cr, _game.career.notice)
 	if next_boss_level() > 0:

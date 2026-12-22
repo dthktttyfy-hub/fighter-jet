@@ -84,6 +84,7 @@ func _ready() -> void:
 	_game.practice_menu_opened.connect(func() -> void:
 		_over_panel.visible = false
 		_hint.visible = false)
+	_game.options_opened.connect(func() -> void: _hint.visible = false)
 	_game.victory.connect(_on_victory)
 	_game.level_started.connect(_on_level_started)
 	_game.level_cleared.connect(_on_level_cleared)
@@ -117,7 +118,8 @@ func _process(delta: float) -> void:
 	if _over_panel.visible:
 		_over_prompt.visible = _game.restart_unlocked()
 	_footer.visible = _hint.visible or _over_panel.visible \
-			or _game.state == Game.State.PRACTICE_MENU or _game.state == Game.State.PRACTICE_OVER
+			or _game.state == Game.State.PRACTICE_MENU or _game.state == Game.State.PRACTICE_OVER \
+			or _game.options_open
 	_update_chain_display(delta)
 
 

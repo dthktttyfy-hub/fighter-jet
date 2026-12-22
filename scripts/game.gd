@@ -80,8 +80,10 @@ signal stage_changed(text: String)
 signal practice_menu_opened
 ## A practice fight is over; `won` when the boss fell.
 signal practice_ended(won: bool)
+## The preflight screen is open (#68).
+signal options_opened
 
-enum State { PLAYING, HANGAR, GAME_OVER, VICTORY, PRACTICE_MENU, PRACTICE_OVER }
+enum State { PLAYING, HANGAR, GAME_OVER, VICTORY, PRACTICE_MENU, PRACTICE_OVER, OPTIONS }
 
 const START_LIVES := 3
 ## After a hit the jet cannot be hit again for this long, and it blinks.
@@ -115,6 +117,10 @@ var lives := START_LIVES
 var level := 1
 ## The balance and the planes, kept between runs.
 var career: Career
+## How the game feels and reads, kept apart from the career (scripts/settings.gd).
+var settings := Settings.for_this_run()
+## True while the preflight screen covers the start of a run or the hangar.
+var options_open := false
 ## The bosses met, kept apart from the career (scripts/encounters.gd).
 var encounters: Encounters
 ## True in Boss practice: one boss, nothing earned, nothing recorded.
@@ -210,6 +216,8 @@ func _physics_process(delta: float) -> void:
 		boss.update(delta, _player_position())
 	elif state == State.PRACTICE_MENU or state == State.PRACTICE_OVER:
 		_over_time += delta
+	elif state == State.OPTIONS:
+		pass  # the run waits and starts afresh on the way back
 	elif state == State.HANGAR:
 		_over_time += delta
 		if not _hangar_open and _over_time >= HANGAR_DELAY:
@@ -240,6 +248,7 @@ func _physics_process(delta: float) -> void:
 ## and level 1.
 func restart() -> void:
 	practice = false
+	options_open = false
 	_new_run()
 	print("RUN start")
 	run_started.emit()
@@ -380,6 +389,34 @@ func visit_hangar() -> bool:
 	_player.velocity = Vector2.ZERO
 	_open_hangar()
 	return true
+
+
+## The preflight screen is offered in the hangar and at the very start of a run.
+func can_open_options() -> bool:
+	return is_hangar_open() or (can_visit_hangar() and not is_over())
+
+
+func open_options() -> bool:
+	if options_open or not can_open_options():
+		return false
+	options_open = true
+	if state == State.PLAYING:
+		state = State.OPTIONS
+		clear_field()
+		_player.velocity = Vector2.ZERO
+		_player.set_physics_process(false)
+	options_opened.emit()
+	return true
+
+
+## Back to the hangar, or to a fresh run.
+func close_options() -> void:
+	if not options_open:
+		return
+	options_open = false
+	if state == State.OPTIONS:
+		_player.set_physics_process(true)
+		restart()
 
 
 ## Practice is offered where the hangar is, once any boss has been met.

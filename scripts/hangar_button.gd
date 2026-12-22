@@ -10,6 +10,8 @@ const END_AREA := Rect2(190.0, 916.0, 340.0, 96.0)
 ## Boss practice, under the hangar button (#65).
 const PRACTICE_OPENING_AREA := Rect2(190.0, 672.0, 340.0, 96.0)
 const PRACTICE_END_AREA := Rect2(190.0, 1028.0, 340.0, 96.0)
+## The preflight screen, at the start of a run only; the hangar has its own way in.
+const OPTIONS_OPENING_AREA := Rect2(190.0, 784.0, 340.0, 96.0)
 const RECEIPT_END_AREA := Rect2(190.0, 1140.0, 340.0, 88.0)
 const RECEIPT_AREA := Rect2(60.0, 300.0, 600.0, 640.0)
 
@@ -44,6 +46,13 @@ func practice_area() -> Rect2:
 	return PRACTICE_END_AREA if _game.is_over() else PRACTICE_OPENING_AREA
 
 
+## Where the options button is now; empty when there is none.
+func options_area() -> Rect2:
+	if _game.is_over() or not _game.can_visit_hangar():
+		return Rect2()
+	return OPTIONS_OPENING_AREA
+
+
 ## Where the receipt button is now; only after a run, when a tap is taken on purpose.
 func receipt_area() -> Rect2:
 	return RECEIPT_END_AREA if _game.is_over() and _game.can_visit_hangar() else Rect2()
@@ -52,7 +61,8 @@ func receipt_area() -> Rect2:
 func _process(_delta: float) -> void:
 	if not _game.is_over():
 		receipt_open = false
-	if Input.is_action_just_pressed("hangar"):
+	# On the preflight screen the same key means back.
+	if Input.is_action_just_pressed("hangar") and not _game.options_open:
 		_game.visit_hangar()
 	queue_redraw()
 
@@ -74,6 +84,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif practice_area().has_point(at) and _game.open_practice_menu():
 		get_viewport().set_input_as_handled()
+	elif options_area().has_point(at) and _game.open_options():
+		get_viewport().set_input_as_handled()
 
 
 func _draw() -> void:
@@ -88,6 +100,11 @@ func _draw() -> void:
 		draw_style_box(_box, practise)
 		draw_string(ThemeDB.fallback_font, practise.position + Vector2(0.0, 60.0), "PRACTICE",
 				HORIZONTAL_ALIGNMENT_CENTER, practise.size.x, 34, Color.WHITE)
+	var options := options_area()
+	if options.has_area():
+		draw_style_box(_box, options)
+		draw_string(ThemeDB.fallback_font, options.position + Vector2(0.0, 60.0), "CONTROLS",
+				HORIZONTAL_ALIGNMENT_CENTER, options.size.x, 34, Color.WHITE)
 	var receipt := receipt_area()
 	if receipt.has_area():
 		draw_style_box(_box, receipt)
