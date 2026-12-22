@@ -80,6 +80,8 @@ signal stage_changed(text: String)
 signal practice_menu_opened
 ## A practice fight is over; `won` when the boss fell.
 signal practice_ended(won: bool)
+## A boss of the five-boss challenge fell and the next one is coming (#75).
+signal challenge_boss_down(number: int)
 ## The preflight screen is open (#68).
 signal options_opened
 ## Something hit the jet: where it was, what it was (HitMarks names them) and
@@ -100,6 +102,8 @@ const RESTART_LOCKOUT := 0.7
 const PLAYER_START := Vector3(0.0, -6.0, 0.0)
 ## For the boss of level 1; every level's boss is worth this times its number.
 const BOSS_SCORE := 250
+## The calm between two bosses of the challenge (#75).
+const CHALLENGE_BREAK := 3.0
 ## The boss goes up in smoke for this long before the hangar opens. Presses before
 ## that do nothing, so a fire button held from the fight never buys anything.
 const HANGAR_DELAY := 1.5
@@ -133,6 +137,14 @@ var options_open := false
 var encounters: Encounters
 ## True in Boss practice: one boss, nothing earned, nothing recorded.
 var practice := false
+## True in the five-boss challenge (#75): practice rules, every boss in order.
+var challenge := false
+## Ticks of combat in this challenge: the time that is recorded.
+var challenge_ticks := 0
+## True when the challenge just won was the fastest with its plane.
+var challenge_new_best := false
+## The fastest challenges, kept apart from the career (scripts/challenge_times.gd).
+var challenge_times: ChallengeTimes
 ## Which layout of wave 2 the level is flown with: 0 or 1 (#63).
 var wave_variant := 0
 ## Attempts at each level this session, so a retry gets the other layout.
@@ -164,6 +176,8 @@ var receipt := Receipt.new()
 var _player: Player
 var _player_radius := 0.22
 var _spawning := true
+## Seconds left of the calm between two bosses of the challenge.
+var _break_left := 0.0
 var _protection := 0.0
 ## Seconds since the fighting stopped, in the hangar or on an end screen.
 var _over_time := 0.0
@@ -200,6 +214,8 @@ func _ready() -> void:
 		career = Career.for_this_run()
 	if encounters == null:
 		encounters = Encounters.for_this_run()
+	if challenge_times == null:
+		challenge_times = ChallengeTimes.for_this_run()
 	boss = Boss.new()
 	boss.name = "Boss"
 	add_child(boss)
@@ -231,6 +247,8 @@ func _physics_process(delta: float) -> void:
 		rescue.step(delta)
 		guns.update_twin(delta)
 		boss.update(delta, _player_position())
+		if challenge:
+			_step_challenge(delta)
 	elif state == State.PRACTICE_MENU or state == State.PRACTICE_OVER:
 		_over_time += delta
 	elif state == State.OPTIONS:
@@ -266,6 +284,7 @@ func _physics_process(delta: float) -> void:
 ## and level 1.
 func restart() -> void:
 	practice = false
+	challenge = false
 	options_open = false
 	_new_run()
 	print("RUN start")
@@ -283,6 +302,7 @@ func _new_run() -> void:
 	kills = 0
 	run_time = 0.0
 	ships_skipped = 0
+	_break_left = 0.0
 	chain.reset()
 	_banked = 0
 	loadout.reset(career.selected)
@@ -463,6 +483,7 @@ func start_practice(number: int) -> bool:
 	if not (practice or state == State.PRACTICE_MENU) or not encounters.has(number, career):
 		return false
 	practice = true
+	challenge = false
 	_new_run()
 	run_started.emit()
 	_begin_level(number)
@@ -471,6 +492,62 @@ func start_practice(number: int) -> bool:
 	_emit_chain()
 	skip_to_wave(mission.waves.size() + 1)
 	return true
+
+
+## The challenge opens once the campaign has been won.
+func challenge_unlocked() -> bool:
+	return career.best_level >= Levels.count()
+
+
+## Starts, or restarts, the five-boss challenge from the first boss: practice rules,
+## with the same three lives kept from fight to fight.
+func start_challenge() -> bool:
+	if not (practice or state == State.PRACTICE_MENU) or not challenge_unlocked():
+		return false
+	practice = true
+	challenge = true
+	challenge_ticks = 0
+	challenge_new_best = false
+	_new_run()
+	run_started.emit()
+	_begin_level(1)
+	score_changed.emit(score)
+	lives_changed.emit(lives)
+	_emit_chain()
+	skip_to_wave(mission.waves.size() + 1)
+	return true
+
+
+## Retry after a practice fight, or from the pause screen.
+func retry_practice() -> bool:
+	return start_challenge() if challenge else start_practice(level)
+
+
+## Counts combat time, and calls the next boss when the calm is over.
+func _step_challenge(delta: float) -> void:
+	if _break_left > 0.0:
+		_break_left -= delta
+		if _break_left <= 0.0:
+			_begin_level(level + 1)
+			skip_to_wave(mission.waves.size() + 1)
+	elif boss.is_active() and boss.phase != Boss.Phase.ENTER:
+		challenge_ticks += 1
+
+
+## A boss of the challenge fell and another waits: the sky is cleared of shots and
+## the lives stay as they are.
+func _start_break(boss_at: Vector2) -> void:
+	_break_left = CHALLENGE_BREAK
+	_protection = 0.0
+	_player.visible = true
+	guns.clear()
+	guns.stop_lance()
+	missiles.clear()
+	enemies.clear_bolts()
+	boss.clear_pulses()
+	effects.start(boss_at, 3.0)
+	print("PRACTICE challenge boss_down=%d lives=%d ticks=%d" % [level, lives, challenge_ticks])
+	challenge_boss_down.emit(level)
 
 
 ## Leaves practice, or its list, for a fresh run.
@@ -487,6 +564,10 @@ func _end_practice(won: bool) -> void:
 	_protection = 0.0
 	guns.set_twin_time(0.0)
 	guns.stop_lance()
+	if challenge and won:
+		challenge_new_best = challenge_times.record(loadout.plane, challenge_ticks)
+		print("PRACTICE challenge plane=%s ticks=%d best=%d" % [loadout.plane, challenge_ticks,
+				int(challenge_new_best)])
 	if won:
 		_player.visible = true
 		effects.start(Vector2(boss.position.x, boss.position.y), 3.0)
@@ -804,7 +885,9 @@ func _hit_boss(damage: int, where: Vector2) -> bool:
 		Boss.Hit.DAMAGE:
 			effects.start(where, 0.35)
 		Boss.Hit.DEFEATED:
-			if practice:
+			if challenge and not Levels.is_last(level):
+				_start_break(boss_at)
+			elif practice:
 				_end_practice(true)
 			elif Levels.is_last(level):
 				_win(boss_at)

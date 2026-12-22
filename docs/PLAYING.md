@@ -183,11 +183,27 @@ below HANGAR on the panel after a run. It lists all five bosses; the ones you ha
   fresh run. Both are also on the pause screen during practice. On a keyboard, `Enter` or `R`
   retries and `H` exits.
 
+## Five-boss challenge
+
+Win the campaign (all five levels) and FIVE-BOSS CHALLENGE opens in the Boss practice list,
+under the bosses. Before that the row says how to open it.
+
+- **All five, in order:** Watcher, Lancer, Fan, Sentinel, Crown, with three lives between them and
+  the plane you have equipped. No shop, no gear, no weapon module and no repairs.
+- **A calm of three seconds** follows each boss. Every shot in the air is cleared.
+- **The time** counts only while a boss is there to fight: not its arrival, the calm or a pause.
+- **Your best** is kept for each plane. Only a full clear counts, and only a faster one replaces
+  it. The list shows the best for the plane you have equipped.
+- **Nothing else counts:** like practice, it pays no credits and changes nothing in your campaign.
+- **Again:** RESTART on the end panel, or RESTART AT BOSS 1 on the pause screen (`Enter` or `R`
+  on the end panel, `H` to leave). On a keyboard, choose the row with the arrow keys or `W`/`S`.
+
 ## What is saved
 
 - `career.json`: credits, owned planes, the equipped plane and the best level cleared. Same as
   before; older saves load unchanged.
 - `encounters.json`: which bosses you have met, for practice only.
+- `challenge.json`: your best five-boss challenge time with each plane.
 - `settings.json`: your choices on the controls screen. If it cannot be read, they are the defaults.
 
 In a browser they all live in the site's own storage. Clearing the site's data resets them.

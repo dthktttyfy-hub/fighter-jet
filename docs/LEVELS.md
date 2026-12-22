@@ -131,6 +131,9 @@ they lie under FIRE and the stick, and a tap still meant for the fight must not 
   order. One atlas, made by `tools/make_landscapes.py`; the boss landmark appears from wave 3.
 - **Boss practice:** bosses met are kept in `user://encounters.json`, apart from the career save.
   A save from before counts every cleared level's boss as met.
+- **Five-boss challenge (#75):** practice rules through all five bosses, opened by a best level of 5.
+  `CHALLENGE_BREAK` in `scripts/game.gd` is the calm between fights. Times are combat ticks, kept
+  per plane in `user://challenge.json` (`scripts/challenge_times.gd`).
 - **Pause:** `scripts/pause_screen.gd`.
 - **For players:** [PLAYING.md](PLAYING.md).
 

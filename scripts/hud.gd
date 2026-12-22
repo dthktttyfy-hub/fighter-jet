@@ -111,6 +111,9 @@ func _ready() -> void:
 	_game.pod_rescued.connect(func(count: int) -> void:
 		_show_banner("BOTH PODS SAFE" if count == Rescue.COUNT else "POD %d OF %d" % [count, Rescue.COUNT]))
 	_game.stage_changed.connect(_on_stage_changed)
+	_game.challenge_boss_down.connect(func(number: int) -> void:
+		_stage.text = ""
+		_show_banner("BOSS %d DOWN\nNEXT: %s" % [number, Boss.NAMES[Levels.boss(number + 1)["kind"]]]))
 	_game.twin_changed.connect(_on_twin_changed)
 	_game.chain_changed.connect(_on_chain_changed)
 	_game.chain_lost.connect(_on_chain_lost)
@@ -385,6 +388,8 @@ func _on_stage_changed(text: String) -> void:
 
 func _on_level_started(number: int) -> void:
 	_level.text = "PRACTICE" if _game.practice else "LEVEL %d" % number
+	if _game.challenge:
+		_level.text = "BOSS %d OF %d" % [number, Levels.count()]
 	# The guns were made ready just now, which also ends twin shots of the run before.
 	_twin_note_left = 0.0
 	_show_fight(true)

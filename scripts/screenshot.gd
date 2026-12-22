@@ -55,7 +55,9 @@ func _requested_path() -> String:
 ## "--hangar-planes" (the planes tab), "--hangar-modules" (the weapon modules, after
 ## "--level=2") and "--visit" (the hangar before a run).
 ## "--pickups" (the three badges) and "--hit" (a shield breaking), with "--bold" for
-## bold symbols, "--rescue" (a pod in its gap), "--card" (the next boss's diagram), "--pause", "--practice", "--practice-over" and
+## bold symbols, "--rescue" (a pod in its gap), "--card" (the next boss's diagram), "--pause", "--practice", "--practice-over",
+## "--challenge" (the list with the challenge open), "--challenge-over" (its panel after
+## a full clear) and
 ## "--landmark" (the level's landmark, with no ships).
 ## Before any of them: "--level=2" starts that level, "--plane=sr71" changes the
 ## jet, "--gear=rack,homing" fits gear, "--cr=2000" sets the balance, and "--muted" turns the sound off. The jet gets many
@@ -208,6 +210,23 @@ func _stage_combat() -> void:
 			game.start_practice(2)
 			await get_tree().create_timer(1.0).timeout
 			game.boss.health = 1
+			await _until(func() -> bool: return game.boss.phase == Boss.Phase.EXPOSED)
+			game.boss.health = 1
+			var jet := get_parent().get_node("Playfield/Player") as Node3D
+			jet.position.x = game.boss.position.x
+			Input.action_press("fire")
+			await _until(func() -> bool: return game.state != Game.State.PLAYING)
+			Input.action_release("fire")
+		await get_tree().create_timer(0.8).timeout
+	elif args.has("--challenge") or args.has("--challenge-over"):
+		game.career.best_level = Levels.count()
+		game.challenge_times.record(game.career.selected, 9000)
+		game.open_practice_menu()
+		if args.has("--challenge-over"):
+			game.start_challenge()
+			game.challenge_ticks = 7400  # as if four bosses were already down
+			game.skip_to_level(Levels.count())
+			game.skip_to_wave(game.mission.waves.size() + 1)
 			await _until(func() -> bool: return game.boss.phase == Boss.Phase.EXPOSED)
 			game.boss.health = 1
 			var jet := get_parent().get_node("Playfield/Player") as Node3D
