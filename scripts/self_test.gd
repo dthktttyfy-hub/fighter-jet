@@ -1095,7 +1095,7 @@ func _check_drone_look() -> void:
 	var drone := _game.enemies.launch_scout(Vector2(0.0, 5.0))
 	var box := AABB()
 	var meshes := 0
-	var emissive := false
+	var self_lit := false
 	var stack: Array[Node] = [drone]
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
@@ -1110,9 +1110,11 @@ func _check_drone_look() -> void:
 			meshes += 1
 			for s in node.mesh.get_surface_count():
 				var material := node.mesh.surface_get_material(s) as BaseMaterial3D
-				emissive = emissive or (material != null and material.emission_enabled)
+				# Unshaded, not "emission on": that does nothing on an unshaded material
+				# and the exported game drops it (#32).
+				self_lit = self_lit or (material != null and material.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED)
 	_expect(meshes >= 1, "a drone is built from the Vesper Scout model (%d meshes)" % meshes)
-	_expect(emissive, "the scout's eye glows")
+	_expect(self_lit, "the scout's eye glows")
 	# Seen from above: wider than it is long, thin, and inside the old placeholder's footprint.
 	_expect(box.size.x <= 1.3 + TOLERANCE and box.size.y <= 1.1 + TOLERANCE,
 			"the scout fits the 1.3 x 1.1 footprint (%.2f x %.2f)" % [box.size.x, box.size.y])

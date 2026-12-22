@@ -156,8 +156,13 @@ func check_screen() -> void:
 	await _key("hangar")
 	_t._expect(not _game.options_open and _game.state == Game.State.HANGAR, "H goes back")
 	await _press_at(Hangar.OPTIONS_BUTTON.get_center())
-	await _press_at(_screen.areas[OptionsScreen.BACK].get_center())
-	await _press_at(_screen.areas[OptionsScreen.BACK].get_center())
+	# One picture between the taps, as a finger gives. Settling in between takes a slow
+	# browser longer in game time than the guard lasts.
+	var back: Vector2 = _screen.areas[OptionsScreen.BACK].get_center()
+	_t._touch_event(8, back, true)
+	_t._touch_event(8, back, false)
+	await _t.get_tree().process_frame
+	await _press_at(back)
 	_t._expect(not _game.options_open and _game.state == Game.State.HANGAR, "a double tap on BACK does not fly")
 	_game.settings.reset()
 

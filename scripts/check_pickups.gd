@@ -70,6 +70,10 @@ func check_marks() -> void:
 	_game._resolve_contacts()
 	_t._expect(_game.lives == 2 and _marks.source == HitMarks.SHOT and _marks.side.x > 0.9
 			and _marks._left == left, "no second mark while immune")
+	# Both are still lying on the jet. A slow browser runs more game time below than
+	# the immunity lasts, and they would hit again.
+	_game.enemies.clear_bolts()
+	_game.boss.clear_pulses()
 	await _t._ticks(int(HitMarks.TIME * 60.0) + 10)
 	await _t._settle()
 	_t._expect(not _marks.is_showing(), "the mark goes by itself")

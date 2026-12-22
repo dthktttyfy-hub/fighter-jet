@@ -21,6 +21,9 @@ func _init(runner: Node) -> void:
 
 ## The issue's example: 1000 CR, a flight that earns 500 and a plane for 1200.
 func check_stop() -> void:
+	# Removed here and not at the end: a browser is still storing the file then, and
+	# reports an error when it is gone half way.
+	DirAccess.remove_absolute(SAVE_PATH)
 	await _t._reset_run()
 	_game.career = Career.new(SAVE_PATH)
 	_game.career.cr = 1000
@@ -56,7 +59,6 @@ func check_stop() -> void:
 	_game.restart()
 	_expect_rows([["Balance before", "300 CR"], ["Banked from flight", "+0 CR"],
 			["Nothing bought at this stop", ""], ["Available now", "300 CR"]], "after a reload")
-	DirAccess.remove_absolute(SAVE_PATH)
 
 
 ## Earns 100 CR the way a flight does, by shooting ships down (two Divers at 35 and
