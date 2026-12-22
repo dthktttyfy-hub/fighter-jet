@@ -243,8 +243,8 @@ victory-over-loss precedence, the crystal still helping at the first opening, a 
 connections or pools. `scripts/check_variety.gd` adds: rising attack pressure per level against the earlier numbers, the threat budget,
 Sniper warning lock and cleanup, the Weaver arc, a reachable exit from every boss attack at stock speed without
 rolling or firing, damage windows, lance single hits, boss protection, no double CR, expiry and cleanup, and EMP.
-Wave skips and whole runs without purchases cover payout and reset. The node limit is now 520 (was 400), for the
-new fixed pools. It replaces the old random-spawner check, which tested code that no longer
+Wave skips and whole runs without purchases cover payout and reset. The node limit is now 560 (was 400, then 520),
+for the new fixed pools and the boss hull parts that move or go dark on their own. It replaces the old random-spawner check, which tested code that no longer
 exists; its pool, bounds and no-new-node properties are re-checked by the mission checks.
 
 The browser check (`play_check`) plays the normal build with real input: first game over, restart,

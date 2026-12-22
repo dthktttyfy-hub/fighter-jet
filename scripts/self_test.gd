@@ -12,8 +12,10 @@ extends Node
 const TIMEOUT_SECONDS := 3000.0
 ## The scene must stay lean for phones: it was 337 nodes after the Vesper mission and 392
 ## at 1398e72. The bosses, Snipers, Weavers and weapons of #54-56 are pooled and hidden
-## when unused; they bring it to about 503.
-const NODE_BUDGET := 520
+## when unused; they brought it to about 503 (507 at v2.19). #69-#73 add about 40 more,
+## all built once: 21 boss hull parts that move or go dark on their own (#71), 8 pickup
+## badges and the hit marker (#69), two rescue pods (#70) and a few screen and text nodes.
+const NODE_BUDGET := 560
 ## Seconds of twin shot the wave 3 crystal must leave for the first 3 s eye opening.
 const MIN_TWIN_AT_FIRST_OPENING := 2.0
 const TOLERANCE := 0.001
