@@ -278,7 +278,7 @@ Bosses 1 to 5, Sniper and Weaver waves and the Sentinel's open core: [sheet](art
 
 ## Known limits
 
-- The self-test is slow: it roughly doubled with the #54-#56 checks and grew by about a fifth with #66-#75. The workflow allows 30 minutes for the import job and 75 for the browser job.
+- The self-test is slow: it roughly doubled with the #54-#56 checks and grew by about a fifth with #66-#75. The workflow allows 35 minutes for the import job and 75 for the browser job.
 - Boss health, the 3 s window and the fan gaps are untested on a real phone; they are values to tune.
 - `play_check` stops as wave 2 starts; `mission_check` flies on through the boss and the hangar into level 2. GitHub runs neither: its computers have no graphics card and draw too slowly to play on.
 - The five-wave plan, further enemy types and the cruiser in `GAME_DESIGN.md` are future work.
