@@ -60,15 +60,19 @@ async function lookWith(reader, page) {
 			const pixels = context.getImageData(left, top, width, height).data;
 			for (let i = 0; i < pixels.length; i += 4) visit((i / 4) % width, pixels[i], pixels[i + 1], pixels[i + 2]);
 		};
-		let sum = 0;
+		// The jet is where the middle dark pixel is, not the average one: enemies that fly past
+		// have a few dark pixels too, and those moved the average while the jet stood still.
+		const columns = new Array(720).fill(0);
 		let dark = 0;
 		each(0, 940, 720, 180, (x, r, g, b) => {
-			if (Math.max(r, g, b) < 85 && Math.max(r, g, b) - Math.min(r, g, b) < 22) { sum += x; dark++; }
+			if (Math.max(r, g, b) < 85 && Math.max(r, g, b) - Math.min(r, g, b) < 22) { columns[x]++; dark++; }
 		});
-		const jet = dark > 400 ? (sum / dark / 720) * 11.25 - 5.625 : null;
+		let middle = 0;
+		for (let seen = columns[0]; seen < dark / 2; seen += columns[middle]) middle++;
+		const jet = dark > 400 ? (middle / 720) * 11.25 - 5.625 : null;
 		let shot = 0;
 		if (jet !== null) {
-			const left = Math.max(0, Math.round(sum / dark) - 60);
+			const left = Math.max(0, middle - 60);
 			each(left, 500, Math.min(120, 720 - left), 420, (x, r, g, b) => {
 				const yellow = r > 225 && g > 170 && g < 235 && b < 110;
 				const cyan = r > 70 && r < 140 && g > 225 && b > 235;
