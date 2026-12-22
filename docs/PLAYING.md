@@ -20,6 +20,16 @@ CONTINUE. Credits and planes are kept between runs; gear is not.
 The landscape is only scenery far below the clouds: nothing on the ground can hit you or be
 hit. Its landmark slides into view from wave 3, so you know the boss is close.
 
+## The story
+
+A distress call from Station Wisła runs through the five levels. One line shows when a run starts,
+one at each stop in the hangar and the station's reply when the Crown falls: six in all.
+
+- Nothing waits for a line and nothing needs a press. The flight runs on the same time with them or
+  without them, and every line can be read with the sound off.
+- A lost run says nothing more. The next run starts again at the first line.
+- **Story captions** on the controls screen turns them off.
+
 ## Controls
 
 | Action | Keyboard | Gamepad | Touch (phones) |
@@ -52,7 +62,8 @@ starts the run afresh.
 
 - **Boss motion:** *Less* shows each boss's finished shape at once and takes a beaten boss away
   at once. It starts as *Less* if your browser asks for reduced motion.
-- **Reset** goes back to Standard, and to the browser's choice for motion.
+- **Story captions:** on or off. See [The story](#the-story).
+- **Reset** goes back to Standard, to captions on, and to the browser's choice for motion.
 - Keyboard and gamepad are not changed. With them, open the screen from the hangar: move to
   CONTROLS, press fire, and press `H` or gamepad `Y` to go back.
 

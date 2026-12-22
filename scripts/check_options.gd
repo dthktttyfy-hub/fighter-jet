@@ -148,6 +148,7 @@ func check_screen() -> void:
 	_t._expect(_game.options_open, "fire opens it")
 	await _key("move_up")
 	await _key("move_up")
+	await _key("move_up")
 	await _key("move_right")
 	await _key("fire")
 	_t._expect(_game.settings.fine and _hangar.selected() == Hangar.OPTIONS,

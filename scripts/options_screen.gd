@@ -14,6 +14,7 @@ const RESET := "reset"
 const BACK := "back"
 const SYMBOLS := "symbols"
 const MOTION := "motion"
+const STORY := "story"
 
 const PAD := Rect2(140.0, 180.0, 440.0, 420.0)
 const COVER := Color(0.03, 0.05, 0.1, 0.98)
@@ -29,6 +30,7 @@ var areas: Dictionary[String, Rect2] = {
 	FINE: Rect2(367.0, 690.0, 321.0, 96.0),
 	SYMBOLS: Rect2(32.0, 890.0, 321.0, 96.0),
 	MOTION: Rect2(367.0, 890.0, 321.0, 96.0),
+	STORY: Rect2(32.0, 1000.0, 656.0, 96.0),
 	RESET: Rect2(32.0, 1130.0, 321.0, 96.0),
 	BACK: Rect2(367.0, 1130.0, 321.0, 96.0),
 }
@@ -76,7 +78,7 @@ static func reading_text(vector: Vector2) -> String:
 
 
 func rows() -> Array[Array]:
-	return [[STANDARD, FINE], [SYMBOLS, MOTION], [RESET, BACK]]
+	return [[STANDARD, FINE], [SYMBOLS, MOTION], [STORY], [RESET, BACK]]
 
 
 func _process(_delta: float) -> void:
@@ -156,6 +158,8 @@ func _press_item(id: String) -> void:
 			_game.settings.choose("bold_symbols", not _game.settings.bold_symbols)
 		MOTION:
 			_game.settings.choose("reduced_motion", not _game.settings.reduced_motion)
+		STORY:
+			_game.settings.choose("story", not _game.settings.story)
 		RESET:
 			_game.settings.reset()
 		BACK:
@@ -214,6 +218,7 @@ func _draw() -> void:
 			_game.settings.bold_symbols, 26)
 	_draw_choice(MOTION, "BOSS MOTION: %s" % ("LESS" if _game.settings.reduced_motion else "FULL"),
 			_game.settings.reduced_motion, 26)
+	_draw_choice(STORY, "STORY CAPTIONS: %s" % ("ON" if _game.settings.story else "OFF"), _game.settings.story, 26)
 	_draw_choice(RESET, "RESET", false)
 	_draw_choice(BACK, "BACK", false)
 

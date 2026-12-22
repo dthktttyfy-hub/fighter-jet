@@ -14,6 +14,11 @@ const HIT_GLOW_TIME := 0.35
 const MARGIN := 32.0
 ## How long the big wave banner stays, and the "twin shot ended" note.
 const BANNER_TIME := 2.0
+## The opening story caption (#73): how long it stays and where its top is.
+const STORY_TIME := 6.0
+const STORY_TOP := 892.0
+## The end panel stands on this line, clear of the buttons under it.
+const END_PANEL_BOTTOM := HangarButton.END_AREA.position.y - 12.0
 const TWIN_END_NOTE_TIME := 1.2
 ## Below this many seconds the twin-shot timer blinks.
 const TWIN_WARN_TIME := 2.0
@@ -56,6 +61,9 @@ var _glow: Control
 var _level: Label
 var _stage: Label
 var _banner: Label
+var _story: Label
+var _over_story: Label
+var _story_left := 0.0
 var _twin: Label
 var _lance: Label
 var _alert: Label
@@ -88,8 +96,14 @@ func _ready() -> void:
 	_game.run_ended.connect(_on_run_ended)
 	_game.practice_menu_opened.connect(func() -> void:
 		_over_panel.visible = false
-		_hint.visible = false)
-	_game.options_opened.connect(func() -> void: _hint.visible = false)
+		_hint.visible = false
+		_hide_story())
+	_game.options_opened.connect(func() -> void:
+		_hint.visible = false
+		_hide_story())
+	_game.settings.changed.connect(func() -> void:
+		if not _game.settings.story:
+			_hide_story())
 	_game.victory.connect(_on_victory)
 	_game.level_started.connect(_on_level_started)
 	_game.level_cleared.connect(_on_level_cleared)
@@ -120,6 +134,10 @@ func _process(delta: float) -> void:
 		_hint_left -= delta
 		_hint.modulate.a = clampf(_hint_left, 0.0, 1.0)
 		_hint.visible = _hint_left > 0.0
+	if _story.visible:
+		_story_left -= delta
+		_story.modulate.a = clampf(_story_left, 0.0, 1.0)
+		_story.visible = _story_left > 0.0
 	if _glow_left > 0.0:
 		_glow_left = maxf(_glow_left - delta, 0.0)
 		_glow.queue_redraw()
@@ -276,6 +294,25 @@ func is_footer_shown() -> bool:
 	return _footer.visible
 
 
+## The story caption at the start of a run, or "" once it has gone (#73).
+func story_text() -> String:
+	return _story.text if _story.visible else ""
+
+
+## The last words of the story on the victory panel, or "".
+func ending_text() -> String:
+	return _over_story.text if _over_panel.visible and _over_story.visible else ""
+
+
+## Where the end panel is on screen; empty when it is not shown.
+func end_panel_rect() -> Rect2:
+	return _over_panel.get_global_rect() if _over_panel.visible else Rect2()
+
+
+func _hide_story() -> void:
+	_story.visible = false
+
+
 ## The part of the screen the footer text really covers, in game pixels.
 func footer_rect() -> Rect2:
 	var box := _footer.get_global_rect()
@@ -351,6 +388,11 @@ func _on_level_started(number: int) -> void:
 	# The guns were made ready just now, which also ends twin shots of the run before.
 	_twin_note_left = 0.0
 	_show_fight(true)
+	# Only the first line of the story shows here; the others wait in the hangar.
+	_story.visible = number == 1 and not _game.practice and _game.settings.story
+	_story_left = STORY_TIME
+	_story.modulate.a = 1.0
+	_story.text = Levels.story(1) if _story.visible else ""
 
 
 func _on_level_cleared(number: int) -> void:
@@ -366,6 +408,7 @@ func _show_fight(on: bool) -> void:
 	_hint.visible = _hint.visible and on
 	if not on:
 		_banner_left = 0.0
+		_hide_story()
 
 
 func _show_banner(text: String) -> void:
@@ -386,8 +429,10 @@ func _on_victory(score: int) -> void:
 	_over_best.text = "BALANCE %d CR" % _game.career.cr
 	_over_chain.text = "LONGEST CHAIN %d" % _game.chain.longest
 	_over_ribbon.visible = _game.rescue.rescued
+	_over_story.visible = _game.settings.story
 	_over_prompt.visible = false
 	_over_panel.visible = true
+	_hide_story()
 
 
 func _on_run_ended(score: int) -> void:
@@ -398,8 +443,10 @@ func _on_run_ended(score: int) -> void:
 	_over_best.text = "BALANCE %d CR" % _game.career.cr
 	_over_chain.text = "LONGEST CHAIN %d" % _game.chain.longest
 	_over_ribbon.visible = _game.rescue.rescued
+	_over_story.visible = false
 	_over_prompt.visible = false
 	_over_panel.visible = true
+	_hide_story()
 
 
 func _touch_controls() -> bool:
@@ -503,6 +550,16 @@ func _build() -> void:
 	_banner.visible = false
 	root.add_child(_banner)
 
+	_story = _label("Story", 24)
+	_story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_story.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_story.offset_left = MARGIN * 2.0
+	_story.offset_right = -MARGIN * 2.0
+	_story.offset_top = STORY_TOP
+	_story.visible = false
+	root.add_child(_story)
+
 	_alert = _label("Alert", 60)
 	_alert.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_alert.set_anchors_preset(Control.PRESET_CENTER)
@@ -536,9 +593,11 @@ func _build() -> void:
 	style.set_corner_radius_all(24)
 	style.set_content_margin_all(40.0)
 	_over_panel.add_theme_stylebox_override("panel", style)
-	_over_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_over_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_over_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_over_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_over_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_over_panel.offset_top = END_PANEL_BOTTOM
+	_over_panel.offset_bottom = END_PANEL_BOTTOM
 	_over_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_over_panel)
 	var column := VBoxContainer.new()
@@ -560,11 +619,17 @@ func _build() -> void:
 	_over_ribbon.modulate = Color(1.0, 0.85, 0.3)
 	_over_ribbon.visible = false
 	column.add_child(_over_ribbon)
+	_over_story = _label("Ending", 28)
+	_over_story.text = Levels.STORY_END
+	_over_story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_over_story.custom_minimum_size.x = 520.0
+	_over_story.visible = false
+	column.add_child(_over_story)
 	_over_prompt = _label("Prompt", 32)
 	_over_prompt.text = ("Tap to fly again" if _touch_controls()
 			else "Press R, Fire or Start\nto fly again")
 	column.add_child(_over_prompt)
-	for label: Label in [title, _over_score, _over_chain, _over_best, _over_ribbon, _over_prompt]:
+	for label: Label in [title, _over_score, _over_chain, _over_best, _over_ribbon, _over_story, _over_prompt]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_over_panel.visible = false
 

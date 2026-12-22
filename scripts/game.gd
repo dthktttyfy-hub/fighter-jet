@@ -109,6 +109,9 @@ const HANGAR_SIZE := 2.0
 ## Between two levels the jet parks higher and smaller, above the next boss's card.
 const BRIEFED_SPOT := Vector3(0.0, 7.3, 0.0)
 const BRIEFED_SIZE := 1.6
+## With a story caption under it the jet is parked a little smaller and higher.
+const TOLD_SPOT := Vector3(0.0, 7.6, 0.0)
+const TOLD_SIZE := 1.25
 ## How long after the start of a run the hangar can still be visited.
 const OPENING_VISIT := 5.0
 
@@ -187,7 +190,9 @@ func _ready() -> void:
 	crystals.set_bold(settings.bold_symbols)
 	settings.changed.connect(func() -> void:
 		crystals.set_bold(settings.bold_symbols)
-		boss.reduced_motion = settings.reduced_motion)
+		boss.reduced_motion = settings.reduced_motion
+		if is_hangar_open():
+			_park())
 	effects.build(self)
 	missiles.build(self)
 	_build_shield()
@@ -851,6 +856,8 @@ func _open_hangar() -> void:
 func _park() -> void:
 	if _visiting:
 		_player.place(HANGAR_SPOT, HANGAR_SIZE)
+	elif settings.story:
+		_player.place(TOLD_SPOT, TOLD_SIZE)
 	else:
 		_player.place(BRIEFED_SPOT, BRIEFED_SIZE)
 

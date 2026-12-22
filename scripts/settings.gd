@@ -16,6 +16,8 @@ var bold_symbols := false
 ## Bosses show their finished shape at once (#71). Until the player chooses, this
 ## follows the system's "reduce motion" preference where a browser tells it.
 var reduced_motion := false
+## The story captions between levels (#73).
+var story := true
 var _chose_motion := false
 
 ## Empty keeps everything in memory only.
@@ -73,7 +75,7 @@ func save() -> bool:
 
 
 func _names() -> Array[String]:
-	return ["fine", "bold_symbols", "reduced_motion"]
+	return ["fine", "bold_symbols", "reduced_motion", "story"]
 
 
 static func _system_reduced_motion() -> bool:

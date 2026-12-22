@@ -31,6 +31,8 @@ const RECEIPT_AREA := Rect2(32.0, 538.0, 656.0, 574.0)
 const OPTIONS := "options"
 const OPTIONS_BUTTON := Rect2(554.0, 418.0, 150.0, 88.0)
 const NEXT_AREA := Rect2(32.0, 300.0, 656.0, 102.0)
+## The story caption (#73), between the jet and the next boss's card.
+const STORY_AREA := Rect2(32.0, 236.0, 656.0, 58.0)
 const DIAGRAM_AREA := Rect2(32.0, 412.0, 656.0, 700.0)
 
 ## The menu in viewport units: everything under MENU_TOP is covered, the jet is above.
@@ -364,6 +366,13 @@ func subtitle() -> String:
 	return "★ RESCUE RIBBON ★  " + line if _ribbon() else line
 
 
+## The story caption before the next level, or "" (a visit, or captions off).
+func story_text() -> String:
+	if _game.is_visiting() or not _game.settings.story:
+		return ""
+	return Levels.story(_game.level + 1)
+
+
 func _ribbon() -> bool:
 	return not _game.is_visiting() and _game.rescue.rescued and not Levels.pods(_game.level).is_empty()
 
@@ -404,6 +413,13 @@ func _draw() -> void:
 	_text("CONTROLS", OPTIONS_BUTTON.position + Vector2(0.0, 52.0), OPTIONS_BUTTON.size.x, 22, TEXT)
 	if receipt_open:
 		_game.receipt.draw(self, RECEIPT_AREA, _game.career.cr, _game.career.notice)
+	if story_text() != "":
+		_box.bg_color = Color(0.04, 0.06, 0.12, 0.85)
+		_box.border_color = Color.TRANSPARENT
+		_box.set_border_width_all(0)
+		draw_style_box(_box, STORY_AREA)
+		draw_multiline_string(ThemeDB.fallback_font, STORY_AREA.position + Vector2(8.0, 24.0), story_text(),
+				HORIZONTAL_ALIGNMENT_CENTER, STORY_AREA.size.x - 16.0, 20, 2, TEXT_SOFT)
 	if next_boss_level() > 0:
 		_draw_next()
 	_text(detail_text(), Vector2(0.0, 1248.0), width, 22, TEXT)
