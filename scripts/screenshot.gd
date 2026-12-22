@@ -54,8 +54,8 @@ func _requested_path() -> String:
 ## "--roll" (leaning into a barrel roll), "--hangar-ready" (some gear bought),
 ## "--hangar-planes" (the planes tab), "--hangar-modules" (the weapon modules, after
 ## "--level=2") and "--visit" (the hangar before a run).
-## "--pickups" (the three badges) and "--hit" (a shield breaking), with "--bold" for
-## bold symbols, "--rescue" (a pod in its gap), "--card" (the next boss's diagram), "--pause", "--practice", "--practice-over",
+## "--pickups" (the three badges) and "--hit" (a shield breaking; "--ahead" for a ram from straight
+## ahead), with "--bold" for bold symbols, "--victory --ribbon" (with the rescue ribbon), "--rescue" (a pod in its gap), "--card" (the next boss's diagram), "--pause", "--practice", "--practice-over",
 ## "--challenge" (the list with the challenge open), "--challenge-over" (its panel after
 ## a full clear) and
 ## "--landmark" (the level's landmark, with no ships).
@@ -139,7 +139,7 @@ func _stage_combat() -> void:
 			await get_tree().create_timer(0.2).timeout
 		else:
 			game.loadout.upgrade(Catalog.SHIELD)
-			game.enemies.launch_scout(at + Vector2(0.5, 0.2))
+			game.enemies.launch_scout(at + (Vector2(0.0, 0.3) if args.has("--ahead") else Vector2(0.5, 0.2)))
 			await get_tree().create_timer(0.15).timeout
 	elif args.has("--rescue"):
 		game.lives = 1000
@@ -173,6 +173,7 @@ func _stage_combat() -> void:
 		await _until(func() -> bool: return game.boss.phase_time() > 0.45)
 	elif args.has("--victory"):
 		game.skip_to_level(Levels.count())
+		game.rescue.rescued = args.has("--ribbon")
 		await _beat_boss(game)
 		await get_tree().create_timer(Game.RESTART_LOCKOUT + 0.3).timeout
 	elif args.has("--hangar") or args.has("--hangar-ready") or args.has("--hangar-planes") \

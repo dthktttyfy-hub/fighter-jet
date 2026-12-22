@@ -301,8 +301,6 @@ static func variants(number: int) -> int:
 	return 2 if level(number).has("remix") else 1
 
 
-## The rows of wave 2 that carry a rescue pod, for the layout `variant`; most
-## levels have none.
 ## The story (#73): one caption before each level and one reply at the end, none
 ## longer than STORY_LIMIT characters.
 const STORY_END := "Station Wisła: \"We hear you. All lights on. Thank you, pilot.\""
@@ -314,6 +312,8 @@ static func story(number: int) -> String:
 	return level(number)["story"]
 
 
+## The rows of wave 2 that carry a rescue pod, for the layout `variant`; most
+## levels have none.
 static func pods(number: int, variant := 0) -> Array:
 	var key := "remix_pods" if variant % 2 == 1 else "pods"
 	return level(number).get(key, [])

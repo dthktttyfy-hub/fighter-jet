@@ -73,9 +73,12 @@ func check_room() -> void:
 	_game.rescue.rescued = true
 	await _t._fell_boss()
 	await _t._settle()
-	var bottom := _hud.end_panel_rect().end.y
+	var panel := _hud.end_panel_rect()
+	var bottom := panel.end.y
 	_t._expect(_hud.ending_text() != "" and bottom > 0.0 and bottom <= HangarButton.END_AREA.position.y,
 			"the victory panel ends above the hangar button (%d)" % bottom)
+	_t._expect(panel.position.y >= MuteButton.AREA.end.y and panel.position.x >= 0.0 and panel.end.x <= 720.0,
+			"with the ribbon and the ending it starts below the sound button and fits the screen (%s)" % panel)
 
 
 ## A defeat and a restart go back to the first line.

@@ -19,6 +19,10 @@ const STORY_TIME := 6.0
 const STORY_TOP := 516.0
 ## The end panel stands on this line, clear of the buttons under it.
 const END_PANEL_BOTTOM := HangarButton.END_AREA.position.y - 12.0
+## The victory title is one line: with the ribbon and the ending the panel is tall, and
+## two lines pushed it over the sound button.
+const OVER_TITLE_SIZE := 84
+const VICTORY_TITLE_SIZE := 56
 const TWIN_END_NOTE_TIME := 1.2
 ## Below this many seconds the twin-shot timer blinks.
 const TWIN_WARN_TIME := 2.0
@@ -389,7 +393,8 @@ func _on_stage_changed(text: String) -> void:
 	var opening := _game.mission.phase == Mission.Phase.OPENING
 	var banner := "LEVEL %d\n%s" % [_game.level, Levels.title(_game.level)] if opening else text
 	if _game.mission.phase == Mission.Phase.WAVE and _game.rescue.is_running():
-		banner = "%s\nRESCUE THE PODS" % text
+		# One line, so it does not cover the pods; the wave number stands at the top.
+		banner = "RESCUE THE PODS"
 	if _game.mission.phase == Mission.Phase.BOSS:
 		banner = "BOSS\n%s" % _game.boss.title()
 	_show_banner(banner)
@@ -438,7 +443,8 @@ func _on_twin_changed(active: bool) -> void:
 func _on_victory(score: int) -> void:
 	_victory = true
 	_hint.visible = false
-	_over_title.text = "MISSION\nCOMPLETE"
+	_over_title.text = "MISSION COMPLETE"
+	_over_title.label_settings.font_size = VICTORY_TITLE_SIZE
 	_over_score.text = "EARNED %d CR" % score
 	_over_best.text = "BALANCE %d CR" % _game.career.cr
 	_over_chain.text = "LONGEST CHAIN %d" % _game.chain.longest
@@ -453,6 +459,7 @@ func _on_run_ended(score: int) -> void:
 	_victory = false
 	_hint.visible = false
 	_over_title.text = "GAME OVER"
+	_over_title.label_settings.font_size = OVER_TITLE_SIZE
 	_over_score.text = "EARNED %d CR" % score
 	_over_best.text = "BALANCE %d CR" % _game.career.cr
 	_over_chain.text = "LONGEST CHAIN %d" % _game.chain.longest
@@ -619,7 +626,7 @@ func _build() -> void:
 	column.add_theme_constant_override("separation", 18)
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	_over_panel.add_child(column)
-	var title := _label("Title", 84)
+	var title := _label("Title", OVER_TITLE_SIZE)
 	title.text = "GAME OVER"
 	_over_title = title
 	column.add_child(title)

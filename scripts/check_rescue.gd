@@ -67,7 +67,7 @@ func check_routes() -> void:
 		_t._expect(most_ships >= Mission.ROW_SLOTS - 1, "%s: the rows really are there (%d ships)" % [named, most_ships])
 		_t._expect(_game.lives == Game.START_LIVES and _game.score == 0,
 				"%s: the way is safe and pays nothing (%d lives, %d CR)" % [named, _game.lives, _game.score])
-		_t._expect(banners.has("WAVE 2\nRESCUE THE PODS") and banners.has("POD 1 OF 2") and banners.has("BOTH PODS SAFE"),
+		_t._expect(banners.has("RESCUE THE PODS") and banners.has("POD 1 OF 2") and banners.has("BOTH PODS SAFE"),
 				"%s: the screen says what to do and what was done %s" % [named, [banners]])
 	seen.sort()
 	_t._expect(seen == [0, 1], "both layouts were flown %s" % [seen])

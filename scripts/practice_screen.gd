@@ -114,7 +114,7 @@ func _draw() -> void:
 		# The bottom strip stays open for the version line.
 		draw_rect(Rect2(0.0, 0.0, width, 1200.0), Color(0.03, 0.05, 0.1, 0.97))
 		_text("BOSS PRACTICE", 140.0, 56, Color.WHITE)
-		_text("No CR, gear or records. Three lives, your plane.", 192.0, 24, soft)
+		_text("No CR or gear. Three lives, your plane.", 192.0, 24, soft)
 		var keys := not DisplayServer.is_touchscreen_available()
 		for number in range(1, Levels.count() + 1):
 			var area := row_area(number)

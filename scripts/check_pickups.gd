@@ -52,6 +52,17 @@ func check_badges() -> void:
 
 
 func check_marks() -> void:
+	# A hit from straight ahead lines all three up: they must not run into each other.
+	# The square is the symbol that reaches furthest from its middle.
+	for bold: bool in [false, true]:
+		var grow := HitMarks.BOLD_GROW if bold else 1.0
+		var edge := HitMarks.BOLD_EDGE if bold else HitMarks.EDGE
+		var symbol := HitMarks.SYMBOL_RADIUS * grow * sqrt(2.0) + edge
+		var shield := HitMarks.SHIELD_RADIUS * grow + edge
+		_t._expect(HitMarks.ARROW_AT + HitMarks.ARROW_LONG + edge <= HitMarks.SYMBOL_AT - symbol
+				and HitMarks.SYMBOL_AT + symbol <= HitMarks.SHIELD_AT - shield,
+				"arrow, symbol and broken shield keep apart (bold %s)" % bold)
+
 	await _t._reset_run()
 	_game.lives = 3
 	_t._expect(not _marks.is_showing(), "a run starts with no mark")

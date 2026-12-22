@@ -11,9 +11,16 @@ const TIME := 0.8
 const BOLD_TIME := 1.2
 ## How far from the middle of the jet the arrow and the symbol sit, in pixels.
 const ARROW_AT := 70.0
-const SYMBOL_AT := 116.0
-## The broken shield sits above the jet, past the symbol's circle.
-const SHIELD_AT := 168.0
+const ARROW_LONG := 22.0
+const SYMBOL_AT := 152.0
+const SYMBOL_RADIUS := 18.0
+## The broken shield sits above the jet, past the symbol of a hit from ahead.
+const SHIELD_AT := 240.0
+const SHIELD_RADIUS := 30.0
+## With bold symbols everything but the distances grows, and the dark edge gets wider.
+const BOLD_GROW := 1.35
+const EDGE := 4.0
+const BOLD_EDGE := 6.0
 
 const SHIP := "ship"
 const SHOT := "shot"
@@ -88,17 +95,17 @@ func _draw() -> void:
 	if camera == null:
 		return
 	var bold := _game.settings.bold_symbols
-	var grow := 1.35 if bold else 1.0
+	var grow := BOLD_GROW if bold else 1.0
 	var colour := Color.WHITE if bold else WARM
 	var alpha := strength()
 	var jet := camera.unproject_position(_player.position)
-	var tip := jet + side * (ARROW_AT + 22.0)
+	var tip := jet + side * (ARROW_AT + ARROW_LONG)
 	var across := side.orthogonal() * 26.0 * grow
 	_shape(PackedVector2Array([tip, jet + side * ARROW_AT + across, jet + side * (ARROW_AT + 10.0),
 			jet + side * ARROW_AT - across]), colour, alpha, bold)
-	_symbol(_inside(jet + side * SYMBOL_AT), 18.0 * grow, colour, alpha, bold)
+	_symbol(_inside(jet + side * SYMBOL_AT), SYMBOL_RADIUS * grow, colour, alpha, bold)
 	if absorbed:
-		_broken_shield(_inside(jet + Vector2(0.0, -SHIELD_AT)), 30.0 * grow, alpha, bold)
+		_broken_shield(_inside(jet + Vector2(0.0, -SHIELD_AT)), SHIELD_RADIUS * grow, alpha, bold)
 
 
 ## Keeps a symbol on the screen when the jet is at an edge.
@@ -142,7 +149,7 @@ func _broken_shield(at: Vector2, radius: float, alpha: float, bold: bool) -> voi
 
 
 func _disc(at: Vector2, radius: float, colour: Color, alpha: float, bold: bool) -> void:
-	draw_circle(at, radius + (6.0 if bold else 4.0), Color(DARK, alpha))
+	draw_circle(at, radius + (BOLD_EDGE if bold else EDGE), Color(DARK, alpha))
 	draw_circle(at, radius, Color(colour, alpha))
 
 
@@ -150,5 +157,5 @@ func _disc(at: Vector2, radius: float, colour: Color, alpha: float, bold: bool) 
 func _shape(points: PackedVector2Array, colour: Color, alpha: float, bold: bool) -> void:
 	var closed := points.duplicate()
 	closed.append(points[0])
-	draw_polyline(closed, Color(DARK, alpha), 12.0 if bold else 8.0)
+	draw_polyline(closed, Color(DARK, alpha), 2.0 * (BOLD_EDGE if bold else EDGE))
 	draw_colored_polygon(points, Color(colour, alpha))

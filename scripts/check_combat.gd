@@ -307,9 +307,10 @@ func check_drone_look() -> void:
 				var material := node.mesh.surface_get_material(s) as BaseMaterial3D
 				# Unshaded, not "emission on": that does nothing on an unshaded material
 				# and the exported game drops it (#32).
-				self_lit = self_lit or (material != null and material.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED)
+				self_lit = self_lit or (material != null and material.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED
+						and material.resource_name == "Ion mint" and material.albedo_color.v > 0.9)
 	_t._expect(meshes >= 1, "a drone is built from the Vesper Scout model (%d meshes)" % meshes)
-	_t._expect(self_lit, "the scout's eye glows")
+	_t._expect(self_lit, "the scout's eye glows mint")
 	# Seen from above: wider than it is long, thin, and inside the old placeholder's footprint.
 	_t._expect(box.size.x <= 1.3 + CheckFlight.TOLERANCE and box.size.y <= 1.1 + CheckFlight.TOLERANCE,
 			"the scout fits the 1.3 x 1.1 footprint (%.2f x %.2f)" % [box.size.x, box.size.y])
