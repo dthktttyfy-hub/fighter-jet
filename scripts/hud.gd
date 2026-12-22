@@ -47,6 +47,7 @@ var _build_info := BuildInfo.load_from()
 var _over_panel: Control
 var _over_score: Label
 var _over_best: Label
+var _over_ribbon: Label
 var _over_prompt: Label
 var _over_title: Label
 ## True when the panel shows the mission result rather than game over.
@@ -93,6 +94,8 @@ func _ready() -> void:
 	_game.level_started.connect(_on_level_started)
 	_game.level_cleared.connect(_on_level_cleared)
 	_game.hangar_opened.connect(_show_fight.bind(false))
+	_game.pod_rescued.connect(func(count: int) -> void:
+		_show_banner("BOTH PODS SAFE" if count == Rescue.COUNT else "POD %d OF %d" % [count, Rescue.COUNT]))
 	_game.stage_changed.connect(_on_stage_changed)
 	_game.twin_changed.connect(_on_twin_changed)
 	_game.chain_changed.connect(_on_chain_changed)
@@ -280,6 +283,11 @@ func footer_rect() -> Rect2:
 	return Rect2(box.position.x + (box.size.x - width) / 2.0, box.position.y, width, box.size.y)
 
 
+## True when the end panel shows the rescue ribbon (#70).
+func is_ribbon_shown() -> bool:
+	return _over_panel.visible and _over_ribbon.visible
+
+
 func hit_marks() -> HitMarks:
 	return _marks
 
@@ -331,6 +339,8 @@ func _on_stage_changed(text: String) -> void:
 	_stage.text = text
 	var opening := _game.mission.phase == Mission.Phase.OPENING
 	var banner := "LEVEL %d\n%s" % [_game.level, Levels.title(_game.level)] if opening else text
+	if _game.mission.phase == Mission.Phase.WAVE and _game.rescue.is_running():
+		banner = "%s\nRESCUE THE PODS" % text
 	if _game.mission.phase == Mission.Phase.BOSS:
 		banner = "BOSS\n%s" % _game.boss.title()
 	_show_banner(banner)
@@ -375,6 +385,7 @@ func _on_victory(score: int) -> void:
 	_over_score.text = "EARNED %d CR" % score
 	_over_best.text = "BALANCE %d CR" % _game.career.cr
 	_over_chain.text = "LONGEST CHAIN %d" % _game.chain.longest
+	_over_ribbon.visible = _game.rescue.rescued
 	_over_prompt.visible = false
 	_over_panel.visible = true
 
@@ -386,6 +397,7 @@ func _on_run_ended(score: int) -> void:
 	_over_score.text = "EARNED %d CR" % score
 	_over_best.text = "BALANCE %d CR" % _game.career.cr
 	_over_chain.text = "LONGEST CHAIN %d" % _game.chain.longest
+	_over_ribbon.visible = _game.rescue.rescued
 	_over_prompt.visible = false
 	_over_panel.visible = true
 
@@ -543,11 +555,16 @@ func _build() -> void:
 	column.add_child(_over_chain)
 	_over_best = _label("Best", 36)
 	column.add_child(_over_best)
+	_over_ribbon = _label("RescueRibbon", 36)
+	_over_ribbon.text = "★ RESCUE RIBBON ★"
+	_over_ribbon.modulate = Color(1.0, 0.85, 0.3)
+	_over_ribbon.visible = false
+	column.add_child(_over_ribbon)
 	_over_prompt = _label("Prompt", 32)
 	_over_prompt.text = ("Tap to fly again" if _touch_controls()
 			else "Press R, Fire or Start\nto fly again")
 	column.add_child(_over_prompt)
-	for label: Label in [title, _over_score, _over_chain, _over_best, _over_prompt]:
+	for label: Label in [title, _over_score, _over_chain, _over_best, _over_ribbon, _over_prompt]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_over_panel.visible = false
 

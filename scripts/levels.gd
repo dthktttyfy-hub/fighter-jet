@@ -33,6 +33,10 @@ extends RefCounted
 ##          attempt at the level. It sends the same ships, lasts as long and uses
 ##          the same warnings; only where and in what order they come differs.
 ##   intel  what the hangar says about this level's boss before it (#61)
+##
+## A level with a rescue (#70) also has:
+##   pods        which formations of wave 2 (rows) carry a beacon pod in their gap
+##   remix_pods  the same for the remix
 
 const LEVELS: Array[Dictionary] = [
 	{
@@ -73,6 +77,9 @@ const LEVELS: Array[Dictionary] = [
 		"pace": 1.08,
 		"boss": {"kind": "lancer", "health": 85, "pulse_speed": 5.4, "guard_time": 0.9, "exposed_time": 2.8},
 		"intel": {"threat": "It dashes down a dashed lane.", "counter": "Move sideways when the line appears."},
+		# The first and the last row carry a pod; in the remix the last two.
+		"pods": [0, 2],
+		"remix_pods": [1, 2],
 		# Central feint: the gaps start in the middle and the first Diver comes down the centre.
 		"remix": [
 			{"kind": "row", "delay": 0.0, "gap": 3, "sway": 1.0},
@@ -287,6 +294,13 @@ static func waves(number: int, variant := 0) -> Array:
 ## How many layouts of wave 2 a level has.
 static func variants(number: int) -> int:
 	return 2 if level(number).has("remix") else 1
+
+
+## The rows of wave 2 that carry a rescue pod, for the layout `variant`; most
+## levels have none.
+static func pods(number: int, variant := 0) -> Array:
+	var key := "remix_pods" if variant % 2 == 1 else "pods"
+	return level(number).get(key, [])
 
 
 static func pace(number: int) -> float:

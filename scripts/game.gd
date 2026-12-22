@@ -85,6 +85,8 @@ signal options_opened
 ## Something hit the jet: where it was, what it was (HitMarks names them) and
 ## whether the shield took it (#69).
 signal struck(from: Vector2, source: String, absorbed: bool)
+## A beacon pod was collected; `count` of this attempt's pods so far (#70).
+signal pod_rescued(count: int)
 
 enum State { PLAYING, HANGAR, GAME_OVER, VICTORY, PRACTICE_MENU, PRACTICE_OVER, OPTIONS }
 
@@ -146,6 +148,7 @@ var boss: Boss
 var enemies := Enemies.new()
 var guns := Guns.new()
 var crystals := Crystals.new()
+var rescue := Rescue.new()
 var effects := Effects.new()
 ## The scoring chain (scripts/score_chain.gd): the rules for the points of a kill.
 var chain := ScoreChain.new()
@@ -179,6 +182,7 @@ func _ready() -> void:
 		_player_radius = (shape.shape as SphereShape3D).radius
 	enemies.build(self)
 	guns.build(self)
+	rescue.build(self)
 	crystals.build(self)
 	crystals.set_bold(settings.bold_symbols)
 	settings.changed.connect(func() -> void: crystals.set_bold(settings.bold_symbols))
@@ -195,7 +199,7 @@ func _ready() -> void:
 	mission.scout_requested.connect(_on_scout_requested)
 	mission.diver_requested.connect(_on_diver_requested)
 	mission.special_requested.connect(_on_special_requested)
-	mission.wave_started.connect(func(_n: int) -> void: _announce_stage())
+	mission.wave_started.connect(_on_wave_started)
 	mission.breather_started.connect(func(_n: int) -> void: _announce_stage())
 	mission.boss_called.connect(_on_boss_called)
 	boss.phase_changed.connect(_on_boss_phase_changed)
@@ -217,6 +221,7 @@ func _physics_process(delta: float) -> void:
 		guns.update(delta, _player_position(), _fire_held())
 		missiles.update(delta, _player_position(), _fire_held(), loadout.step(Catalog.RACK) > 0)
 		_update_mission(delta)
+		rescue.step(delta)
 		guns.update_twin(delta)
 		boss.update(delta, _player_position())
 	elif state == State.PRACTICE_MENU or state == State.PRACTICE_OVER:
@@ -274,6 +279,7 @@ func _new_run() -> void:
 	_banked = 0
 	loadout.reset(career.selected)
 	receipt.open(career.cr)
+	rescue.reset_run()
 
 
 ## Starts a level from an empty sky, with wave 1 next and the jet back home. Earnings,
@@ -323,6 +329,7 @@ func clear_field() -> void:
 	missiles.clear()
 	enemies.clear()
 	crystals.clear()
+	rescue.clear()
 	if boss != null:
 		boss.reset()
 	effects.clear()
@@ -677,7 +684,16 @@ func _emit_chain() -> void:
 	chain_changed.emit(chain.chain, chain.multiplier(), chain.next_step_at())
 
 
+func _on_wave_started(number: int) -> void:
+	# The rescue (#70) rides on wave 2 of a level that has one.
+	var rows := Levels.pods(level, wave_variant)
+	if number == 2 and not rows.is_empty() and not practice:
+		rescue.start(mission.waves[1], rows, Levels.pace(level))
+	_announce_stage()
+
+
 func _on_boss_called() -> void:
+	rescue.clear()
 	if not practice:
 		encounters.mark(level)
 	boss.start()
@@ -867,6 +883,9 @@ func _resolve_contacts() -> void:
 		crystal_collected.emit()
 	for kind in crystals.collect_weapons(player_at, _player_radius):
 		_use_weapon(kind)
+	if rescue.collect(player_at, _player_radius) > 0:
+		print("RUN pod rescued %d" % rescue.taken)
+		pod_rescued.emit(rescue.taken)
 	# A jet that was just hit or that rolls is immune; it takes nothing and spends nothing.
 	if is_protected():
 		return

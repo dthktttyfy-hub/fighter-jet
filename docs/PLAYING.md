@@ -126,6 +126,17 @@ the first time you reach a level in a session you meet layout A, the next time l
 again. Both send the same ships, worth the same credits, over the same time; only where they come
 from and in what order changes. There is always a way through without firing or rolling.
 
+## The rescue in level 2
+
+In wave 2 of CROSSWIND two green beacon pods come down, each riding in the gap of a row of ships.
+Fly through both before the boss and the run earns a **rescue ribbon**, shown after the level and on
+the game-over or victory panel.
+
+- A pod's gap is a safe way through that row. No roll is needed, in either layout of the wave.
+- Missing a pod costs nothing and changes nothing: the boss comes at the same time.
+- Pods pay no CR, the magnet does not pull them and they cannot hurt you.
+- The ribbon belongs to the run. It is not saved.
+
 ## Boss practice
 
 Once you have met a boss, PRACTICE appears below CHANGE PLANE in the first seconds of a run, and

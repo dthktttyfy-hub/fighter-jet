@@ -358,6 +358,16 @@ func _lay_out() -> void:
 	areas[TAKE_OFF] = TAKE_OFF_AREA
 
 
+## The line under the balance after a level; right after the rescue it says so (#70).
+func subtitle() -> String:
+	var line := "Earned %d CR this run. Next: %s" % [_game.score, Levels.title(_game.level + 1)]
+	return "★ RESCUE RIBBON ★  " + line if _ribbon() else line
+
+
+func _ribbon() -> bool:
+	return not _game.is_visiting() and _game.rescue.rescued and not Levels.pods(_game.level).is_empty()
+
+
 func _draw() -> void:
 	var width := size.x
 	draw_rect(Rect2(0.0, MENU_TOP, width, size.y - MENU_TOP), COVER)
@@ -365,8 +375,8 @@ func _draw() -> void:
 	var visiting := _game.is_visiting()
 	_text("HANGAR" if visiting else "LEVEL %d CLEAR" % _game.level, Vector2(0.0, 456.0), width, 44, TEXT)
 	_text("BALANCE %d CR" % _game.career.cr, Vector2(0.0, 494.0), width, 34, GOLD)
-	_text("Choose your plane" if visiting else "Earned %d CR this run. Next: %s" % [
-			_game.score, Levels.title(_game.level + 1)], Vector2(0.0, 524.0), width, 22, TEXT_SOFT)
+	_text("Choose your plane" if visiting else subtitle(), Vector2(0.0, 524.0), width, 22,
+			GOLD if _ribbon() else TEXT_SOFT)
 	if not visiting:
 		_draw_tab(TAB_GEAR, "GEAR (this run)")
 	_draw_tab(TAB_PLANES, "PLANES (yours)")

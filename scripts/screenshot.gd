@@ -53,7 +53,7 @@ func _requested_path() -> String:
 ## "--roll" (leaning into a barrel roll), "--hangar-ready" (some gear bought),
 ## "--hangar-planes" (the planes tab) and "--visit" (the hangar before a run).
 ## "--pickups" (the three badges) and "--hit" (a shield breaking), with "--bold" for
-## bold symbols, "--card" (the next boss's diagram), "--pause", "--practice", "--practice-over" and
+## bold symbols, "--rescue" (a pod in its gap), "--card" (the next boss's diagram), "--pause", "--practice", "--practice-over" and
 ## "--landmark" (the level's landmark, with no ships).
 ## Before any of them: "--level=2" starts that level, "--plane=sr71" changes the
 ## jet, "--gear=rack,homing" fits gear, "--cr=2000" sets the balance, and "--muted" turns the sound off. The jet gets many
@@ -137,6 +137,11 @@ func _stage_combat() -> void:
 			game.loadout.upgrade(Catalog.SHIELD)
 			game.enemies.launch_scout(at + Vector2(0.5, 0.2))
 			await get_tree().create_timer(0.15).timeout
+	elif args.has("--rescue"):
+		game.lives = 1000
+		game.skip_to_level(2)
+		game.skip_to_wave(2)
+		await get_tree().create_timer(1.0).timeout
 	elif args.has("--twin"):
 		game.set_spawning(false)
 		game.clear_field()
