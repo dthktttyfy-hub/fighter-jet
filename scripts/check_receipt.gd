@@ -121,6 +121,12 @@ func check_screen() -> void:
 	_t._expect(button == HangarButton.RECEIPT_END_AREA and view.encloses(button) and button.size.y >= 88.0
 			and not button.intersects(HangarButton.END_AREA) and not button.intersects(HangarButton.PRACTICE_END_AREA)
 			and not button.intersects(MuteButton.AREA), "the end panel has a receipt button of its own")
+	var ring := Vector2.ONE * TouchJoystick.BASE_RADIUS
+	var stick := Rect2(_t._joystick.base_centre() - ring, ring * 2.0)
+	ring = Vector2.ONE * FireButton.BUTTON_RADIUS
+	var fire := Rect2(_t._fire_button.button_centre() - ring, ring * 2.0)
+	_t._expect(not button.intersects(stick) and not button.intersects(fire),
+			"and it stands between the stick and FIRE %s %s" % [stick, fire])
 	await _press_at(button.get_center())
 	_t._expect(_visit.receipt_open and _game.is_over(), "it opens the receipt and restarts nothing")
 	await _press_at(Vector2(360.0, 1000.0))

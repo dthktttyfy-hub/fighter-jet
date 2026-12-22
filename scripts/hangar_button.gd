@@ -12,7 +12,8 @@ const PRACTICE_OPENING_AREA := Rect2(190.0, 672.0, 340.0, 96.0)
 const PRACTICE_END_AREA := Rect2(190.0, 1028.0, 340.0, 96.0)
 ## The preflight screen, at the start of a run only; the hangar has its own way in.
 const OPTIONS_OPENING_AREA := Rect2(190.0, 784.0, 340.0, 96.0)
-const RECEIPT_END_AREA := Rect2(190.0, 1140.0, 340.0, 88.0)
+## Narrower than the others: it stands between the stick and FIRE on a phone.
+const RECEIPT_END_AREA := Rect2(240.0, 1140.0, 240.0, 88.0)
 const RECEIPT_AREA := Rect2(60.0, 300.0, 600.0, 640.0)
 
 @export var game_path := NodePath("../../Game")
