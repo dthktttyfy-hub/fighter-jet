@@ -16,7 +16,7 @@ const MARGIN := 32.0
 const BANNER_TIME := 2.0
 ## The opening story caption (#73): how long it stays and where its top is.
 const STORY_TIME := 6.0
-const STORY_TOP := 892.0
+const STORY_TOP := 516.0
 ## The end panel stands on this line, clear of the buttons under it.
 const END_PANEL_BOTTOM := HangarButton.END_AREA.position.y - 12.0
 const TWIN_END_NOTE_TIME := 1.2
@@ -568,7 +568,7 @@ func _build() -> void:
 	_story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_story.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	# Wide enough for one line, so the caption stays between CONTROLS and the jet.
+	# Wide enough for one line, which fits between the level's name and CHANGE PLANE.
 	_story.offset_left = MARGIN * 0.5
 	_story.offset_right = -MARGIN * 0.5
 	_story.offset_top = STORY_TOP
