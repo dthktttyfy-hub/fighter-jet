@@ -167,9 +167,12 @@ function keyboardInput(page, afterLevel) {
 			// Planes past the fourth are on the next page, behind MORE > under the tiles.
 			const paged = list === PLANES && list.indexOf(id) >= 4;
 			const index = paged ? list.indexOf(id) - 4 : list.indexOf(id);
+			// The tab row starts with RECEIPT (#67), then GEAR (after a level only), then PLANES.
+			const tab = list === PLANES && afterLevel() ? 2 : 1;
 			await keys(page, [
 				// After a level the next boss's card is the top row, above the tabs (#61).
-				...Array(9).fill('ArrowUp'), ...(afterLevel() ? ['ArrowDown'] : []), 'ArrowLeft', 'ArrowLeft', ...(list === PLANES ? ['ArrowRight'] : []), 'Space',
+				...Array(9).fill('ArrowUp'), ...(afterLevel() ? ['ArrowDown'] : []),
+				...Array(3).fill('ArrowLeft'), ...Array(tab).fill('ArrowRight'), 'Space',
 				// Down past both rows of tiles to MORE >, press it, and back up to the tabs.
 				...(paged ? ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'Space', 'ArrowUp', 'ArrowUp'] : []),
 				...Array(Math.floor(index / 2) + (paged ? 0 : 1)).fill('ArrowDown'), 'ArrowLeft', ...Array(index % 2).fill('ArrowRight'), 'Space',
