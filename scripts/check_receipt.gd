@@ -29,7 +29,7 @@ func check_stop() -> void:
 	_game.career.best_level = 0
 	_game.restart()
 	# 100 CR of kills, then the boss of level 1 (250) and a level without a hit (150).
-	_game.score = 100
+	_earn_100()
 	await _t._fell_boss()
 	await _t._ticks(int((Game.HANGAR_DELAY + Hangar.OPEN_LOCK) * 60.0) + 10)
 	_t._expect(_game.is_hangar_open() and _game.career.cr == 1500, "500 CR was paid in (%d)" % _game.career.cr)
@@ -59,6 +59,17 @@ func check_stop() -> void:
 	DirAccess.remove_absolute(SAVE_PATH)
 
 
+## Earns 100 CR the way a flight does, by shooting ships down (two Divers at 35 and
+## three Scouts at 10), so that the RUN lines add up for tools/run_total.py. A score
+## set by hand has no kill line behind it.
+func _earn_100() -> void:
+	for i in 2:
+		_game._kill_ship(_game.enemies.launch_diver(3.0))
+	for i in 3:
+		_game._kill_ship(_game.enemies.launch_scout(Vector2(3.0, 3.0)))
+	_t._expect(_game.score == 100, "the kills are worth 100 CR (%d)" % _game.score)
+
+
 func check_rows() -> void:
 	await _t._open_hangar(1)
 	_game.career.cr = 2000
@@ -70,7 +81,7 @@ func check_rows() -> void:
 	await _t._reset_run()
 	_game.career.cr = Career.MAX_CR - 100
 	_game.restart()
-	_game.score = 100
+	_earn_100()
 	await _t._fell_boss()
 	rows = _game.receipt.lines(_game.career.cr)
 	_t._expect(_game.career.cr == Career.MAX_CR and rows[1][1] == "+100 CR"
