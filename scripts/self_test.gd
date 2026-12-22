@@ -8,8 +8,9 @@ extends Node
 ## from _run().
 
 ## A hang guard, not a check, in game seconds: most of a run goes at four times the real
-## speed, so this is about 12 minutes. A run takes about 7 (about 1600 game seconds).
-const TIMEOUT_SECONDS := 3000.0
+## speed, so this is about 20 minutes. A run takes about 14 since the #66-#75 checks
+## (12 before), and 3000 no longer covered it.
+const TIMEOUT_SECONDS := 5000.0
 ## The scene must stay lean for phones: it was 337 nodes after the Vesper mission and 392
 ## at 1398e72. The bosses, Snipers, Weavers and weapons of #54-56 are pooled and hidden
 ## when unused; they brought it to about 503 (507 at v2.19). #69-#73 add about 40 more,

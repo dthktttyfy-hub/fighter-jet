@@ -228,7 +228,7 @@ the screen. Replay starts a fresh run from level 1.
 
 ```
 export GODOT="$HOME/Apps/Godot/Godot_v4.7.2-stable_win64_console.exe"
-bash tools/check.sh                       # import + self-test, about 3000 checks, 15 minutes
+bash tools/check.sh                       # import + self-test, about 3600 checks, 15 minutes
 bash tools/build_web.sh                   # build/web
 bash tools/build_web.sh --debug           # build/web-debug (self-test hook)
 node tools/web_check.cjs build/web-debug --selftest
@@ -275,7 +275,7 @@ Bosses 1 to 5, Sniper and Weaver waves and the Sentinel's open core: [sheet](art
 
 ## Known limits
 
-- The browser self-test roughly doubled with the #54-#56 checks; the workflow allows 30 minutes for the import job and 60 for the browser job.
+- The self-test is slow: it roughly doubled with the #54-#56 checks and grew by about a fifth with #66-#75. The workflow allows 30 minutes for the import job and 75 for the browser job.
 - Boss health, the 3 s window and the fan gaps are untested on a real phone; they are values to tune.
 - `play_check` stops as wave 2 starts; `mission_check` flies on through the boss and the hangar into level 2. GitHub runs neither: its computers have no graphics card and draw too slowly to play on.
 - The five-wave plan, further enemy types and the cruiser in `GAME_DESIGN.md` are future work.

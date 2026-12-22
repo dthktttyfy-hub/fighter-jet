@@ -370,7 +370,7 @@ lines the game prints (`RUN start`, `RUN kill score=N`, `RUN hit lives=N`, `RUN 
 how to run them.
 
 Most of a self-test run is flying: every level unarmed and one whole run. It goes at four times the
-real speed and takes about 7 minutes.
+real speed. The whole run takes about 14 minutes.
 
 `--selftest` must print a single `SELFTEST ... -> PASS` line and exit 0. Anything else is
 a failure. This is the gate for every milestone in the roadmap, and it is why the
