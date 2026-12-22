@@ -41,6 +41,20 @@ func remove(id: String) -> void:
 	_steps.erase(id)
 
 
+## The same gear on another plane, to look at it without changing this one.
+func with_plane(id: String) -> Loadout:
+	var other := without_gear(id)
+	other._steps = _steps.duplicate()
+	return other
+
+
+## A plane as it is bought, with no gear.
+func without_gear(id: String) -> Loadout:
+	var other := Loadout.new()
+	other.plane = id
+	return other
+
+
 ## Units a second at full stick.
 func speed() -> float:
 	return Player.SPEED * _plane_number("speed") * (1.0 + Catalog.ENGINE_SPEED * step(Catalog.ENGINE)
@@ -55,6 +69,16 @@ func fire_interval() -> float:
 ## Which entry of Guns.MUZZLE_STEPS fires.
 func gun_step() -> int:
 	return mini(int(_plane_number("guns")), Guns.MUZZLE_STEPS.size() - 1)
+
+
+## Guns that fire in one volley, without twin shots.
+func gun_count() -> int:
+	return Guns.MUZZLE_STEPS[gun_step()].size()
+
+
+## Seconds a volley, taken over a long press.
+func volley_interval() -> float:
+	return fire_interval()
 
 
 ## Hit radius of one bolt.

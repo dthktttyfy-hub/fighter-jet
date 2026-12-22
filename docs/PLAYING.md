@@ -47,6 +47,14 @@ hit. Its landmark slides into view from wave 3, so you know the boss is close.
   and when the flight goes on. Lift your thumbs (or keys) and press again.
 - A pause does not survive closing or reloading the page.
 
+## Comparing planes
+
+In the hangar, open PLANES and tap any plane, even a locked one. It turns above the menu and its
+speed, seconds between volleys, guns and roll recovery are listed beside your equipped plane.
+White numbers are what the plane does by itself, blue ones what this run's gear adds. Looking
+costs nothing: you still press BUY or EQUIP to change anything. Planes come four to a page;
+use `< MORE` and `MORE >` for the others.
+
 ## Next boss card
 
 From the hangar after level 1, a card at the top shows the next boss: its shape, its main danger

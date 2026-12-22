@@ -499,6 +499,15 @@ func choose_plane(id: String) -> bool:
 	return true
 
 
+## Shows plane `id` in the hangar, turned by `angle`. Nothing is equipped by it: the
+## equipped plane is put back when the jet takes off.
+func show_preview(id: String, angle: float) -> void:
+	if not is_hangar_open():
+		return
+	_player.show_plane(id)
+	_player.turn(angle)
+
+
 ## Leaves the hangar: for the next level, or for a new run after a visit.
 func take_off() -> bool:
 	if not is_hangar_open():

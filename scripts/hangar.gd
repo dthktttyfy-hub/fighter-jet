@@ -4,6 +4,9 @@ extends Control
 ## It shows the CR earned and held, what everything does and costs, and why it
 ## cannot be bought. Every rule is in Game, Catalog and Planes.
 ##
+## Planes come in pages of four. The one under the cursor turns above the menu and is
+## compared with the equipped one (scripts/plane_compare.gd).
+##
 ## A tap on a tile only chooses it; the button at the bottom buys or equips it, so
 ## one stray tap never spends anything. Keyboard and gamepad move a cursor with the
 ## `move_*` actions and press with `fire` or `restart` (Enter): on a tile that moves
@@ -27,7 +30,15 @@ const MENU_TOP := 408.0
 const TAB_SIZE := Vector2(321.0, 88.0)
 const TABS_TOP := 538.0
 const TILE := Vector2(321.0, 88.0)
-const PLANE_SIZE := Vector2(321.0, 220.0)
+const PLANE_SIZE := Vector2(321.0, 100.0)
+const PAGE_SIZE := 4
+const PAGE_BACK := "page_back"
+const PAGE_ON := "page_on"
+const PAGE_BACK_AREA := Rect2(32.0, 854.0, 170.0, 88.0)
+const PAGE_ON_AREA := Rect2(518.0, 854.0, 170.0, 88.0)
+const COMPARE_AREA := Rect2(32.0, 946.0, 656.0, 168.0)
+## Radians a second of the plane that is being looked at.
+const TURN_SPEED := 1.6
 const ITEMS_TOP := 640.0
 const ACTION_AREA := Rect2(MARGIN, 1122.0, 400.0, 100.0)
 const TAKE_OFF_AREA := Rect2(446.0, 1122.0, 242.0, 100.0)
@@ -49,6 +60,8 @@ const GOLD := Color(1.0, 0.85, 0.3)
 const TEXT := Color(1.0, 1.0, 1.0)
 const TEXT_SOFT := Color(0.72, 0.82, 0.95)
 const TEXT_DIM := Color(0.5, 0.57, 0.68)
+const BETTER := Color(0.45, 0.95, 0.55)
+const WORSE := Color(1.0, 0.55, 0.5)
 
 @export var game_path := NodePath("../../Game")
 
@@ -60,6 +73,8 @@ var tab := TAB_GEAR
 var focus := Catalog.ENGINE
 ## True while the next boss's diagram covers the shop.
 var expanded := false
+## The page of planes that is shown, from 0.
+var page := 0
 
 var _game: Game
 var _cursor := Catalog.ENGINE
@@ -69,6 +84,7 @@ var _lock := 0.0
 var _bottom_lock := 0.0
 ## The frame the menu opened in. A press of that frame was still meant for the fight.
 var _opened_in := -1
+var _turn := 0.0
 var _box := StyleBoxFlat.new()
 
 
@@ -90,10 +106,11 @@ func _physics_process(delta: float) -> void:
 		_bottom_lock = maxf(_bottom_lock - delta, 0.0)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not visible:
 		return
 	queue_redraw()
+	_show_off(delta)
 	if Engine.get_process_frames() == _opened_in:
 		return
 	var across := int(Input.is_action_just_pressed("move_right")) - int(Input.is_action_just_pressed("move_left"))
@@ -134,6 +151,15 @@ func next_boss_level() -> int:
 	return _game.level + 1
 
 
+static func page_count() -> int:
+	return ceili(Planes.ids().size() / float(PAGE_SIZE))
+
+
+## The planes of the page that is shown.
+func page_ids() -> Array:
+	return Planes.ids().slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+
+
 ## The ids that are on the screen now, row by row.
 func rows() -> Array[Array]:
 	if expanded:
@@ -141,9 +167,11 @@ func rows() -> Array[Array]:
 	var found: Array[Array] = [[TAB_PLANES] if _game.is_visiting() else [TAB_GEAR, TAB_PLANES]]
 	if next_boss_level() > 0:
 		found.push_front([NEXT])
-	var ids: Array = Catalog.ids() if tab == TAB_GEAR else Planes.ids()
+	var ids: Array = Catalog.ids() if tab == TAB_GEAR else page_ids()
 	for i in range(0, ids.size(), 2):
 		found.append(ids.slice(i, i + 2))
+	if tab == TAB_PLANES and page_count() > 1:
+		found.append([PAGE_BACK, PAGE_ON])
 	found.append([ACTION, TAKE_OFF])
 	return found
 
@@ -209,8 +237,11 @@ func _press_item(id: String, by_key: bool) -> void:
 		expanded = not expanded
 	elif id == TAB_GEAR or id == TAB_PLANES:
 		_open_tab(id)
+	elif id == PAGE_BACK or id == PAGE_ON:
+		page = posmod(page + (1 if id == PAGE_ON else -1), page_count())
+		_look_at(page_ids()[0])
 	else:
-		focus = id
+		_look_at(id)
 		if by_key:
 			_cursor = ACTION
 	queue_redraw()
@@ -218,7 +249,26 @@ func _press_item(id: String, by_key: bool) -> void:
 
 func _open_tab(id: String) -> void:
 	tab = id
-	focus = Catalog.ENGINE if tab == TAB_GEAR else _game.loadout.plane
+	_look_at(Catalog.ENGINE if tab == TAB_GEAR else _game.loadout.plane)
+	if tab == TAB_PLANES:
+		page = Planes.ids().find(focus) / PAGE_SIZE
+
+
+## Chooses what the button and the comparison are about.
+func _look_at(id: String) -> void:
+	if id != focus:
+		_turn = 0.0
+	focus = id
+
+
+## The plane under the cursor turns above the menu; with gear in view it is the
+## equipped one again.
+func _show_off(delta: float) -> void:
+	if Planes.TABLE.has(focus):
+		_turn = wrapf(_turn + TURN_SPEED * delta, 0.0, TAU)
+		_game.show_preview(focus, _turn)
+	else:
+		_game.show_preview(_game.loadout.plane, 0.0)
 
 
 func _move_cursor(across: int, down: int) -> void:
@@ -243,7 +293,7 @@ func _move_cursor(across: int, down: int) -> void:
 			expanded = false
 		# Moving over an item chooses it, so the button below is about it.
 		if areas.has(_cursor) and (Catalog.GEAR.has(_cursor) or Planes.TABLE.has(_cursor)):
-			focus = _cursor
+			_look_at(_cursor)
 	_show_cursor = true
 	queue_redraw()
 
@@ -267,7 +317,9 @@ func _lay_out() -> void:
 	var planes := Planes.ids()
 	for i in planes.size():
 		areas[planes[i]] = Rect2(Vector2(MARGIN + (i % 2) * (PLANE_SIZE.x + GAP),
-				ITEMS_TOP + (i / 2) * (PLANE_SIZE.y + GAP)), PLANE_SIZE)
+				ITEMS_TOP + (i % PAGE_SIZE / 2) * (PLANE_SIZE.y + 8.0)), PLANE_SIZE)
+	areas[PAGE_BACK] = PAGE_BACK_AREA
+	areas[PAGE_ON] = PAGE_ON_AREA
 	areas[NEXT] = NEXT_AREA
 	areas[ACTION] = ACTION_AREA
 	areas[TAKE_OFF] = TAKE_OFF_AREA
@@ -289,8 +341,11 @@ func _draw() -> void:
 		for id in Catalog.ids():
 			_draw_gear(id)
 	else:
-		for id in Planes.ids():
+		for id: String in page_ids():
 			_draw_plane(id)
+		if page_count() > 1:
+			_draw_pager()
+		_draw_compare()
 	var ready := _bottom_lock == 0.0
 	_draw_box(ACTION, BUY if _can_act() and ready else ITEM_DIM, Color.TRANSPARENT)
 	_text(action_text(), Vector2(ACTION_AREA.position.x, ACTION_AREA.position.y + 62.0), ACTION_AREA.size.x, 30,
@@ -358,17 +413,58 @@ func _draw_plane(id: String) -> void:
 	var owned := _game.career.owns(id)
 	var on_sale := owned or Planes.is_open(id, _game.career.best_level)
 	_draw_box(id, ITEM if on_sale else ITEM_DIM, GOLD if focus == id else Color.TRANSPARENT)
-	_text(row["title"], area.position + Vector2(0.0, 58.0), area.size.x, 30, TEXT if on_sale else TEXT_DIM)
-	_text(row["feel"], area.position + Vector2(0.0, 100.0), area.size.x, 22, TEXT_SOFT if on_sale else TEXT_DIM)
+	_text(row["title"], area.position + Vector2(0.0, 34.0), area.size.x, 28, TEXT if on_sale else TEXT_DIM)
+	_text(row["feel"], area.position + Vector2(0.0, 61.0), area.size.x, 20, TEXT_SOFT if on_sale else TEXT_DIM)
 	var state := "%d CR" % row["price"]
 	if _game.loadout.plane == id:
 		state = "EQUIPPED"
 	elif owned:
 		state = "OWNED"
-	_text(state, area.position + Vector2(0.0, 156.0), area.size.x, 30, GOLD if on_sale else TEXT_DIM)
-	if not on_sale:
-		_text("locked: clear level %d" % row["opens_after"], area.position + Vector2(0.0, 196.0),
-				area.size.x, 20, TEXT_DIM)
+	elif not on_sale:
+		state = "locked: clear level %d" % row["opens_after"]
+	_text(state, area.position + Vector2(0.0, 90.0), area.size.x, 23, GOLD if on_sale else TEXT_DIM)
+
+
+func _draw_pager() -> void:
+	_draw_box(PAGE_BACK, ITEM, Color.TRANSPARENT)
+	_draw_box(PAGE_ON, ITEM, Color.TRANSPARENT)
+	_text("< MORE", PAGE_BACK_AREA.position + Vector2(0.0, 54.0), PAGE_BACK_AREA.size.x, 26, TEXT)
+	_text("MORE >", PAGE_ON_AREA.position + Vector2(0.0, 54.0), PAGE_ON_AREA.size.x, 26, TEXT)
+	_text("page %d of %d" % [page + 1, page_count()], Vector2(0.0, 906.0), size.x, 22, TEXT_SOFT)
+
+
+## The plane under the cursor beside the equipped one; the blue parts are this run's gear.
+func _draw_compare() -> void:
+	var top := COMPARE_AREA.position.y
+	var other := focus != _game.loadout.plane
+	_text("YOURS: %s" % Planes.TABLE[_game.loadout.plane]["title"], Vector2(250.0, top + 24.0), 210.0, 18, TEXT_SOFT)
+	if other:
+		_text(Planes.TABLE[focus]["title"], Vector2(470.0, top + 24.0), 210.0, 18, GOLD)
+	var found := PlaneCompare.rows(_game.loadout, focus)
+	var bonus := false
+	for i in found.size():
+		var row: Dictionary = found[i]
+		var baseline := top + 56.0 + i * PlaneCompare.ROW
+		_text(row["name"], Vector2(44.0, baseline), -1.0, 20, TEXT_SOFT)
+		_draw_value(row["now"], row["now_bonus"], 355.0, baseline, TEXT)
+		bonus = bonus or row["now_bonus"] != "" or (other and row["other_bonus"] != "")
+		if other:
+			var colour: Color = TEXT if row["better"] == 0 else (BETTER if row["better"] > 0 else WORSE)
+			_draw_value(row["other"], row["other_bonus"], 575.0, baseline, colour)
+	if bonus:
+		_text("blue: added by this run's gear", Vector2(0.0, top + 166.0), size.x, 17, ACCENT)
+
+
+## A number centred on `middle`, with the gear's part after it.
+func _draw_value(value: String, bonus: String, middle: float, baseline: float, colour: Color) -> void:
+	var font := ThemeDB.fallback_font
+	var width := font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 21).x
+	var extra := " " + bonus if bonus != "" else ""
+	var all := width + font.get_string_size(extra, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 19).x
+	var x := middle - all / 2.0
+	_text(value, Vector2(x, baseline), -1.0, 21, colour)
+	if extra != "":
+		_text(extra, Vector2(x + width, baseline), -1.0, 19, ACCENT)
 
 
 ## An item's background, with the cursor or else `ring` around it.

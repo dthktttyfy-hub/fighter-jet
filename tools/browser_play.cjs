@@ -44,7 +44,7 @@ const HANGAR = {
 	action: [232, 1172],
 	take_off: [567, 1172],
 	...Object.fromEntries(GEAR.map((id, i) => [id, [192.5 + (i % 2) * 335, 684 + Math.floor(i / 2) * 96]])),
-	...Object.fromEntries(PLANES.map((id, i) => [id, [192.5 + (i % 2) * 335, 750 + Math.floor(i / 2) * 234]])),
+	...Object.fromEntries(PLANES.map((id, i) => [id, [192.5 + (i % 2) * 335, 690 + Math.floor((i % 4) / 2) * 108]])),
 };
 // Where the button into the hangar is at the start of a run and on the end panels
 // (scripts/hangar_button.gd).
