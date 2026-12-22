@@ -143,6 +143,8 @@ var chain := ScoreChain.new()
 ## The plane and the gear of this run (scripts/loadout.gd).
 var loadout := Loadout.new()
 var missiles := Missiles.new()
+## What moved the balance at the last stop (#67).
+var receipt := Receipt.new()
 
 var _player: Player
 var _player_radius := 0.22
@@ -257,6 +259,7 @@ func _new_run() -> void:
 	chain.reset()
 	_banked = 0
 	loadout.reset(career.selected)
+	receipt.open(career.cr)
 
 
 ## Starts a level from an empty sky, with wave 1 next and the jet back home. Earnings,
@@ -521,6 +524,7 @@ func take_off() -> bool:
 
 
 func _bought(id: String) -> void:
+	receipt.spend(id, Catalog.price(id))
 	career.save()
 	print("RUN buy item=%s cost=%d cr=%d lives=%d" % [id, Catalog.price(id), career.cr, lives])
 	loadout_changed.emit(id)
@@ -530,7 +534,11 @@ func _bought(id: String) -> void:
 func _bank() -> void:
 	if practice:
 		return
-	career.cr = mini(career.cr + score - _banked, Career.MAX_CR)
+	var earned := score - _banked
+	var added := mini(career.cr + earned, Career.MAX_CR) - career.cr
+	receipt.open(career.cr)
+	receipt.deposit(earned, added)
+	career.cr += added
 	_banked = score
 	career.save()
 

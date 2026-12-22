@@ -4,6 +4,8 @@ extends Control
 ## It shows the CR earned and held, what everything does and costs, and why it
 ## cannot be bought. Every rule is in Game, Catalog and Planes.
 ##
+## RECEIPT, beside the tabs for keyboard and gamepad, shows what moved the balance.
+##
 ## Planes come in pages of four. The one under the cursor turns above the menu and is
 ## compared with the equipped one (scripts/plane_compare.gd).
 ##
@@ -20,6 +22,10 @@ const TAKE_OFF := "take_off"
 ## The card about the next boss, between two levels only (#61). A tap opens its
 ## attack diagram and another tap closes it; CONTINUE works either way.
 const NEXT := "next_boss"
+## The receipt of this stop (#67): a tap opens it over the shop and another closes it.
+const RECEIPT := "receipt"
+const RECEIPT_BUTTON := Rect2(16.0, 418.0, 150.0, 88.0)
+const RECEIPT_AREA := Rect2(32.0, 538.0, 656.0, 574.0)
 const NEXT_AREA := Rect2(32.0, 300.0, 656.0, 102.0)
 const DIAGRAM_AREA := Rect2(32.0, 412.0, 656.0, 700.0)
 
@@ -73,6 +79,8 @@ var tab := TAB_GEAR
 var focus := Catalog.ENGINE
 ## True while the next boss's diagram covers the shop.
 var expanded := false
+## True while the receipt covers the shop.
+var receipt_open := false
 ## The page of planes that is shown, from 0.
 var page := 0
 
@@ -164,7 +172,9 @@ func page_ids() -> Array:
 func rows() -> Array[Array]:
 	if expanded:
 		return [[NEXT], [TAKE_OFF]]
-	var found: Array[Array] = [[TAB_PLANES] if _game.is_visiting() else [TAB_GEAR, TAB_PLANES]]
+	if receipt_open:
+		return [[RECEIPT], [TAKE_OFF]]
+	var found: Array[Array] = [[RECEIPT, TAB_PLANES] if _game.is_visiting() else [RECEIPT, TAB_GEAR, TAB_PLANES]]
 	if next_boss_level() > 0:
 		found.push_front([NEXT])
 	var ids: Array = Catalog.ids() if tab == TAB_GEAR else page_ids()
@@ -206,11 +216,13 @@ func _can_act() -> bool:
 func _press(at: Vector2) -> void:
 	get_viewport().set_input_as_handled()
 	_show_cursor = false
-	# With the diagram open, a tap anywhere but CONTINUE closes it and does no more.
-	if expanded and not areas[TAKE_OFF].has_point(at):
+	# With the diagram or the receipt open, a tap anywhere but CONTINUE closes it
+	# and does no more.
+	if (expanded or receipt_open) and not areas[TAKE_OFF].has_point(at):
 		if _lock == 0.0:
+			_cursor = NEXT if expanded else RECEIPT
 			expanded = false
-			_cursor = NEXT
+			receipt_open = false
 		return
 	for row in rows():
 		for id: String in row:
@@ -235,6 +247,8 @@ func _press_item(id: String, by_key: bool) -> void:
 			_lock = PRESS_LOCK
 	elif id == NEXT:
 		expanded = not expanded
+	elif id == RECEIPT:
+		receipt_open = not receipt_open
 	elif id == TAB_GEAR or id == TAB_PLANES:
 		_open_tab(id)
 	elif id == PAGE_BACK or id == PAGE_ON:
@@ -284,13 +298,18 @@ func _move_cursor(across: int, down: int) -> void:
 		if down != 0:
 			var x := areas[_cursor].get_center().x
 			row = clampi(row + down, 0, all.size() - 1)
-			column = 0
+			# Up and down pass the receipt by; it is reached from the tabs, to the left.
+			column = -1
 			for i in all[row].size():
-				if absf(areas[all[row][i]].get_center().x - x) < absf(areas[all[row][column]].get_center().x - x):
+				if all[row][i] == RECEIPT and all[row].size() > 1:
+					continue
+				if column < 0 or absf(areas[all[row][i]].get_center().x - x) < absf(areas[all[row][column]].get_center().x - x):
 					column = i
 		_cursor = all[row][clampi(column + across, 0, all[row].size() - 1)]
 		if _cursor != NEXT:
 			expanded = false
+		if _cursor != RECEIPT:
+			receipt_open = false
 		# Moving over an item chooses it, so the button below is about it.
 		if areas.has(_cursor) and (Catalog.GEAR.has(_cursor) or Planes.TABLE.has(_cursor)):
 			_look_at(_cursor)
@@ -300,6 +319,7 @@ func _move_cursor(across: int, down: int) -> void:
 
 func _on_hangar_opened() -> void:
 	expanded = false
+	receipt_open = false
 	_open_tab(TAB_PLANES if _game.is_visiting() else TAB_GEAR)
 	_cursor = focus
 	visible = true
@@ -321,6 +341,7 @@ func _lay_out() -> void:
 	areas[PAGE_BACK] = PAGE_BACK_AREA
 	areas[PAGE_ON] = PAGE_ON_AREA
 	areas[NEXT] = NEXT_AREA
+	areas[RECEIPT] = RECEIPT_BUTTON
 	areas[ACTION] = ACTION_AREA
 	areas[TAKE_OFF] = TAKE_OFF_AREA
 
@@ -355,6 +376,10 @@ func _draw() -> void:
 			TAKE_OFF_AREA.size.x, 34, TEXT if ready else TEXT_DIM)
 	_text("CR is saved" if not visiting else "starts a run",
 			Vector2(TAKE_OFF_AREA.position.x, TAKE_OFF_AREA.position.y + 86.0), TAKE_OFF_AREA.size.x, 19, TEXT_SOFT)
+	_draw_box(RECEIPT, ITEM, ACCENT if receipt_open else Color.TRANSPARENT)
+	_text("RECEIPT", RECEIPT_BUTTON.position + Vector2(0.0, 52.0), RECEIPT_BUTTON.size.x, 22, TEXT)
+	if receipt_open:
+		_game.receipt.draw(self, RECEIPT_AREA, _game.career.cr, _game.career.notice)
 	if next_boss_level() > 0:
 		_draw_next()
 	_text(detail_text(), Vector2(0.0, 1248.0), width, 22, TEXT)

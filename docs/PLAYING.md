@@ -47,6 +47,16 @@ hit. Its landmark slides into view from wave 3, so you know the boss is close.
   and when the flight goes on. Lift your thumbs (or keys) and press again.
 - A pause does not survive closing or reloading the page.
 
+## Run CR and the receipt
+
+**RUN CR** at the top left is what this flight has earned. It is paid into your saved balance when
+a level is cleared and when the run ends, once.
+
+**RECEIPT** shows what moved the balance at this stop: the balance before, what the flight paid in,
+what you bought (planes are yours to keep, gear lasts this run) and what is left. It sits beside the
+tabs in the hangar (keyboard and gamepad: go left from the tabs) and under the buttons on the end
+panel. Tap anywhere to close it. It also says so when the browser cannot save.
+
 ## Comparing planes
 
 In the hangar, open PLANES and tap any plane, even a locked one. It turns above the menu and its

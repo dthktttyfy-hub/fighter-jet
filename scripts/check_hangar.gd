@@ -67,7 +67,7 @@ func check_data() -> void:
 func check_layout() -> void:
 	var view := Rect2(Vector2.ZERO, _t.get_viewport().get_visible_rect().size)
 	_t._expect(view.size == Vector2(720.0, 1280.0), "the hangar is checked at 720x1280 (got %s)" % view.size)
-	var shared := [Hangar.TAB_GEAR, Hangar.TAB_PLANES, Hangar.ACTION, Hangar.TAKE_OFF, Hangar.NEXT]
+	var shared := [Hangar.TAB_GEAR, Hangar.TAB_PLANES, Hangar.ACTION, Hangar.TAKE_OFF, Hangar.NEXT, Hangar.RECEIPT]
 	var pages: Array[Array] = [Catalog.ids()]
 	for first in range(0, Planes.ids().size(), Hangar.PAGE_SIZE):
 		var planes: Array = Planes.ids().slice(first, first + Hangar.PAGE_SIZE)

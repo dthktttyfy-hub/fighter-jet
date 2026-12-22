@@ -278,7 +278,7 @@ func hit_glow() -> float:
 
 
 func _on_score_changed(score: int) -> void:
-	_score.text = "CR %d" % score
+	_score.text = "RUN CR %d" % score
 
 
 func _on_lives_changed(lives: int) -> void:

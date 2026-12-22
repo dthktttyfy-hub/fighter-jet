@@ -418,7 +418,7 @@ func check_layout() -> void:
 	await _t._ticks(3)
 	await _t._settle()
 	var hud: Hud = _t._hud
-	_t._expect(hud.score_text() == "CR 9999" and hud.twin_text().begins_with("TWIN SHOT"),
+	_t._expect(hud.score_text() == "RUN CR 9999" and hud.twin_text().begins_with("TWIN SHOT"),
 			"the layout is measured with a 4-digit score and the twin timer (%s, %s)" % [hud.score_text(), hud.twin_text()])
 	var others := {"chain": hud.chain_rect()}
 	for name in ["Score", "Lives", "Level", "Stage", "Twin", "Hint", "BossBar", "Banner", "Alert", "GameOver"]:

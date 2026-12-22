@@ -2,15 +2,21 @@ class_name HangarButton
 extends Control
 ## The way into the hangar outside the stop between levels: a button at the very
 ## start of a run and on the end panels (keyboard H, gamepad Y). The run starts at
-## once as before; nobody has to touch it. It also carries the note about saving.
+## once as before; nobody has to touch it. It also carries the note about saving,
+## and on the end panels the receipt (#67).
 
 const OPENING_AREA := Rect2(190.0, 560.0, 340.0, 96.0)
 const END_AREA := Rect2(190.0, 916.0, 340.0, 96.0)
 ## Boss practice, under the hangar button (#65).
 const PRACTICE_OPENING_AREA := Rect2(190.0, 672.0, 340.0, 96.0)
 const PRACTICE_END_AREA := Rect2(190.0, 1028.0, 340.0, 96.0)
+const RECEIPT_END_AREA := Rect2(190.0, 1140.0, 340.0, 88.0)
+const RECEIPT_AREA := Rect2(60.0, 300.0, 600.0, 640.0)
 
 @export var game_path := NodePath("../../Game")
+
+## True while the receipt covers the end panel.
+var receipt_open := false
 
 var _game: Game
 var _box := StyleBoxFlat.new()
@@ -38,7 +44,14 @@ func practice_area() -> Rect2:
 	return PRACTICE_END_AREA if _game.is_over() else PRACTICE_OPENING_AREA
 
 
+## Where the receipt button is now; only after a run, when a tap is taken on purpose.
+func receipt_area() -> Rect2:
+	return RECEIPT_END_AREA if _game.is_over() and _game.can_visit_hangar() else Rect2()
+
+
 func _process(_delta: float) -> void:
+	if not _game.is_over():
+		receipt_open = false
 	if Input.is_action_just_pressed("hangar"):
 		_game.visit_hangar()
 	queue_redraw()
@@ -51,8 +64,13 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
 			and event.device != InputEvent.DEVICE_ID_EMULATION:
 		at = event.position
+	if at == Vector2.INF:
+		return
 	# Used up here, so the same press cannot also steer, fire or restart.
-	if area().has_point(at) and _game.visit_hangar():
+	if receipt_open or receipt_area().has_point(at):
+		receipt_open = not receipt_open
+		get_viewport().set_input_as_handled()
+	elif area().has_point(at) and _game.visit_hangar():
 		get_viewport().set_input_as_handled()
 	elif practice_area().has_point(at) and _game.open_practice_menu():
 		get_viewport().set_input_as_handled()
@@ -70,6 +88,13 @@ func _draw() -> void:
 		draw_style_box(_box, practise)
 		draw_string(ThemeDB.fallback_font, practise.position + Vector2(0.0, 60.0), "PRACTICE",
 				HORIZONTAL_ALIGNMENT_CENTER, practise.size.x, 34, Color.WHITE)
+	var receipt := receipt_area()
+	if receipt.has_area():
+		draw_style_box(_box, receipt)
+		draw_string(ThemeDB.fallback_font, receipt.position + Vector2(0.0, 54.0), "RECEIPT",
+				HORIZONTAL_ALIGNMENT_CENTER, receipt.size.x, 28, Color.WHITE)
+	if receipt_open:
+		_game.receipt.draw(self, RECEIPT_AREA, _game.career.cr, _game.career.notice)
 	if _game.career.notice != "" and (button.has_area() or _game.is_hangar_open()):
 		draw_string(ThemeDB.fallback_font, Vector2(0.0, 28.0), _game.career.notice,
 				HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, Color(1.0, 0.85, 0.3))

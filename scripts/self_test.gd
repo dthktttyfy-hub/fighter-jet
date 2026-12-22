@@ -206,6 +206,10 @@ func _run() -> void:
 	kestrel.check_bursts()
 	await kestrel.check_pool()
 	await kestrel.check_page()
+	var receipt := CheckReceipt.new(self)
+	await receipt.check_stop()
+	await receipt.check_rows()
+	await receipt.check_screen()
 	var levels := CheckLevels.new(self)
 	levels.check_data()
 	await levels.check_fans()
@@ -778,7 +782,7 @@ func _check_touch_zone_reach() -> void:
 func _check_hint_at_start() -> void:
 	_expect(_hud.is_hint_shown(), "the controls hint shows when the game starts")
 	_expect(_hud.is_footer_shown() and _hud.footer_text() != "", "the build footer shows with the hint (%s)" % _hud.footer_text())
-	_expect(_hud.score_text() == "CR 0", "the score starts at 0 (%s)" % _hud.score_text())
+	_expect(_hud.score_text() == "RUN CR 0", "the score starts at 0 (%s)" % _hud.score_text())
 	_expect(_hud.lives_text() == "LIVES 3", "the jet starts with 3 lives (%s)" % _hud.lives_text())
 
 
@@ -865,7 +869,7 @@ func _check_kills() -> void:
 	_expect(_game.score == 10, "one kill scores 10 (got %d)" % _game.score)
 	_expect(_game.kills == 1, "a double hit counts one kill (got %d)" % _game.kills)
 	_expect(_game.enemies.alive().is_empty(), "the hit drone is gone")
-	_expect(_hud.score_text() == "CR 10", "the score shows the kill (%s)" % _hud.score_text())
+	_expect(_hud.score_text() == "RUN CR 10", "the score shows the kill (%s)" % _hud.score_text())
 	_expect(_game.lives == 3, "a kill costs no life")
 
 	# Shots that pass beside a drone do nothing.
@@ -1794,7 +1798,7 @@ func _expect_fresh_run(how: String) -> void:
 	_expect(_player.visible and _player_position().is_equal_approx(Vector2(0.0, -6.0)),
 			"%s brings the jet back home" % how)
 	_expect(not _hud.is_game_over_shown(), "%s hides the game-over panel" % how)
-	_expect(_hud.score_text() == "CR 0" and _hud.lives_text() == "LIVES 3",
+	_expect(_hud.score_text() == "RUN CR 0" and _hud.lives_text() == "LIVES 3",
 			"%s resets the score and lives display" % how)
 	_expect(_game.crystals.active().is_empty() and not _game.guns.twin_active(),
 			"%s clears crystals and twin shots" % how)
