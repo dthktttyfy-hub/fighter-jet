@@ -90,7 +90,9 @@ power-saving plan slows the processor a lot. Before you blame a change, measure 
 `main` and on an empty Godot project. If they are slow too, the machine is the cause.
 
 `check.sh` imports the project, then runs the self-test: it starts the real game, flies it
-with simulated input and compares the result with the design numbers. It must end with
+with simulated input and compares the result with the design numbers. It then runs
+`tools/check_rollback.py`, which plays the last release (v2.19) and this build on one save in a
+temporary user folder, to prove a rollback loses no progress. It must end with
 `All checks passed.` GitHub runs the same script on every pull request.
 
 ### Adding a self-test check

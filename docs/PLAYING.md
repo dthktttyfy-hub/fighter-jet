@@ -202,6 +202,9 @@ under the bosses. Before that the row says how to open it.
 
 - `career.json`: credits, owned planes, the equipped plane and the best level cleared. Same as
   before; older saves load unchanged.
+- `career_more.json`: the planes that came after v2.19 (the Kestrel). It is kept apart so that
+  going back to v2.19 keeps your credits and your other planes; the Kestrel is there when you
+  update again.
 - `encounters.json`: which bosses you have met, for practice only.
 - `challenge.json`: your best five-boss challenge time with each plane.
 - `settings.json`: your choices on the controls screen. If it cannot be read, they are the defaults.

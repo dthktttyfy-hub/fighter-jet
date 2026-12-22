@@ -26,6 +26,11 @@ const SPIRIT := "spirit"
 const BLACKBIRD := "sr71"
 const KESTREL := "kestrel"
 
+## The planes that the first save file (v2.19) knows. That build sets a career.json that
+## names any other plane aside as damaged, so Career keeps the later planes in a file of
+## their own (career_more.json). A plane added below is saved there with no change here.
+const FIRST_SAVE_PLANES: Array[String] = [NIGHTHAWK, RAPTOR, SPIRIT, BLACKBIRD]
+
 const TABLE: Dictionary[String, Dictionary] = {
 	NIGHTHAWK: {
 		"title": "NIGHTHAWK", "feel": "balanced", "opens_after": 0, "price": 0,

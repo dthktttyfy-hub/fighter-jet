@@ -146,6 +146,20 @@ after a purchase or a change of plane, through a temporary file. A damaged file 
 alone. If nothing can be written, the game keeps the numbers until it is closed and says so.
 The self-test and screenshots never touch the real save.
 
+**Going back to v2.19 (#72).** v2.19 sets a `career.json` aside as damaged when it names a plane it
+does not know, and rewrites the file with only the fields it knows. So `career.json` keeps the shape
+v2.19 wrote: the CR, the planes that build knows (Nighthawk, Raptor, Spirit, SR-71), one of them as the
+equipped plane, and the best level. The planes added later (the Kestrel) are owned in
+`user://career_more.json`, which v2.19 never opens; it also records the plane `career.json` showed when
+it was written. The CR lives only in `career.json`, so a rollback and a second upgrade neither take it
+twice nor lose it. On load the later plane is equipped only when `career.json` still shows that plane;
+if v2.19 chose another one in between, that choice stands. The planes v2.19 knows are listed in
+`FIRST_SAVE_PLANES` (`scripts/planes.gd`); any plane added after them goes to the second file with no
+other change. Both files are written through a temporary file, the second one first: a stop between them can leave a plane that was
+not paid for yet, never CR taken for a plane that is missing. A damaged `career_more.json` is set aside as
+`career_more.json.bad` and costs only the later planes. `tools/check_rollback.py` runs the real v2.19 game
+and this one on the same save (upgrade, buy and equip, v2.19 flies and saves, upgrade again).
+
 ## Where the numbers are
 
 Prices and effects: `scripts/catalog.gd`. Planes: `scripts/planes.gd`. What the jet adds up to:

@@ -228,7 +228,7 @@ the screen. Replay starts a fresh run from level 1.
 
 ```
 export GODOT="$HOME/Apps/Godot/Godot_v4.7.2-stable_win64_console.exe"
-bash tools/check.sh                       # import + self-test, about 3600 checks, 15 minutes
+bash tools/check.sh                       # import + self-test, about 3600 checks, rollback check; 20 minutes
 bash tools/build_web.sh                   # build/web
 bash tools/build_web.sh --debug           # build/web-debug (self-test hook)
 node tools/web_check.cjs build/web-debug --selftest
