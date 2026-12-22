@@ -49,10 +49,15 @@ func _requested_path() -> String:
 ## "--diver-dive" (a Diver in that phase, aimed at the jet), "--chain=4|10|25" (that many
 ## kills in a row) and "--chain-lost" (12, then a hit), "--crystal" (a marked carrier
 ## and a crystal), "--twin" (twin shots firing), "--boss-warning", "--boss-open"
-## and "--victory" (always the last level). "--hangar" (after the boss of the level),
+## and "--victory" (always the last level). "--boss-enter" (the boss half unfolded),
+## "--boss-wreck" (going dark after the last hit). "--hangar" (after the boss of the level),
 ## "--roll" (leaning into a barrel roll), "--hangar-ready" (some gear bought),
-## "--hangar-planes" (the planes tab) and "--visit" (the hangar before a run).
-## "--card" (the next boss's diagram), "--pause", "--practice", "--practice-over" and
+## "--hangar-planes" (the planes tab), "--hangar-modules" (the weapon modules, after
+## "--level=2") and "--visit" (the hangar before a run).
+## "--pickups" (the three badges) and "--hit" (a shield breaking; "--ahead" for a ram from straight
+## ahead), with "--bold" for bold symbols, "--victory --ribbon" (with the rescue ribbon), "--rescue" (a pod in its gap), "--card" (the next boss's diagram), "--pause", "--practice", "--practice-over",
+## "--challenge" (the list with the challenge open), "--challenge-over" (its panel after
+## a full clear) and
 ## "--landmark" (the level's landmark, with no ships).
 ## Before any of them: "--level=2" starts that level, "--plane=sr71" changes the
 ## jet, "--gear=rack,homing" fits gear, "--cr=2000" sets the balance, and "--muted" turns the sound off. The jet gets many
@@ -119,6 +124,28 @@ func _stage_combat() -> void:
 		game.enemies.launch_scout(Vector2(2.0, 6.0))
 		game.enemies.launch_scout(Vector2(0.0, 8.5), 0.0, true)
 		await get_tree().create_timer(0.1).timeout
+	elif args.has("--pickups") or args.has("--hit"):
+		game.set_spawning(false)
+		game.clear_field()
+		game.lives = 1000
+		if args.has("--bold"):
+			game.settings.choose("bold_symbols", true)
+		var jet := get_parent().get_node("Playfield/Player") as Node3D
+		var at := Vector2(jet.position.x, jet.position.y)
+		if args.has("--pickups"):
+			game.crystals.drop(at + Vector2(-2.6, 4.0))
+			game.crystals.drop_weapon(at + Vector2(0.0, 4.0), Crystals.LANCE)
+			game.crystals.drop_weapon(at + Vector2(2.6, 4.0), Crystals.EMP)
+			await get_tree().create_timer(0.2).timeout
+		else:
+			game.loadout.upgrade(Catalog.SHIELD)
+			game.enemies.launch_scout(at + (Vector2(0.0, 0.3) if args.has("--ahead") else Vector2(0.5, 0.2)))
+			await get_tree().create_timer(0.15).timeout
+	elif args.has("--rescue"):
+		game.lives = 1000
+		game.skip_to_level(2)
+		game.skip_to_wave(2)
+		await get_tree().create_timer(1.0).timeout
 	elif args.has("--twin"):
 		game.set_spawning(false)
 		game.clear_field()
@@ -136,11 +163,21 @@ func _stage_combat() -> void:
 		game.skip_to_wave(4)
 		await _until(func() -> bool: return game.boss.phase == Boss.Phase.EXPOSED \
 				and game.boss.phase_time() > 0.4)
+	elif args.has("--boss-enter"):
+		game.lives = 1000
+		game.skip_to_wave(4)
+		await _until(func() -> bool: return game.boss.phase == Boss.Phase.ENTER \
+				and game.boss.phase_time() > Boss.ENTER_TIME * 0.76)
+	elif args.has("--boss-wreck"):
+		await _beat_boss(game)
+		await _until(func() -> bool: return game.boss.phase_time() > 0.45)
 	elif args.has("--victory"):
 		game.skip_to_level(Levels.count())
+		game.rescue.rescued = args.has("--ribbon")
 		await _beat_boss(game)
 		await get_tree().create_timer(Game.RESTART_LOCKOUT + 0.3).timeout
-	elif args.has("--hangar") or args.has("--hangar-ready") or args.has("--hangar-planes"):
+	elif args.has("--hangar") or args.has("--hangar-ready") or args.has("--hangar-planes") \
+			or args.has("--hangar-modules"):
 		await _beat_boss(game)
 		await _until(game.is_hangar_open)
 		var menu := get_parent().get_node("Hangar/Menu") as Hangar
@@ -151,6 +188,9 @@ func _stage_combat() -> void:
 		if args.has("--hangar-planes"):
 			menu.tab = Hangar.TAB_PLANES
 			menu.focus = Planes.RAPTOR
+		if args.has("--hangar-modules"):
+			menu.modules_open = true
+			menu.focus = Catalog.SPREAD
 		await get_tree().create_timer(0.2).timeout
 	elif args.has("--card"):
 		await _beat_boss(game)
@@ -171,6 +211,23 @@ func _stage_combat() -> void:
 			game.start_practice(2)
 			await get_tree().create_timer(1.0).timeout
 			game.boss.health = 1
+			await _until(func() -> bool: return game.boss.phase == Boss.Phase.EXPOSED)
+			game.boss.health = 1
+			var jet := get_parent().get_node("Playfield/Player") as Node3D
+			jet.position.x = game.boss.position.x
+			Input.action_press("fire")
+			await _until(func() -> bool: return game.state != Game.State.PLAYING)
+			Input.action_release("fire")
+		await get_tree().create_timer(0.8).timeout
+	elif args.has("--challenge") or args.has("--challenge-over"):
+		game.career.best_level = Levels.count()
+		game.challenge_times.record(game.career.selected, 9000)
+		game.open_practice_menu()
+		if args.has("--challenge-over"):
+			game.start_challenge()
+			game.challenge_ticks = 7400  # as if four bosses were already down
+			game.skip_to_level(Levels.count())
+			game.skip_to_wave(game.mission.waves.size() + 1)
 			await _until(func() -> bool: return game.boss.phase == Boss.Phase.EXPOSED)
 			game.boss.health = 1
 			var jet := get_parent().get_node("Playfield/Player") as Node3D

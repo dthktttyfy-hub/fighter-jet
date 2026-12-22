@@ -17,7 +17,7 @@ run() {
 	local name="$1"
 	shift
 	echo "== $name"
-	if ! timeout 900 "$GODOT" --headless --path . "$@" >"$LOG" 2>&1; then
+	if ! timeout 1500 "$GODOT" --headless --path . "$@" >"$LOG" 2>&1; then
 		cat "$LOG"
 		echo "FAILED: $name"
 		exit 1
@@ -38,6 +38,10 @@ run "Self-test" -- --selftest
 grep -q '^SELFTEST .* -> PASS' "$LOG" || { echo "FAILED: no PASS line"; exit 1; }
 # The score every run reported must equal the score replayed from its own RUN lines.
 "$PYTHON" tools/run_total.py "$LOG" || { echo "FAILED: run totals differ"; exit 1; }
+# v2.19 put back on a save with the Kestrel in it, and this build again on top (#72). It runs
+# the game of both builds on a save in a temporary user folder, so it takes about 5 minutes.
+echo "== Rollback to v2.19"
+"$PYTHON" tools/check_rollback.py --godot "$GODOT" || { echo "FAILED: rollback check"; exit 1; }
 # The sound files must be exactly what tools/make_sounds.py makes, within the limits.
 "$PYTHON" tools/make_sounds.py --check || { echo "FAILED: sound files"; exit 1; }
 

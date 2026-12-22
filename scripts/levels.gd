@@ -33,10 +33,15 @@ extends RefCounted
 ##          attempt at the level. It sends the same ships, lasts as long and uses
 ##          the same warnings; only where and in what order they come differs.
 ##   intel  what the hangar says about this level's boss before it (#61)
+##
+## A level with a rescue (#70) also has:
+##   pods        which formations of wave 2 (rows) carry a beacon pod in their gap
+##   remix_pods  the same for the remix
 
 const LEVELS: Array[Dictionary] = [
 	{
 		"name": "FIRST CONTACT",
+		"story": "A faint distress call from Station Wisła. Follow the signal.",
 		"pace": 1.0,
 		"boss": {"kind": "eye", "health": 60, "pulse_speed": 5.0, "guard_time": 1.0, "exposed_time": 3.0},
 		"waves": [
@@ -70,9 +75,13 @@ const LEVELS: Array[Dictionary] = [
 	},
 	{
 		"name": "CROSSWIND",
+		"story": "Two relays fix the call: Station Wisła, out past the wind farms.",
 		"pace": 1.08,
 		"boss": {"kind": "lancer", "health": 85, "pulse_speed": 5.4, "guard_time": 0.9, "exposed_time": 2.8},
 		"intel": {"threat": "It dashes down a dashed lane.", "counter": "Move sideways when the line appears."},
+		# The first and the last row carry a pod; in the remix the last two.
+		"pods": [0, 2],
+		"remix_pods": [1, 2],
 		# Central feint: the gaps start in the middle and the first Diver comes down the centre.
 		"remix": [
 			{"kind": "row", "delay": 0.0, "gap": 3, "sway": 1.0},
@@ -113,6 +122,7 @@ const LEVELS: Array[Dictionary] = [
 	},
 	{
 		"name": "THE SWARM",
+		"story": "Not one raider. A whole swarm has Station Wisła surrounded.",
 		"pace": 1.16,
 		"boss": {"kind": "fan", "health": 110, "pulse_speed": 5.8, "guard_time": 0.8, "exposed_time": 2.6},
 		"intel": {"threat": "A wide fan with one narrow opening.", "counter": "Slip into the two-slot gap early."},
@@ -159,6 +169,7 @@ const LEVELS: Array[Dictionary] = [
 	},
 	{
 		"name": "GAUNTLET",
+		"story": "The Sentinel holds the only road to the station. Break through.",
 		"pace": 1.24,
 		"boss": {"kind": "sentinel", "health": 140, "pulse_speed": 6.2, "guard_time": 0.7, "exposed_time": 2.4},
 		"intel": {"threat": "A pulse wall, then armour on that side.", "counter": "Cross over; hit the core or bare side."},
@@ -208,6 +219,7 @@ const LEVELS: Array[Dictionary] = [
 	},
 	{
 		"name": "THE HIVE",
+		"story": "The swarm answers to the Crown. Disable it and the station is free.",
 		"pace": 1.32,
 		"boss": {"kind": "crown", "health": 180, "pulse_speed": 6.6, "guard_time": 0.6, "exposed_time": 2.2},
 		"intel": {"threat": "Marked lanes and staggered fans.", "counter": "Leave the lanes, then find the gap."},
@@ -287,6 +299,24 @@ static func waves(number: int, variant := 0) -> Array:
 ## How many layouts of wave 2 a level has.
 static func variants(number: int) -> int:
 	return 2 if level(number).has("remix") else 1
+
+
+## The story (#73): one caption before each level and one reply at the end, none
+## longer than STORY_LIMIT characters.
+const STORY_END := "Station Wisła: \"We hear you. All lights on. Thank you, pilot.\""
+const STORY_LIMIT := 90
+
+
+## The caption shown before level `number` is flown.
+static func story(number: int) -> String:
+	return level(number)["story"]
+
+
+## The rows of wave 2 that carry a rescue pod, for the layout `variant`; most
+## levels have none.
+static func pods(number: int, variant := 0) -> Array:
+	var key := "remix_pods" if variant % 2 == 1 else "pods"
+	return level(number).get(key, [])
 
 
 static func pace(number: int) -> float:

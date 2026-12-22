@@ -89,6 +89,12 @@ There are no free picks: choose a tile, then press BUY or EQUIP, then CONTINUE (
 | **Raptor** | 1200 | level 1 | x1.15 | 12% slower fire | roll ready 0.5 s sooner |
 | **Spirit** | 3000 | level 2 | x0.88 | one gun step more | twin shots 3 s longer |
 | **SR-71 Blackbird** | 7500 | level 3 | x1.30 | 30% slower fire | roll ready 1.2 s sooner |
+| **Kestrel** | 5000 | level 4 | x1.08 | bursts of 3, 3 and 4 bolts 0.10 s apart, then 0.45 s | tapping is no faster than holding |
+
+The Kestrel's bolts fly down the middle. Over 30 s of held fire it lands within a tenth of the
+Nighthawk's bolts; rapid fire shortens the 0.45 s recovery. Planes are saved by their id, and new
+ones are added at the end, so older saves keep theirs. A build from before the Kestrel does not
+know its id and would set aside a save that owns it.
 
 **Why these prices.** Level 1 pays about 1300 CR to an ordinary pilot (three kills in four, one
 hit a level) and at most about 2600 to a perfect one, so the first stop is a real choice: the Raptor
@@ -125,6 +131,9 @@ they lie under FIRE and the stick, and a tap still meant for the fight must not 
   order. One atlas, made by `tools/make_landscapes.py`; the boss landmark appears from wave 3.
 - **Boss practice:** bosses met are kept in `user://encounters.json`, apart from the career save.
   A save from before counts every cleared level's boss as met.
+- **Five-boss challenge (#75):** practice rules through all five bosses, opened by a best level of 5.
+  `CHALLENGE_BREAK` in `scripts/game.gd` is the calm between fights. Times are combat ticks, kept
+  per plane in `user://challenge.json` (`scripts/challenge_times.gd`).
 - **Pause:** `scripts/pause_screen.gd`.
 - **For players:** [PLAYING.md](PLAYING.md).
 
@@ -136,6 +145,20 @@ after a purchase or a change of plane, through a temporary file. A damaged file 
 `career.json.bad` and the game starts fresh with a notice. A file from a newer version is left
 alone. If nothing can be written, the game keeps the numbers until it is closed and says so.
 The self-test and screenshots never touch the real save.
+
+**Going back to v2.19 (#72).** v2.19 sets a `career.json` aside as damaged when it names a plane it
+does not know, and rewrites the file with only the fields it knows. So `career.json` keeps the shape
+v2.19 wrote: the CR, the planes that build knows (Nighthawk, Raptor, Spirit, SR-71), one of them as the
+equipped plane, and the best level. The planes added later (the Kestrel) are owned in
+`user://career_more.json`, which v2.19 never opens; it also records the plane `career.json` showed when
+it was written. The CR lives only in `career.json`, so a rollback and a second upgrade neither take it
+twice nor lose it. On load the later plane is equipped only when `career.json` still shows that plane;
+if v2.19 chose another one in between, that choice stands. The planes v2.19 knows are listed in
+`FIRST_SAVE_PLANES` (`scripts/planes.gd`); any plane added after them goes to the second file with no
+other change. Both files are written through a temporary file, the second one first: a stop between them can leave a plane that was
+not paid for yet, never CR taken for a plane that is missing. A damaged `career_more.json` is set aside as
+`career_more.json.bad` and costs only the later planes. `tools/check_rollback.py` runs the real v2.19 game
+and this one on the same save (upgrade, buy and equip, v2.19 flies and saves, upgrade again).
 
 ## Where the numbers are
 

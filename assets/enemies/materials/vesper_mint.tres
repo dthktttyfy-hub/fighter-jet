@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "Ion mint"
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(0.2348, 0.9912, 0.8379, 1)

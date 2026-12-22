@@ -286,7 +286,7 @@ func _check_layout() -> void:
 	await _t._settle()
 	var readout: Rect2 = hud.chain_rect()
 	_t._expect(Rect2(Vector2.ZERO, view).encloses(readout), "the chain readout is inside the screen (%s)" % readout)
-	_t._expect(hud.score_text() == "CR 9999" and hud.twin_text().begins_with("TWIN SHOT"),
+	_t._expect(hud.score_text() == "RUN CR 9999" and hud.twin_text().begins_with("TWIN SHOT"),
 			"the layout is measured with a 4-digit score and the twin timer (%s, %s)" % [hud.score_text(), hud.twin_text()])
 	for name in ["Score", "Lives", "Stage", "Twin", "BossBar"]:
 		var other: Control = hud.find_child(name, true, false)

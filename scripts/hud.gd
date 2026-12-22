@@ -14,6 +14,15 @@ const HIT_GLOW_TIME := 0.35
 const MARGIN := 32.0
 ## How long the big wave banner stays, and the "twin shot ended" note.
 const BANNER_TIME := 2.0
+## The opening story caption (#73): how long it stays and where its top is.
+const STORY_TIME := 6.0
+const STORY_TOP := 516.0
+## The end panel stands on this line, clear of the buttons under it.
+const END_PANEL_BOTTOM := HangarButton.END_AREA.position.y - 12.0
+## The victory title is one line: with the ribbon and the ending the panel is tall, and
+## two lines pushed it over the sound button.
+const OVER_TITLE_SIZE := 84
+const VICTORY_TITLE_SIZE := 56
 const TWIN_END_NOTE_TIME := 1.2
 ## Below this many seconds the twin-shot timer blinks.
 const TWIN_WARN_TIME := 2.0
@@ -47,6 +56,7 @@ var _build_info := BuildInfo.load_from()
 var _over_panel: Control
 var _over_score: Label
 var _over_best: Label
+var _over_ribbon: Label
 var _over_prompt: Label
 var _over_title: Label
 ## True when the panel shows the mission result rather than game over.
@@ -55,9 +65,13 @@ var _glow: Control
 var _level: Label
 var _stage: Label
 var _banner: Label
+var _story: Label
+var _over_story: Label
+var _story_left := 0.0
 var _twin: Label
 var _lance: Label
 var _alert: Label
+var _marks: HitMarks
 var _boss_bar: Control
 var _boss_fill: ColorRect
 var _hint_left := HINT_TIME
@@ -76,6 +90,9 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
 	_game = get_node(game_path) as Game
+	# Under the texts and the panels, over the red edge glow.
+	_marks = HitMarks.new(_game)
+	_glow.add_sibling(_marks)
 	_game.score_changed.connect(_on_score_changed)
 	_game.lives_changed.connect(_on_lives_changed)
 	_game.player_hit.connect(_on_player_hit)
@@ -83,12 +100,24 @@ func _ready() -> void:
 	_game.run_ended.connect(_on_run_ended)
 	_game.practice_menu_opened.connect(func() -> void:
 		_over_panel.visible = false
-		_hint.visible = false)
+		_hint.visible = false
+		_hide_story())
+	_game.options_opened.connect(func() -> void:
+		_hint.visible = false
+		_hide_story())
+	_game.settings.changed.connect(func() -> void:
+		if not _game.settings.story:
+			_hide_story())
 	_game.victory.connect(_on_victory)
 	_game.level_started.connect(_on_level_started)
 	_game.level_cleared.connect(_on_level_cleared)
 	_game.hangar_opened.connect(_show_fight.bind(false))
+	_game.pod_rescued.connect(func(count: int) -> void:
+		_show_banner("BOTH PODS SAFE" if count == Rescue.COUNT else "POD %d OF %d" % [count, Rescue.COUNT]))
 	_game.stage_changed.connect(_on_stage_changed)
+	_game.challenge_boss_down.connect(func(number: int) -> void:
+		_stage.text = ""
+		_show_banner("BOSS %d DOWN\nNEXT: %s" % [number, Boss.NAMES[Levels.boss(number + 1)["kind"]]]))
 	_game.twin_changed.connect(_on_twin_changed)
 	_game.chain_changed.connect(_on_chain_changed)
 	_game.chain_lost.connect(_on_chain_lost)
@@ -107,17 +136,23 @@ func _process(delta: float) -> void:
 		_footer.visible = true
 		return
 	_update_mission_display(delta)
+	_marks.step(delta)
 	if _hint.visible:
 		_hint_left -= delta
 		_hint.modulate.a = clampf(_hint_left, 0.0, 1.0)
 		_hint.visible = _hint_left > 0.0
+	if _story.visible:
+		_story_left -= delta
+		_story.modulate.a = clampf(_story_left, 0.0, 1.0)
+		_story.visible = _story_left > 0.0
 	if _glow_left > 0.0:
 		_glow_left = maxf(_glow_left - delta, 0.0)
 		_glow.queue_redraw()
 	if _over_panel.visible:
 		_over_prompt.visible = _game.restart_unlocked()
 	_footer.visible = _hint.visible or _over_panel.visible \
-			or _game.state == Game.State.PRACTICE_MENU or _game.state == Game.State.PRACTICE_OVER
+			or _game.state == Game.State.PRACTICE_MENU or _game.state == Game.State.PRACTICE_OVER \
+			or _game.options_open
 	_update_chain_display(delta)
 
 
@@ -266,6 +301,34 @@ func is_footer_shown() -> bool:
 	return _footer.visible
 
 
+## The story caption at the start of a run, or "" once it has gone (#73).
+func story_text() -> String:
+	return _story.text if _story.visible else ""
+
+
+## The caption's lines and where it is on screen; 0 and empty once it has gone.
+func story_lines() -> int:
+	return _story.get_line_count() if _story.visible else 0
+
+
+func story_rect() -> Rect2:
+	return _story.get_global_rect() if _story.visible else Rect2()
+
+
+## The last words of the story on the victory panel, or "".
+func ending_text() -> String:
+	return _over_story.text if _over_panel.visible and _over_story.visible else ""
+
+
+## Where the end panel is on screen; empty when it is not shown.
+func end_panel_rect() -> Rect2:
+	return _over_panel.get_global_rect() if _over_panel.visible else Rect2()
+
+
+func _hide_story() -> void:
+	_story.visible = false
+
+
 ## The part of the screen the footer text really covers, in game pixels.
 func footer_rect() -> Rect2:
 	var box := _footer.get_global_rect()
@@ -273,12 +336,21 @@ func footer_rect() -> Rect2:
 	return Rect2(box.position.x + (box.size.x - width) / 2.0, box.position.y, width, box.size.y)
 
 
+## True when the end panel shows the rescue ribbon (#70).
+func is_ribbon_shown() -> bool:
+	return _over_panel.visible and _over_ribbon.visible
+
+
+func hit_marks() -> HitMarks:
+	return _marks
+
+
 func hit_glow() -> float:
 	return _glow_left
 
 
 func _on_score_changed(score: int) -> void:
-	_score.text = "CR %d" % score
+	_score.text = "RUN CR %d" % score
 
 
 func _on_lives_changed(lives: int) -> void:
@@ -320,6 +392,9 @@ func _on_stage_changed(text: String) -> void:
 	_stage.text = text
 	var opening := _game.mission.phase == Mission.Phase.OPENING
 	var banner := "LEVEL %d\n%s" % [_game.level, Levels.title(_game.level)] if opening else text
+	if _game.mission.phase == Mission.Phase.WAVE and _game.rescue.is_running():
+		# One line, so it does not cover the pods; the wave number stands at the top.
+		banner = "RESCUE THE PODS"
 	if _game.mission.phase == Mission.Phase.BOSS:
 		banner = "BOSS\n%s" % _game.boss.title()
 	_show_banner(banner)
@@ -327,9 +402,16 @@ func _on_stage_changed(text: String) -> void:
 
 func _on_level_started(number: int) -> void:
 	_level.text = "PRACTICE" if _game.practice else "LEVEL %d" % number
+	if _game.challenge:
+		_level.text = "BOSS %d OF %d" % [number, Levels.count()]
 	# The guns were made ready just now, which also ends twin shots of the run before.
 	_twin_note_left = 0.0
 	_show_fight(true)
+	# Only the first line of the story shows here; the others wait in the hangar.
+	_story.visible = number == 1 and not _game.practice and _game.settings.story
+	_story_left = STORY_TIME
+	_story.modulate.a = 1.0
+	_story.text = Levels.story(1) if _story.visible else ""
 
 
 func _on_level_cleared(number: int) -> void:
@@ -345,6 +427,7 @@ func _show_fight(on: bool) -> void:
 	_hint.visible = _hint.visible and on
 	if not on:
 		_banner_left = 0.0
+		_hide_story()
 
 
 func _show_banner(text: String) -> void:
@@ -360,23 +443,31 @@ func _on_twin_changed(active: bool) -> void:
 func _on_victory(score: int) -> void:
 	_victory = true
 	_hint.visible = false
-	_over_title.text = "MISSION\nCOMPLETE"
+	_over_title.text = "MISSION COMPLETE"
+	_over_title.label_settings.font_size = VICTORY_TITLE_SIZE
 	_over_score.text = "EARNED %d CR" % score
 	_over_best.text = "BALANCE %d CR" % _game.career.cr
 	_over_chain.text = "LONGEST CHAIN %d" % _game.chain.longest
+	_over_ribbon.visible = _game.rescue.rescued
+	_over_story.visible = _game.settings.story
 	_over_prompt.visible = false
 	_over_panel.visible = true
+	_hide_story()
 
 
 func _on_run_ended(score: int) -> void:
 	_victory = false
 	_hint.visible = false
 	_over_title.text = "GAME OVER"
+	_over_title.label_settings.font_size = OVER_TITLE_SIZE
 	_over_score.text = "EARNED %d CR" % score
 	_over_best.text = "BALANCE %d CR" % _game.career.cr
 	_over_chain.text = "LONGEST CHAIN %d" % _game.chain.longest
+	_over_ribbon.visible = _game.rescue.rescued
+	_over_story.visible = false
 	_over_prompt.visible = false
 	_over_panel.visible = true
+	_hide_story()
 
 
 func _touch_controls() -> bool:
@@ -480,6 +571,17 @@ func _build() -> void:
 	_banner.visible = false
 	root.add_child(_banner)
 
+	_story = _label("Story", 24)
+	_story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_story.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	# Wide enough for one line, which fits between the level's name and CHANGE PLANE.
+	_story.offset_left = MARGIN * 0.5
+	_story.offset_right = -MARGIN * 0.5
+	_story.offset_top = STORY_TOP
+	_story.visible = false
+	root.add_child(_story)
+
 	_alert = _label("Alert", 60)
 	_alert.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_alert.set_anchors_preset(Control.PRESET_CENTER)
@@ -513,16 +615,18 @@ func _build() -> void:
 	style.set_corner_radius_all(24)
 	style.set_content_margin_all(40.0)
 	_over_panel.add_theme_stylebox_override("panel", style)
-	_over_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_over_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_over_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_over_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_over_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_over_panel.offset_top = END_PANEL_BOTTOM
+	_over_panel.offset_bottom = END_PANEL_BOTTOM
 	_over_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_over_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 18)
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	_over_panel.add_child(column)
-	var title := _label("Title", 84)
+	var title := _label("Title", OVER_TITLE_SIZE)
 	title.text = "GAME OVER"
 	_over_title = title
 	column.add_child(title)
@@ -532,11 +636,22 @@ func _build() -> void:
 	column.add_child(_over_chain)
 	_over_best = _label("Best", 36)
 	column.add_child(_over_best)
+	_over_ribbon = _label("RescueRibbon", 36)
+	_over_ribbon.text = "★ RESCUE RIBBON ★"
+	_over_ribbon.modulate = Color(1.0, 0.85, 0.3)
+	_over_ribbon.visible = false
+	column.add_child(_over_ribbon)
+	_over_story = _label("Ending", 28)
+	_over_story.text = Levels.STORY_END
+	_over_story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_over_story.custom_minimum_size.x = 520.0
+	_over_story.visible = false
+	column.add_child(_over_story)
 	_over_prompt = _label("Prompt", 32)
 	_over_prompt.text = ("Tap to fly again" if _touch_controls()
 			else "Press R, Fire or Start\nto fly again")
 	column.add_child(_over_prompt)
-	for label: Label in [title, _over_score, _over_chain, _over_best, _over_prompt]:
+	for label: Label in [title, _over_score, _over_chain, _over_best, _over_ribbon, _over_story, _over_prompt]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_over_panel.visible = false
 

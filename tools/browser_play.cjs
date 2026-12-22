@@ -37,14 +37,15 @@ const MIDDLE = [360, 640];
 // The hangar, as scripts/hangar.gd lays it out: the middle of every item it can show. Gear
 // (scripts/catalog.gd) and planes (scripts/planes.gd) fill two columns in their order there.
 const GEAR = ['engine', 'handling', 'cannon', 'rapid', 'rack', 'homing', 'shield', 'magnet', 'repair'];
-const PLANES = ['nighthawk', 'raptor', 'spirit', 'sr71'];
+const PLANES = ['nighthawk', 'raptor', 'spirit', 'sr71', 'kestrel'];
 const HANGAR = {
 	tab_gear: [192.5, 582],
 	tab_planes: [527.5, 582],
+	page_on: [603, 898],
 	action: [232, 1172],
 	take_off: [567, 1172],
 	...Object.fromEntries(GEAR.map((id, i) => [id, [192.5 + (i % 2) * 335, 684 + Math.floor(i / 2) * 96]])),
-	...Object.fromEntries(PLANES.map((id, i) => [id, [192.5 + (i % 2) * 335, 750 + Math.floor(i / 2) * 234]])),
+	...Object.fromEntries(PLANES.map((id, i) => [id, [192.5 + (i % 2) * 335, 690 + Math.floor((i % 4) / 2) * 108]])),
 };
 // Where the button into the hangar is at the start of a run and on the end panels
 // (scripts/hangar_button.gd).
@@ -163,11 +164,18 @@ function keyboardInput(page, afterLevel) {
 		// item's row and across to it, and chooses it, which moves the cursor to the button.
 		choose: async (id) => {
 			const list = PLANES.includes(id) ? PLANES : GEAR;
-			const index = list.indexOf(id);
+			// Planes past the fourth are on the next page, behind MORE > under the tiles.
+			const paged = list === PLANES && list.indexOf(id) >= 4;
+			const index = paged ? list.indexOf(id) - 4 : list.indexOf(id);
+			// The tab row starts with RECEIPT (#67), then GEAR (after a level only), then PLANES.
+			const tab = list === PLANES && afterLevel() ? 2 : 1;
 			await keys(page, [
 				// After a level the next boss's card is the top row, above the tabs (#61).
-				...Array(9).fill('ArrowUp'), ...(afterLevel() ? ['ArrowDown'] : []), 'ArrowLeft', 'ArrowLeft', ...(list === PLANES ? ['ArrowRight'] : []), 'Space',
-				...Array(Math.floor(index / 2) + 1).fill('ArrowDown'), 'ArrowLeft', ...Array(index % 2).fill('ArrowRight'), 'Space',
+				...Array(9).fill('ArrowUp'), ...(afterLevel() ? ['ArrowDown'] : []),
+				...Array(3).fill('ArrowLeft'), ...Array(tab).fill('ArrowRight'), 'Space',
+				// Down past both rows of tiles to MORE >, press it, and back up to the tabs.
+				...(paged ? ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'Space', 'ArrowUp', 'ArrowUp'] : []),
+				...Array(Math.floor(index / 2) + (paged ? 0 : 1)).fill('ArrowDown'), 'ArrowLeft', ...Array(index % 2).fill('ArrowRight'), 'Space',
 			]);
 		},
 		// The bottom row: the button that buys or equips, or CONTINUE (FLY on a visit).
@@ -274,6 +282,11 @@ function touchInput(page) {
 		choose: async (id) => {
 			await tap(HANGAR[PLANES.includes(id) ? 'tab_planes' : 'tab_gear']);
 			await page.waitForTimeout(150);
+			// Planes past the fourth are on the next page; the equipped one is on the first.
+			if (PLANES.indexOf(id) >= 4) {
+				await tap(HANGAR.page_on);
+				await page.waitForTimeout(450);
+			}
 			await tap(HANGAR[id]);
 		},
 		press: (id) => tap(HANGAR[id]),

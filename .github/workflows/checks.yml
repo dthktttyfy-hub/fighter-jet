@@ -16,8 +16,9 @@ jobs:
   self-test:
     name: Import and self-test
     runs-on: ubuntu-24.04
-    # About 12 minutes with the #54-56 checks (8 before): a hang guard with room to spare.
-    timeout-minutes: 30
+    # About 12 minutes before the #66-#75 checks, which add about 2, and the rollback check
+    # (tools/check_rollback.py) adds about 5 more: a hang guard with room to spare.
+    timeout-minutes: 35
     env:
       GODOT_VERSION: 4.7.2-stable
       # From SHA512-SUMS.txt in the same Godot release. Change both together.
@@ -45,8 +46,9 @@ jobs:
   web:
     name: Browser build
     runs-on: ubuntu-24.04
-    # About 28 minutes with the #54-56 checks (20 before).
-    timeout-minutes: 60
+    # About 36 minutes before the #66-#75 checks, which add about a fifth to the two
+    # browser self-tests.
+    timeout-minutes: 75
     env:
       GODOT_VERSION: 4.7.2-stable
       # From SHA512-SUMS.txt in the same Godot release. Change all three together.

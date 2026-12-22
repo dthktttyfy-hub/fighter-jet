@@ -14,7 +14,7 @@ roadmap milestone ─▶ issue ─▶ branch ─▶ pull request ─▶ checks +
 2. **Issue.** Every change starts with an issue that has a goal, a scope and acceptance
    criteria someone else could check. Put it in a milestone and label it.
 3. **Branch.** Branch from an up-to-date `main`. Never commit to `main` directly.
-4. **Build.** Add the behaviour and its check in `scripts/self_test.gd` together.
+4. **Build.** Add the behaviour and its check (`scripts/check_*.gd`) together.
 5. **Pull request.** Open it against `main`, fill in the template and link the issues with
    `Closes #12`.
 6. **Review.** Someone other than the author compares the change with each acceptance
@@ -90,12 +90,15 @@ power-saving plan slows the processor a lot. Before you blame a change, measure 
 `main` and on an empty Godot project. If they are slow too, the machine is the cause.
 
 `check.sh` imports the project, then runs the self-test: it starts the real game, flies it
-with simulated input and compares the result with the design numbers. It must end with
+with simulated input and compares the result with the design numbers. It then runs
+`tools/check_rollback.py`, which plays the last release (v2.19) and this build on one save in a
+temporary user folder, to prove a rollback loses no progress. It must end with
 `All checks passed.` GitHub runs the same script on every pull request.
 
 ### Adding a self-test check
 
-1. Write a `_check_something()` function in `scripts/self_test.gd` and call it from `_run()`.
+1. Write a `check_something()` function in the `scripts/check_*.gd` file of its topic and call it from
+   `_run()` in `scripts/self_test.gd`. A new topic gets a new file.
 2. Use numbers from GAME_DESIGN.md, not the constants in the code. Otherwise a wrong constant
    checks itself and passes.
 3. Break the behaviour on purpose once and confirm that the check fails. Then undo the break.

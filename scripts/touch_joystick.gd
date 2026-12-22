@@ -46,10 +46,15 @@ const DEADZONE := 0.12
 ## edge, 1 a square. Halfway along the travel the jet flies at 36% of full speed
 ## instead of 43%, so small corrections are finer; the edge is still full speed.
 const CURVE := 0.5
+## The Fine setting (#68): over the first half of the travel the jet flies at this
+## share of the Standard speed; the second half makes it up, so the edge is the same.
+const FINE_SHARE := 0.6
 
 ## The movement vector the touch produces, in Input.get_vector's convention:
 ## +x right, +y up the screen, length 0..1. Zero while no finger holds the stick.
 var move_vector := Vector2.ZERO
+## True for the Fine curve; main.gd keeps it equal to the player's setting.
+var fine := false
 
 var _active_index := -1
 var _touch_position := Vector2.ZERO
@@ -163,10 +168,10 @@ func middle() -> Vector2:
 
 ## The movement vector for a finger `offset` from the middle of the stick, in
 ## viewport units, screen +y down.
-static func direction_for_offset(offset: Vector2) -> Vector2:
+static func direction_for_offset(offset: Vector2, fine_curve := false) -> Vector2:
 	# The screen's +y points down; the game's +y points up the screen.
 	var game_offset := Vector2(offset.x, -offset.y)
-	var strength := strength_for(game_offset.length() / TRAVEL_RADIUS)
+	var strength := strength_for(game_offset.length() / TRAVEL_RADIUS, fine_curve)
 	if strength == 0.0:
 		return Vector2.ZERO
 	return game_offset.normalized() * strength
@@ -174,7 +179,17 @@ static func direction_for_offset(offset: Vector2) -> Vector2:
 
 ## The share of full speed for a finger `reach` of the travel from the middle:
 ## 0 inside the deadzone, 1 at the edge and beyond, a gentle curve between.
-static func strength_for(reach: float) -> float:
+static func strength_for(reach: float, fine_curve := false) -> float:
+	var strength := _standard_strength(reach)
+	if not fine_curve:
+		return strength
+	var half := _standard_strength(0.5)
+	if strength <= half:
+		return strength * FINE_SHARE
+	return lerpf(half * FINE_SHARE, 1.0, (strength - half) / (1.0 - half))
+
+
+static func _standard_strength(reach: float) -> float:
 	var past := clampf((minf(reach, 1.0) - DEADZONE) / (1.0 - DEADZONE), 0.0, 1.0)
 	return past * (1.0 - CURVE + CURVE * past)
 
@@ -201,7 +216,7 @@ func _update(touch_position: Vector2) -> void:
 	if offset.length() > TRAVEL_RADIUS:
 		# Past full travel the middle follows the thumb, so sliding back slows at once.
 		_anchor = _anchor_at(touch_position - offset.normalized() * TRAVEL_RADIUS)
-	move_vector = direction_for_offset(touch_position - _anchor)
+	move_vector = direction_for_offset(touch_position - _anchor, fine)
 	queue_redraw()
 
 

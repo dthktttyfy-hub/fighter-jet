@@ -87,8 +87,9 @@ positioning and target priority still decide. Still no bombs. The numbers are in
 [LEVELS.md](LEVELS.md).
 
 **The jet grows during a run (#46, #47).** Between two levels the player spends credits (CR) on gear for this run
-and on planes that are kept: the balanced Nighthawk, the fast Raptor, the slow Spirit with more guns
-and the SR-71 Blackbird, the fastest with light guns. Prices and rules are in [LEVELS.md](LEVELS.md).
+and on planes that are kept: the balanced Nighthawk, the fast Raptor, the slow Spirit with more guns,
+the SR-71 Blackbird, the fastest with light guns, and the Kestrel (#72), which fires three-volley
+bursts. Prices and rules are in [LEVELS.md](LEVELS.md).
 
 > **Current build (see [MISSION.md](MISSION.md) and [LEVELS.md](LEVELS.md)).** Sections 5 and 6
 > describe the larger five-enemy plan, which is future work. What is built: five levels, each with

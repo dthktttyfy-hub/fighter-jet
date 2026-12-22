@@ -29,7 +29,10 @@ GET READY -> WAVE 1 -> breather -> WAVE 2 -> breather -> WAVE 3 -> breather -> B
 | Sound volumes, importance, voices; the sounds; the mute button | `scripts/sound_fx.gd`, `tools/make_sounds.py`, `scripts/mute_button.gd` | the `SoundFx.SOUNDS` table; see [SOUND.md](SOUND.md) |
 | Win, loss, lives, score rules | `scripts/game.gd` | `START_LIVES`, `PROTECTION_TIME`, `BOSS_SCORE` |
 | Wave banner, twin timer, boss bar, victory panel | `scripts/hud.gd` | |
-| Checks | `scripts/self_test.gd` and its parts `check_*.gd`; in a browser `tools/play_check.cjs` and `tools/mission_check.cjs` | |
+| Checks: the runner, its helpers and the order | `scripts/self_test.gd` | `_run()` |
+| Checks: the jet, the touch stick, firing and hits, the waves, the first boss | `scripts/check_flight.gd`, `check_touch.gd`, `check_combat.gd`, `check_mission.gd`, `check_boss.gd` | the constants at the top |
+| Checks: everything added later, one file per topic | the other `scripts/check_*.gd` | |
+| Checks in a browser | `tools/play_check.cjs` and `tools/mission_check.cjs` | |
 
 `Mission` knows nothing about nodes. It only emits `scout_requested(at, sway, carrier)`, `diver_requested(x)`,
 `wave_started`, `breather_started` and `boss_called`, and `Game` launches the ships from the `Enemies` pool.
@@ -149,7 +152,7 @@ Pictures: [4 kills](art/chain-4.png), [x2](art/chain-10.png), [x3](art/chain-25.
   volley, drawn in cyan). Cadence is unchanged. The Architect accepted this reading.
 - **The wave 3 crystal is for the boss.** A bot that keeps the jet at its normal height and picks
   the crystal up leaves **2.37 s** of twin shot when the eye first opens (needs at least 2.0 s of
-  the 3.0 s opening; the check is `_check_crystal_reaches_boss`). Before the retune it left 0.40 s.
+  the 3.0 s opening; the check is `check_crystal_reaches_boss` in `scripts/check_mission.gd`). Before the retune it left 0.40 s.
   Three timings produce this: the crystal falls at 3.0 (was 3.5), the boss enters in 1.6 s (was
   2.5) and the breather before it is 2.0 s (was 2.5).
 
@@ -213,6 +216,12 @@ The level 1 fan gap moves in a fixed pattern (gap 3 at x -2, gap 5 at x 2, gap 4
 learned. Pulses are removed when they touch the jet and pass through a blinking (protected) jet. Shots on a
 shield or an armoured plate do nothing.
 
+While it flies in, each boss takes its shape: the WATCHER blinks, the LANCER's fins swing out, the
+FAN's ports open, the SENTINEL's armour squares up and the CROWN's nodes light one by one. After
+the last hit the wreck goes dark from the point of impact outward and is gone within 1.2 s. These
+are looks only (#71): phases, hits, payment and the hangar keep the same timing with them on or
+off.
+
 Victory is checked before contacts in the same tick, so killing the boss on the tick the jet is hit
 still wins. When the run ends the boss and its pulses freeze. The boss of the last level shows
 `MISSION COMPLETE`, and restart uses the same lockout as game over, so a held fire button cannot skip
@@ -222,7 +231,7 @@ the screen. Replay starts a fresh run from level 1.
 
 ```
 export GODOT="$HOME/Apps/Godot/Godot_v4.7.2-stable_win64_console.exe"
-bash tools/check.sh                       # import + self-test, about 3000 checks, 15 minutes
+bash tools/check.sh                       # import + self-test, about 3600 checks, rollback check; 20 minutes
 bash tools/build_web.sh                   # build/web
 bash tools/build_web.sh --debug           # build/web-debug (self-test hook)
 node tools/web_check.cjs build/web-debug --selftest
@@ -237,8 +246,8 @@ victory-over-loss precedence, the crystal still helping at the first opening, a 
 connections or pools. `scripts/check_variety.gd` adds: rising attack pressure per level against the earlier numbers, the threat budget,
 Sniper warning lock and cleanup, the Weaver arc, a reachable exit from every boss attack at stock speed without
 rolling or firing, damage windows, lance single hits, boss protection, no double CR, expiry and cleanup, and EMP.
-Wave skips and whole runs without purchases cover payout and reset. The node limit is now 520 (was 400), for the
-new fixed pools. It replaces the old random-spawner check, which tested code that no longer
+Wave skips and whole runs without purchases cover payout and reset. The node limit is now 560 (was 400, then 520),
+for the new fixed pools and the boss hull parts that move or go dark on their own. It replaces the old random-spawner check, which tested code that no longer
 exists; its pool, bounds and no-new-node properties are re-checked by the mission checks.
 
 The browser check (`play_check`) plays the normal build with real input: first game over, restart,
@@ -269,7 +278,7 @@ Bosses 1 to 5, Sniper and Weaver waves and the Sentinel's open core: [sheet](art
 
 ## Known limits
 
-- The browser self-test roughly doubled with the #54-#56 checks; the workflow allows 30 minutes for the import job and 60 for the browser job.
+- The self-test is slow: it roughly doubled with the #54-#56 checks and grew by about a fifth with #66-#75. The workflow allows 35 minutes for the import job and 75 for the browser job.
 - Boss health, the 3 s window and the fan gaps are untested on a real phone; they are values to tune.
 - `play_check` stops as wave 2 starts; `mission_check` flies on through the boss and the hangar into level 2. GitHub runs neither: its computers have no graphics card and draw too slowly to play on.
 - The five-wave plan, further enemy types and the cruiser in `GAME_DESIGN.md` are future work.

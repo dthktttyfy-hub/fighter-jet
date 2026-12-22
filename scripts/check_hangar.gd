@@ -10,7 +10,8 @@ extends RefCounted
 const PRICES := {"engine": 400, "handling": 400, "cannon": 600, "rapid": 500, "rack": 750,
 		"homing": 650, "shield": 450, "magnet": 300, "repair": 600}
 ## Price and the level that puts each plane on sale.
-const PLANE_PRICES := {"nighthawk": [0, 0], "raptor": [1200, 1], "spirit": [3000, 2], "sr71": [7500, 3]}
+const PLANE_PRICES := {"nighthawk": [0, 0], "raptor": [1200, 1], "spirit": [3000, 2], "sr71": [7500, 3],
+		"kestrel": [5000, 4]}
 ## What a jet does: speed, seconds between volleys, shots a volley, twin seconds and
 ## seconds from roll to roll.
 const PLAIN := [9.0, 0.125, 2, 8.0, 3.0]
@@ -19,6 +20,9 @@ const PLANES := {
 	"raptor": [10.35, 0.14, 2, 8.0, 2.5],
 	"spirit": [7.92, 0.125, 3, 11.0, 3.0],
 	"sr71": [11.7, 0.1625, 2, 8.0, 1.8],
+	# Bursts, so these are averages: 133 bolts in the 40 volleys after the first, which
+	# take 13 bursts of 0.65 s and one gap of 0.10 s.
+	"kestrel": [9.72, 0.2138, 3.325, 8.0, 3.0],
 }
 ## The jet after every level of one piece of gear.
 const UPGRADED := {
@@ -54,7 +58,7 @@ func check_data() -> void:
 		prices[id] = Catalog.price(id)
 	_t._expect(prices == PRICES, "gear has the documented prices (%s)" % prices)
 	_t._expect(Catalog.CLEAN_BONUS == 150, "a level without a hit pays 150 CR more")
-	_t._expect(Planes.ids() == PLANE_PRICES.keys(), "there are four planes (%s)" % [Planes.ids()])
+	_t._expect(Planes.ids() == PLANE_PRICES.keys(), "there are five planes (%s)" % [Planes.ids()])
 	for id: String in PLANE_PRICES:
 		_t._expect([Catalog.price(id), Planes.TABLE[id]["opens_after"]] == PLANE_PRICES[id],
 				"the %s has the documented price and lock" % id)
@@ -63,8 +67,16 @@ func check_data() -> void:
 func check_layout() -> void:
 	var view := Rect2(Vector2.ZERO, _t.get_viewport().get_visible_rect().size)
 	_t._expect(view.size == Vector2(720.0, 1280.0), "the hangar is checked at 720x1280 (got %s)" % view.size)
-	var shared := [Hangar.TAB_GEAR, Hangar.TAB_PLANES, Hangar.ACTION, Hangar.TAKE_OFF, Hangar.NEXT]
-	for page: Array in [Catalog.ids(), Planes.ids()]:
+	var shared := [Hangar.TAB_GEAR, Hangar.TAB_PLANES, Hangar.ACTION, Hangar.TAKE_OFF, Hangar.NEXT, Hangar.RECEIPT, Hangar.OPTIONS]
+	var pages: Array[Array] = [Catalog.ids()]
+	for first in range(0, Planes.ids().size(), Hangar.PAGE_SIZE):
+		var planes: Array = Planes.ids().slice(first, first + Hangar.PAGE_SIZE)
+		if Hangar.page_count() > 1:
+			planes.append_array([Hangar.PAGE_BACK, Hangar.PAGE_ON])
+			for id: String in planes:
+				_t._expect(not _hangar.areas[id].intersects(Hangar.COMPARE_AREA), "%s is clear of the comparison" % id)
+		pages.append(planes)
+	for page: Array in pages:
 		var ids: Array = shared + page
 		for i in ids.size():
 			var area: Rect2 = _hangar.areas[ids[i]]
@@ -135,7 +147,7 @@ func _expect_jet(what: String, wanted: Array) -> void:
 	var seen := await _measure()
 	_t._expect(absf(seen[0] - wanted[0]) < 0.02, "%s: flies %.2f units a second (%.2f)" % [what, wanted[0], seen[0]])
 	_t._expect(absf(seen[1] - wanted[1]) < 0.001, "%s: a volley every %.4f s (%.4f)" % [what, wanted[1], seen[1]])
-	_t._expect(seen[2] == float(wanted[2]), "%s: %d shots a volley (%.2f)" % [what, wanted[2], seen[2]])
+	_t._expect(seen[2] == float(wanted[2]), "%s: %.3f shots a volley (%.3f)" % [what, wanted[2], seen[2]])
 	_t._expect(absf(seen[3] - wanted[3]) < 0.06, "%s: twin shots last %.1f s (%.2f)" % [what, wanted[3], seen[3]])
 	_t._expect(absf(seen[4] - wanted[4]) < 0.04, "%s: the roll is ready after %.1f s (%.2f)" % [what, wanted[4], seen[4]])
 
@@ -148,17 +160,18 @@ func check_gear_and_planes() -> void:
 			await _expect_jet("%s level %d" % [id, step + 1], UPGRADED[id][step])
 
 	var radius: float = _t._player_radius_for_tests()
+	var flight := CheckFlight.new(_t)
 	var nodes: int = _t.get_tree().get_node_count()
 	var meshes := {}
 	for id: String in PLANES:
 		await _t._reset_run()
 		_game.loadout.plane = id
 		await _expect_jet("the %s" % id, PLANES[id])
-		_t._check_model(id)
-		_t._check_exhaust_glow()
-		meshes[_t._airframe().mesh] = true
+		flight.check_model(id)
+		flight.check_exhaust_glow()
+		meshes[flight.airframe().mesh] = true
 		_t._expect(_t._player_radius_for_tests() == radius, "the %s has the same hit circle" % id)
-	_t._expect(meshes.size() == 4, "every plane has its own model")
+	_t._expect(meshes.size() == 5, "every plane has its own model")
 	_t._expect(_t.get_tree().get_node_count() == nodes, "changing planes adds no node")
 
 

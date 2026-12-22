@@ -105,6 +105,11 @@ func place(at: Vector3, size := 1.0) -> void:
 	reset_physics_interpolation()
 
 
+## Turns the parked jet round its length, for the hangar to show off a plane.
+func turn(angle: float) -> void:
+	_bank_pivot.rotation.y = angle
+
+
 ## Starts a barrel roll towards `side` (its sign; 0 rolls to the right). False when
 ## the last one is too short ago.
 func roll(side: float) -> bool:

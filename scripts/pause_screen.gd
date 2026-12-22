@@ -151,7 +151,7 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif _game.practice and RETRY_AREA.has_point(at):
 				get_viewport().set_input_as_handled()
-				_game.start_practice(_game.level)
+				_game.retry_practice()
 			elif _game.practice and EXIT_AREA.has_point(at):
 				get_viewport().set_input_as_handled()
 				_game.exit_practice()
@@ -205,8 +205,8 @@ func _draw() -> void:
 	draw_string(font, Vector2(0.0, 660.0), "PAUSED", HORIZONTAL_ALIGNMENT_CENTER, size.x, 72)
 	_button(RESUME_AREA, "RESUME", 46)
 	if _game.practice:
-		_button(RETRY_AREA, "RETRY", 34)
-		_button(EXIT_AREA, "EXIT PRACTICE", 34)
+		_button(RETRY_AREA, "RESTART AT BOSS 1" if _game.challenge else "RETRY", 30 if _game.challenge else 34)
+		_button(EXIT_AREA, "EXIT CHALLENGE" if _game.challenge else "EXIT PRACTICE", 34)
 
 
 func _button(area: Rect2, label: String, font_size: int) -> void:

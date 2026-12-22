@@ -80,8 +80,17 @@ signal stage_changed(text: String)
 signal practice_menu_opened
 ## A practice fight is over; `won` when the boss fell.
 signal practice_ended(won: bool)
+## A boss of the five-boss challenge fell and the next one is coming (#75).
+signal challenge_boss_down(number: int)
+## The preflight screen is open (#68).
+signal options_opened
+## Something hit the jet: where it was, what it was (HitMarks names them) and
+## whether the shield took it (#69).
+signal struck(from: Vector2, source: String, absorbed: bool)
+## A beacon pod was collected; `count` of this attempt's pods so far (#70).
+signal pod_rescued(count: int)
 
-enum State { PLAYING, HANGAR, GAME_OVER, VICTORY, PRACTICE_MENU, PRACTICE_OVER }
+enum State { PLAYING, HANGAR, GAME_OVER, VICTORY, PRACTICE_MENU, PRACTICE_OVER, OPTIONS }
 
 const START_LIVES := 3
 ## After a hit the jet cannot be hit again for this long, and it blinks.
@@ -93,6 +102,8 @@ const RESTART_LOCKOUT := 0.7
 const PLAYER_START := Vector3(0.0, -6.0, 0.0)
 ## For the boss of level 1; every level's boss is worth this times its number.
 const BOSS_SCORE := 250
+## The calm between two bosses of the challenge (#75).
+const CHALLENGE_BREAK := 3.0
 ## The boss goes up in smoke for this long before the hangar opens. Presses before
 ## that do nothing, so a fire button held from the fight never buys anything.
 const HANGAR_DELAY := 1.5
@@ -102,6 +113,9 @@ const HANGAR_SIZE := 2.0
 ## Between two levels the jet parks higher and smaller, above the next boss's card.
 const BRIEFED_SPOT := Vector3(0.0, 7.3, 0.0)
 const BRIEFED_SIZE := 1.6
+## With a story caption under it the jet is parked a little smaller and higher.
+const TOLD_SPOT := Vector3(0.0, 7.6, 0.0)
+const TOLD_SIZE := 1.25
 ## How long after the start of a run the hangar can still be visited.
 const OPENING_VISIT := 5.0
 
@@ -115,10 +129,22 @@ var lives := START_LIVES
 var level := 1
 ## The balance and the planes, kept between runs.
 var career: Career
+## How the game feels and reads, kept apart from the career (scripts/settings.gd).
+var settings := Settings.for_this_run()
+## True while the preflight screen covers the start of a run or the hangar.
+var options_open := false
 ## The bosses met, kept apart from the career (scripts/encounters.gd).
 var encounters: Encounters
 ## True in Boss practice: one boss, nothing earned, nothing recorded.
 var practice := false
+## True in the five-boss challenge (#75): practice rules, every boss in order.
+var challenge := false
+## Ticks of combat in this challenge: the time that is recorded.
+var challenge_ticks := 0
+## True when the challenge just won was the fastest with its plane.
+var challenge_new_best := false
+## The fastest challenges, kept apart from the career (scripts/challenge_times.gd).
+var challenge_times: ChallengeTimes
 ## Which layout of wave 2 the level is flown with: 0 or 1 (#63).
 var wave_variant := 0
 ## Attempts at each level this session, so a retry gets the other layout.
@@ -137,16 +163,21 @@ var boss: Boss
 var enemies := Enemies.new()
 var guns := Guns.new()
 var crystals := Crystals.new()
+var rescue := Rescue.new()
 var effects := Effects.new()
 ## The scoring chain (scripts/score_chain.gd): the rules for the points of a kill.
 var chain := ScoreChain.new()
 ## The plane and the gear of this run (scripts/loadout.gd).
 var loadout := Loadout.new()
 var missiles := Missiles.new()
+## What moved the balance at the last stop (#67).
+var receipt := Receipt.new()
 
 var _player: Player
 var _player_radius := 0.22
 var _spawning := true
+## Seconds left of the calm between two bosses of the challenge.
+var _break_left := 0.0
 var _protection := 0.0
 ## Seconds since the fighting stopped, in the hangar or on an end screen.
 var _over_time := 0.0
@@ -168,7 +199,14 @@ func _ready() -> void:
 		_player_radius = (shape.shape as SphereShape3D).radius
 	enemies.build(self)
 	guns.build(self)
+	rescue.build(self)
 	crystals.build(self)
+	crystals.set_bold(settings.bold_symbols)
+	settings.changed.connect(func() -> void:
+		crystals.set_bold(settings.bold_symbols)
+		boss.reduced_motion = settings.reduced_motion
+		if is_hangar_open():
+			_park())
 	effects.build(self)
 	missiles.build(self)
 	_build_shield()
@@ -176,13 +214,15 @@ func _ready() -> void:
 		career = Career.for_this_run()
 	if encounters == null:
 		encounters = Encounters.for_this_run()
+	if challenge_times == null:
+		challenge_times = ChallengeTimes.for_this_run()
 	boss = Boss.new()
 	boss.name = "Boss"
 	add_child(boss)
 	mission.scout_requested.connect(_on_scout_requested)
 	mission.diver_requested.connect(_on_diver_requested)
 	mission.special_requested.connect(_on_special_requested)
-	mission.wave_started.connect(func(_n: int) -> void: _announce_stage())
+	mission.wave_started.connect(_on_wave_started)
 	mission.breather_started.connect(func(_n: int) -> void: _announce_stage())
 	mission.boss_called.connect(_on_boss_called)
 	boss.phase_changed.connect(_on_boss_phase_changed)
@@ -204,10 +244,15 @@ func _physics_process(delta: float) -> void:
 		guns.update(delta, _player_position(), _fire_held())
 		missiles.update(delta, _player_position(), _fire_held(), loadout.step(Catalog.RACK) > 0)
 		_update_mission(delta)
+		rescue.step(delta)
 		guns.update_twin(delta)
 		boss.update(delta, _player_position())
+		if challenge:
+			_step_challenge(delta)
 	elif state == State.PRACTICE_MENU or state == State.PRACTICE_OVER:
 		_over_time += delta
+	elif state == State.OPTIONS:
+		pass  # the run waits and starts afresh on the way back
 	elif state == State.HANGAR:
 		_over_time += delta
 		if not _hangar_open and _over_time >= HANGAR_DELAY:
@@ -230,6 +275,7 @@ func _physics_process(delta: float) -> void:
 		_resolve_contacts()
 	guns.update_flashes(delta, _player_position(), state == State.PLAYING)
 	effects.update(delta)
+	boss.wind_down(delta)
 	_shield.visible = state == State.PLAYING and loadout.step(Catalog.SHIELD) > 0
 	_shield.position = _player.position
 
@@ -238,6 +284,8 @@ func _physics_process(delta: float) -> void:
 ## and level 1.
 func restart() -> void:
 	practice = false
+	challenge = false
+	options_open = false
 	_new_run()
 	print("RUN start")
 	run_started.emit()
@@ -254,9 +302,12 @@ func _new_run() -> void:
 	kills = 0
 	run_time = 0.0
 	ships_skipped = 0
+	_break_left = 0.0
 	chain.reset()
 	_banked = 0
 	loadout.reset(career.selected)
+	receipt.open(career.cr)
+	rescue.reset_run()
 
 
 ## Starts a level from an empty sky, with wave 1 next and the jet back home. Earnings,
@@ -277,6 +328,7 @@ func _begin_level(number: int) -> void:
 	mission.waves = Levels.waves(level, wave_variant)
 	enemies.pace = Levels.pace(level)
 	boss.configure(Levels.boss(level))
+	boss.reduced_motion = settings.reduced_motion
 	_fit_jet()
 	clear_field()
 	mission.reset()
@@ -296,7 +348,8 @@ func _begin_level(number: int) -> void:
 func _fit_jet() -> void:
 	_player.configure(loadout.speed(), loadout.roll_wait())
 	_player.show_plane(loadout.plane)
-	guns.configure(loadout.fire_interval(), loadout.gun_step(), loadout.twin_time())
+	guns.configure(loadout.fire_interval(), loadout.gun_step(), loadout.twin_time(), loadout.is_burst(),
+			loadout.active_module())
 	guns.shot_size = loadout.shot_radius() / Guns.SHOT_RADIUS
 
 
@@ -306,6 +359,7 @@ func clear_field() -> void:
 	missiles.clear()
 	enemies.clear()
 	crystals.clear()
+	rescue.clear()
 	if boss != null:
 		boss.reset()
 	effects.clear()
@@ -379,6 +433,34 @@ func visit_hangar() -> bool:
 	return true
 
 
+## The preflight screen is offered in the hangar and at the very start of a run.
+func can_open_options() -> bool:
+	return is_hangar_open() or (can_visit_hangar() and not is_over())
+
+
+func open_options() -> bool:
+	if options_open or not can_open_options():
+		return false
+	options_open = true
+	if state == State.PLAYING:
+		state = State.OPTIONS
+		clear_field()
+		_player.velocity = Vector2.ZERO
+		_player.set_physics_process(false)
+	options_opened.emit()
+	return true
+
+
+## Back to the hangar, or to a fresh run.
+func close_options() -> void:
+	if not options_open:
+		return
+	options_open = false
+	if state == State.OPTIONS:
+		_player.set_physics_process(true)
+		restart()
+
+
 ## Practice is offered where the hangar is, once any boss has been met.
 func can_practice() -> bool:
 	return can_visit_hangar() and encounters.any(career)
@@ -401,6 +483,7 @@ func start_practice(number: int) -> bool:
 	if not (practice or state == State.PRACTICE_MENU) or not encounters.has(number, career):
 		return false
 	practice = true
+	challenge = false
 	_new_run()
 	run_started.emit()
 	_begin_level(number)
@@ -409,6 +492,62 @@ func start_practice(number: int) -> bool:
 	_emit_chain()
 	skip_to_wave(mission.waves.size() + 1)
 	return true
+
+
+## The challenge opens once the campaign has been won.
+func challenge_unlocked() -> bool:
+	return career.best_level >= Levels.count()
+
+
+## Starts, or restarts, the five-boss challenge from the first boss: practice rules,
+## with the same three lives kept from fight to fight.
+func start_challenge() -> bool:
+	if not (practice or state == State.PRACTICE_MENU) or not challenge_unlocked():
+		return false
+	practice = true
+	challenge = true
+	challenge_ticks = 0
+	challenge_new_best = false
+	_new_run()
+	run_started.emit()
+	_begin_level(1)
+	score_changed.emit(score)
+	lives_changed.emit(lives)
+	_emit_chain()
+	skip_to_wave(mission.waves.size() + 1)
+	return true
+
+
+## Retry after a practice fight, or from the pause screen.
+func retry_practice() -> bool:
+	return start_challenge() if challenge else start_practice(level)
+
+
+## Counts combat time, and calls the next boss when the calm is over.
+func _step_challenge(delta: float) -> void:
+	if _break_left > 0.0:
+		_break_left -= delta
+		if _break_left <= 0.0:
+			_begin_level(level + 1)
+			skip_to_wave(mission.waves.size() + 1)
+	elif boss.is_active() and boss.phase != Boss.Phase.ENTER:
+		challenge_ticks += 1
+
+
+## A boss of the challenge fell and another waits: the sky is cleared of shots and
+## the lives stay as they are.
+func _start_break(boss_at: Vector2) -> void:
+	_break_left = CHALLENGE_BREAK
+	_protection = 0.0
+	_player.visible = true
+	guns.clear()
+	guns.stop_lance()
+	missiles.clear()
+	enemies.clear_bolts()
+	boss.clear_pulses()
+	effects.start(boss_at, 3.0)
+	print("PRACTICE challenge boss_down=%d lives=%d ticks=%d" % [level, lives, challenge_ticks])
+	challenge_boss_down.emit(level)
 
 
 ## Leaves practice, or its list, for a fresh run.
@@ -425,6 +564,10 @@ func _end_practice(won: bool) -> void:
 	_protection = 0.0
 	guns.set_twin_time(0.0)
 	guns.stop_lance()
+	if challenge and won:
+		challenge_new_best = challenge_times.record(loadout.plane, challenge_ticks)
+		print("PRACTICE challenge plane=%s ticks=%d best=%d" % [loadout.plane, challenge_ticks,
+				int(challenge_new_best)])
 	if won:
 		_player.visible = true
 		effects.start(Vector2(boss.position.x, boss.position.y), 3.0)
@@ -446,6 +589,10 @@ func why_not(id: String) -> String:
 			return "owned"
 		if not Planes.is_open(id, career.best_level):
 			return "locked"
+	elif Catalog.MODULES.has(id):
+		var barred := _module_barred(id)
+		if barred != "":
+			return barred
 	else:
 		if _visiting:
 			return "closed"
@@ -476,6 +623,28 @@ func buy_gear(id: String) -> bool:
 	return true
 
 
+func _module_barred(id: String) -> String:
+	if _visiting:
+		return "closed"
+	if level < Catalog.MODULE_OPENS_AFTER:
+		return "early"
+	if loadout.module != "":
+		return "full" if loadout.module == id else "other"
+	return "single" if loadout.is_single_stream() else ""
+
+
+## Buys this run's weapon module (#74); a run takes only one.
+func buy_module(id: String) -> bool:
+	if not Catalog.MODULES.has(id) or why_not(id) != "":
+		return false
+	career.cr -= Catalog.price(id)
+	loadout.module = id
+	_fit_jet()
+	_park()
+	_bought(id)
+	return true
+
+
 ## Buys a plane for good. Equipping it is a separate step.
 func buy_plane(id: String) -> bool:
 	if not Planes.TABLE.has(id) or why_not(id) != "":
@@ -499,6 +668,15 @@ func choose_plane(id: String) -> bool:
 	return true
 
 
+## Shows plane `id` in the hangar, turned by `angle`. Nothing is equipped by it: the
+## equipped plane is put back when the jet takes off.
+func show_preview(id: String, angle: float) -> void:
+	if not is_hangar_open():
+		return
+	_player.show_plane(id)
+	_player.turn(angle)
+
+
 ## Leaves the hangar: for the next level, or for a new run after a visit.
 func take_off() -> bool:
 	if not is_hangar_open():
@@ -512,6 +690,7 @@ func take_off() -> bool:
 
 
 func _bought(id: String) -> void:
+	receipt.spend(id, Catalog.price(id))
 	career.save()
 	print("RUN buy item=%s cost=%d cr=%d lives=%d" % [id, Catalog.price(id), career.cr, lives])
 	loadout_changed.emit(id)
@@ -521,7 +700,11 @@ func _bought(id: String) -> void:
 func _bank() -> void:
 	if practice:
 		return
-	career.cr = mini(career.cr + score - _banked, Career.MAX_CR)
+	var earned := score - _banked
+	var added := mini(career.cr + earned, Career.MAX_CR) - career.cr
+	receipt.open(career.cr)
+	receipt.deposit(earned, added)
+	career.cr += added
 	_banked = score
 	career.save()
 
@@ -618,7 +801,16 @@ func _emit_chain() -> void:
 	chain_changed.emit(chain.chain, chain.multiplier(), chain.next_step_at())
 
 
+func _on_wave_started(number: int) -> void:
+	# The rescue (#70) rides on wave 2 of a level that has one.
+	var rows := Levels.pods(level, wave_variant)
+	if number == 2 and not rows.is_empty() and not practice:
+		rescue.start(mission.waves[1], rows, Levels.pace(level))
+	_announce_stage()
+
+
 func _on_boss_called() -> void:
+	rescue.clear()
 	if not practice:
 		encounters.mark(level)
 	boss.start()
@@ -693,7 +885,9 @@ func _hit_boss(damage: int, where: Vector2) -> bool:
 		Boss.Hit.DAMAGE:
 			effects.start(where, 0.35)
 		Boss.Hit.DEFEATED:
-			if practice:
+			if challenge and not Levels.is_last(level):
+				_start_break(boss_at)
+			elif practice:
 				_end_practice(true)
 			elif Levels.is_last(level):
 				_win(boss_at)
@@ -772,6 +966,8 @@ func _open_hangar() -> void:
 func _park() -> void:
 	if _visiting:
 		_player.place(HANGAR_SPOT, HANGAR_SIZE)
+	elif settings.story:
+		_player.place(TOLD_SPOT, TOLD_SIZE)
 	else:
 		_player.place(BRIEFED_SPOT, BRIEFED_SIZE)
 
@@ -808,6 +1004,9 @@ func _resolve_contacts() -> void:
 		crystal_collected.emit()
 	for kind in crystals.collect_weapons(player_at, _player_radius):
 		_use_weapon(kind)
+	if rescue.collect(player_at, _player_radius) > 0:
+		print("RUN pod rescued %d" % rescue.taken)
+		pod_rescued.emit(rescue.taken)
 	# A jet that was just hit or that rolls is immune; it takes nothing and spends nothing.
 	if is_protected():
 		return
@@ -819,13 +1018,15 @@ func _resolve_contacts() -> void:
 		# The ship breaks up on the jet; the player earns nothing for it.
 		ship.remove()
 		effects.start(ship.at(), 1.0)
-		_take_hit()
+		_take_hit(ship.at(), HitMarks.SHIP)
 		return
 	if enemies.bolt_touches(player_at, _player_radius):
-		_take_hit()
+		_take_hit(enemies.hit_at, HitMarks.SHOT)
 		return
-	if boss.pulse_touches(player_at, _player_radius) or boss.body_touches(player_at, _player_radius):
-		_take_hit()
+	if boss.pulse_touches(player_at, _player_radius):
+		_take_hit(boss.hit_at, HitMarks.PULSE)
+	elif boss.body_touches(player_at, _player_radius):
+		_take_hit(Vector2(boss.position.x, boss.position.y), HitMarks.BOSS)
 
 
 ## The lance starts its time; the EMP clears every hostile shot in the air, once.
@@ -842,8 +1043,10 @@ func _use_weapon(kind: String) -> void:
 
 
 ## The shield takes the hit if there is one: no life, chain and clean level are kept.
-func _take_hit() -> void:
-	if loadout.step(Catalog.SHIELD) > 0:
+func _take_hit(from: Vector2, source: String) -> void:
+	var shielded := loadout.step(Catalog.SHIELD) > 0
+	struck.emit(from, source, shielded)
+	if shielded:
 		loadout.remove(Catalog.SHIELD)
 		_protection = PROTECTION_TIME
 		print("RUN shield lives=%d" % lives)
