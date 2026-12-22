@@ -49,7 +49,8 @@ func _requested_path() -> String:
 ## "--diver-dive" (a Diver in that phase, aimed at the jet), "--chain=4|10|25" (that many
 ## kills in a row) and "--chain-lost" (12, then a hit), "--crystal" (a marked carrier
 ## and a crystal), "--twin" (twin shots firing), "--boss-warning", "--boss-open"
-## and "--victory" (always the last level). "--hangar" (after the boss of the level),
+## and "--victory" (always the last level). "--boss-enter" (the boss half unfolded),
+## "--boss-wreck" (going dark after the last hit). "--hangar" (after the boss of the level),
 ## "--roll" (leaning into a barrel roll), "--hangar-ready" (some gear bought),
 ## "--hangar-planes" (the planes tab) and "--visit" (the hangar before a run).
 ## "--pickups" (the three badges) and "--hit" (a shield breaking), with "--bold" for
@@ -159,6 +160,14 @@ func _stage_combat() -> void:
 		game.skip_to_wave(4)
 		await _until(func() -> bool: return game.boss.phase == Boss.Phase.EXPOSED \
 				and game.boss.phase_time() > 0.4)
+	elif args.has("--boss-enter"):
+		game.lives = 1000
+		game.skip_to_wave(4)
+		await _until(func() -> bool: return game.boss.phase == Boss.Phase.ENTER \
+				and game.boss.phase_time() > Boss.ENTER_TIME * 0.76)
+	elif args.has("--boss-wreck"):
+		await _beat_boss(game)
+		await _until(func() -> bool: return game.boss.phase_time() > 0.45)
 	elif args.has("--victory"):
 		game.skip_to_level(Levels.count())
 		await _beat_boss(game)

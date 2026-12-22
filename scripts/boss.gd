@@ -30,6 +30,11 @@ extends Node3D
 ## Pulses are slow, bounded, reused circles. A pulse that touches the jet is
 ## spent; Game decides what that costs (it respects the immunity after a hit).
 ## The cycle is fixed, so the player can learn it. docs/MISSION.md has the rationale.
+##
+## Looks only (#71): the hull takes its shape while the boss flies in, and after the
+## last hit the wreck goes dark from the point of impact outward. Both follow the
+## phase time, and no rule, hit or payout waits for either. `reduced_motion` shows
+## the finished shape at once and takes the wreck away at once.
 
 signal phase_changed(phase: Phase)
 ## The boss lost health; `health` is what is left.
@@ -104,6 +109,16 @@ const SHAKE := 0.07
 const EYE_CLOSED := Color(0.3, 1.0, 0.95)
 const EYE_WARNING := Color(1.0, 0.15, 0.1)
 const EYE_OPEN := Color(1.0, 0.95, 0.55)
+## The part of the entrance during which the hull unfolds, as shares of ENTER_TIME.
+const UNFOLD_FROM := 0.55
+const UNFOLD_TO := 1.0
+## The wreck: how long it stays, how long the dark takes to reach its far side, how
+## long one part takes to go out and what is left of its colour.
+const DOWN_TIME := 1.2
+const SPREAD_TIME := 0.6
+const FADE_TIME := 0.35
+const DARK := 0.18
+const NODE_LIGHT := Color(0.75, 1.0, 1.0)
 const SHIELD_COLOUR := Color(0.35, 0.85, 1.0, 0.28)
 const PULSE_COLOUR := Color(1.0, 0.12, 0.2)
 const LANE_COLOUR := Color(0.3, 1.0, 0.35, 0.32)
@@ -123,8 +138,19 @@ var exposed_time := 1.0
 var health := 1
 ## Where the boss was at the start of this tick, for the swept shot test.
 var position_from := Vector2.ZERO
+## Set from the player's setting; see the note above.
+var reduced_motion := false
 
 var _phase_time := 0.0
+## Where the last hit landed, from the middle of the boss.
+var _impact := Vector2.ZERO
+## Hull pieces that move while the boss flies in: {"node", "from", "to",
+## "from_turn", "to_turn"}.
+var _moving: Array[Dictionary] = []
+## The crown's lights, lit one by one.
+var _lights: Array[MeshInstance3D] = []
+## Every part that goes dark in the wreck: {"node", "material", "colour"}.
+var _parts: Array[Dictionary] = []
 var _cycle := 0
 var _gap_slot := 0
 var _target_x := 0.0
@@ -191,6 +217,10 @@ func reset() -> void:
 		rail.visible = false
 	for hull in _hulls:
 		_hulls[hull].visible = hull == kind
+	for part in _parts:
+		part["material"].albedo_color = part["colour"]
+	_impact = Vector2.ZERO
+	_pose(1.0)
 	clear_pulses()
 
 
@@ -362,6 +392,9 @@ func take_hit(damage := 1, at_x := NAN) -> Hit:
 	_hit_flash = 0.08
 	damaged.emit(health)
 	if health <= 0:
+		# Shots come from below.
+		var side := 0.0 if is_nan(at_x) else clampf(at_x - position.x, -RADIUS, RADIUS)
+		_impact = Vector2(side, -RADIUS * 0.7)
 		_set_phase(Phase.DEFEATED)
 		defeated.emit()
 		return Hit.DEFEATED
@@ -504,11 +537,19 @@ func _move_pulses(delta: float) -> void:
 			pulse.visible = false
 
 
+## Lets the wreck go dark, one tick further. Nothing waits for it.
+func wind_down(delta: float) -> void:
+	if phase != Phase.DEFEATED or not visible:
+		return
+	_phase_time += delta
+	_update_look()
+
+
 func _set_phase(next: Phase) -> void:
 	phase = next
 	_phase_time = 0.0
 	if next == Phase.DEFEATED:
-		visible = false
+		visible = not reduced_motion
 		_lane.visible = false
 		for rail in _rails:
 			rail.visible = false
@@ -519,6 +560,18 @@ func _set_phase(next: Phase) -> void:
 
 ## Eye, shield and lane show the phase by size and motion as well as colour.
 func _update_look() -> void:
+	if phase == Phase.DEFEATED:
+		_update_wreck()
+		return
+	var unfolded := 1.0
+	var lid := 1.0
+	if phase == Phase.ENTER and not reduced_motion:
+		var share := _phase_time / ENTER_TIME
+		unfolded = smoothstep(UNFOLD_FROM, UNFOLD_TO, share)
+		# The Watcher has no plates to move: it blinks instead, open, shut, open.
+		if kind == "eye" and (share < 0.65 or (share >= 0.78 and share < 0.88)):
+			lid = 0.12
+	_pose(unfolded)
 	var flash_on := fmod(_phase_time * 8.0, 1.0) < 0.5
 	var shake := 0.0
 	var eye_colour := EYE_CLOSED
@@ -545,7 +598,7 @@ func _update_look() -> void:
 			pupil_on = true
 	if _hit_flash > 0.0:
 		eye_colour = Color.WHITE
-	_eye.scale = Vector3.ONE * eye_size
+	_eye.scale = Vector3(eye_size, eye_size * lid, eye_size)
 	_eye_material.albedo_color = eye_colour
 	_pupil.visible = pupil_on
 	if pupil_on:
@@ -573,6 +626,35 @@ func _update_look() -> void:
 		_place_lane()
 
 
+## Puts the moving pieces `unfolded` of the way to their places and lights as many
+## of the crown's nodes.
+func _pose(unfolded: float) -> void:
+	for piece in _moving:
+		var node: Node3D = piece["node"]
+		var from: Vector2 = piece["from"]
+		var at := from.lerp(piece["to"], unfolded)
+		node.position = Vector3(at.x, at.y, node.position.z)
+		node.rotation.z = lerpf(piece["from_turn"], piece["to_turn"], unfolded)
+	for i in _lights.size():
+		_lights[i].visible = unfolded >= float(i + 1) / _lights.size()
+
+
+## The dark runs outward from the last hit: each part goes out when it gets there.
+func _update_wreck() -> void:
+	_shield.visible = false
+	_pupil.visible = false
+	_ship.position.x = 0.0
+	for part in _parts:
+		var node: MeshInstance3D = part["node"]
+		var at := _ship.global_transform.affine_inverse() * node.global_transform * node.mesh.get_aabb().get_center()
+		var reached := clampf(Vector2(at.x, at.y).distance_to(_impact) / (RADIUS * 2.0), 0.0, 1.0) * SPREAD_TIME
+		var out := clampf((_phase_time - reached) / FADE_TIME, 0.0, 1.0)
+		var colour: Color = part["colour"]
+		part["material"].albedo_color = colour.lerp(Color(colour.r * DARK, colour.g * DARK, colour.b * DARK, colour.a), out)
+	if _phase_time >= DOWN_TIME:
+		visible = false
+
+
 ## A long thin strip from the boss down the opening of the fan.
 func _place_lane() -> void:
 	var angle := _gap_angle()
@@ -590,6 +672,13 @@ func _build() -> void:
 	var visual := SCOUT_VISUAL.instantiate()
 	visual.scale = Vector3.ONE * SHIP_SCALE
 	_ship.add_child(visual)
+	# Its own copies, so the wreck can go dark without darkening the Scouts.
+	for node in visual.find_children("*", "MeshInstance3D", true, false):
+		var shown := node as MeshInstance3D
+		for surface in shown.mesh.get_surface_count():
+			var own := shown.get_active_material(surface).duplicate() as BaseMaterial3D
+			shown.set_surface_override_material(surface, own)
+			_parts.append({"node": shown, "material": own, "colour": own.albedo_color})
 
 	var eye_mesh := SphereMesh.new()
 	eye_mesh.radius = 1.0
@@ -604,6 +693,7 @@ func _build() -> void:
 	_eye.position = Vector3(0.0, -0.1, 0.7)
 	_eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ship.add_child(_eye)
+	_parts.append({"node": _eye, "material": _eye_material, "colour": EYE_OPEN})
 
 	_pupil = MeshInstance3D.new()
 	_pupil.name = "Pupil"
@@ -690,37 +780,62 @@ func _build() -> void:
 
 
 ## One hull per later fight, so each can be told apart by its outline alone.
-## Everything stays inside the shield dome, which the side limits are built on.
+## Everything stays inside the shield dome, which the side limits are built on,
+## in every pose.
 func _build_hulls() -> void:
-	var blades: Array = []
-	for i in 5:
-		var turn := (i - 2) * 0.75
-		blades.append(Shapes.prism(Vector2(0.55, 1.1), Vector2(-sin(turn), cos(turn)) * 1.3, turn))
-	var crown: Array = [Shapes.box(Vector2(2.8, 0.35), Vector2(0.0, 0.85))]
-	for i in 5:
-		crown.append(Shapes.prism(Vector2(0.45, 0.6), Vector2((i - 2) * 0.6, 1.3)))
-	var parts := {
-		"lancer": [Shapes.prism(Vector2(0.7, 1.5), Vector2(0.0, -1.05), PI),
-				Shapes.box(Vector2(0.45, 1.3), Vector2(-1.3, 0.55), 0.45),
-				Shapes.box(Vector2(0.45, 1.3), Vector2(1.3, 0.55), -0.45)],
-		"fan": blades,
-		"sentinel": [Shapes.box(Vector2(2.4, 0.3), Vector2(0.0, 1.25)),
-				Shapes.box(Vector2(2.4, 0.3), Vector2(0.0, -1.25))],
-		"crown": crown,
-	}
-	for hull: String in parts:
-		var material := _flat(HULL_COLOURS[hull])
-		var shown := Shapes.instance(Shapes.merge(parts[hull], material), "Hull_%s" % hull)
+	for hull: String in HULL_COLOURS:
+		var shown := Node3D.new()
+		shown.name = "Hull_%s" % hull
 		shown.position.z = 0.4
 		shown.visible = false
 		_ship.add_child(shown)
 		_hulls[hull] = shown
-	var plate := Shapes.merge([Shapes.box(Vector2(0.45, 2.4))], _flat(HULL_COLOURS["sentinel"]))
-	for x: float in [-1.5, 1.5]:
-		var shown := Shapes.instance(plate, "Plate%d" % _plates.size())
-		shown.position.x = x
-		_hulls["sentinel"].add_child(shown)
-		_plates.append(shown)
+
+	_piece("lancer", Shapes.prism(Vector2(0.7, 1.5)), Vector2(0.0, -1.05), PI)
+	# The Lancer's fins lie along its body and swing out.
+	for x: float in [-1.0, 1.0]:
+		var fin := _piece("lancer", Shapes.box(Vector2(0.45, 1.3)), Vector2(x * 1.3, 0.55), -x * 0.45)
+		_moves(fin, Vector2(x * 0.7, 0.25), 0.0)
+	# The Fan's ports open from a closed stack.
+	for i in 5:
+		var turn := (i - 2) * 0.75
+		var closed := (i - 2) * 0.12
+		var blade := _piece("fan", Shapes.prism(Vector2(0.55, 1.1)), Vector2(-sin(turn), cos(turn)) * 1.3, turn)
+		_moves(blade, Vector2(-sin(closed), cos(closed)) * 1.3, closed)
+	# The Sentinel's armour closes in from tilted to square.
+	for y: float in [1.25, -1.25]:
+		var bar := _piece("sentinel", Shapes.box(Vector2(2.4, 0.3)), Vector2(0.0, y))
+		_moves(bar, Vector2(0.0, y * 0.45), 0.0)
+	for x: float in [-1.0, 1.0]:
+		var plate := _piece("sentinel", Shapes.box(Vector2(0.45, 2.4)), Vector2(x * 1.5, 0.0))
+		plate.name = "Plate%d" % _plates.size()
+		_moves(plate, Vector2(x * 0.7, 0.0), x * 0.7)
+		_plates.append(plate)
+	# The Crown's nodes light one after another.
+	_piece("crown", Shapes.box(Vector2(2.8, 0.35)), Vector2(0.0, 0.85))
+	for i in 5:
+		var at := Vector2((i - 2) * 0.6, 1.3)
+		_piece("crown", Shapes.prism(Vector2(0.45, 0.6)), at)
+		var light := _piece("crown", Shapes.box(Vector2(0.2, 0.2)), at + Vector2(0.0, -0.1), PI / 4.0, NODE_LIGHT)
+		light.position.z = 0.1
+		_lights.append(light)
+
+
+## One part of a hull, with a material of its own so that it can go dark alone.
+func _piece(hull: String, part: Array, at: Vector2, turn := 0.0, colour: Color = HULL_COLOURS[hull]) -> MeshInstance3D:
+	var material := _flat(colour)
+	var shown := Shapes.instance(Shapes.merge([part], material), "Part")
+	shown.position = Vector3(at.x, at.y, 0.0)
+	shown.rotation.z = turn
+	_hulls[hull].add_child(shown, true)
+	_parts.append({"node": shown, "material": material, "colour": colour})
+	return shown
+
+
+## Makes a piece start at `from` and travel to where it was built.
+func _moves(node: Node3D, from: Vector2, from_turn: float) -> void:
+	_moving.append({"node": node, "from": from, "from_turn": from_turn,
+			"to": Vector2(node.position.x, node.position.y), "to_turn": node.rotation.z})
 
 
 func _flat(colour: Color) -> StandardMaterial3D:

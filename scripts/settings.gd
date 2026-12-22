@@ -13,6 +13,10 @@ const PATH := "user://settings.json"
 var fine := false
 ## Pickup badges and hit marks white, larger and standing still (#69).
 var bold_symbols := false
+## Bosses show their finished shape at once (#71). Until the player chooses, this
+## follows the system's "reduce motion" preference where a browser tells it.
+var reduced_motion := false
+var _chose_motion := false
 
 ## Empty keeps everything in memory only.
 var _path := ""
@@ -21,6 +25,7 @@ var _path := ""
 func _init(path := "") -> void:
 	_path = path
 	if _path != "":
+		reduced_motion = _system_reduced_motion()
 		_load()
 
 
@@ -36,6 +41,7 @@ static func for_this_run() -> Settings:
 ## Changes one setting, saves and tells whoever reads it.
 func choose(setting: String, value: bool) -> void:
 	set(setting, value)
+	_chose_motion = _chose_motion or setting == "reduced_motion"
 	save()
 	changed.emit()
 
@@ -44,6 +50,9 @@ func reset() -> void:
 	var fresh := Settings.new()
 	for setting in _names():
 		set(setting, fresh.get(setting))
+	_chose_motion = false
+	if _path != "":
+		reduced_motion = _system_reduced_motion()
 	save()
 	changed.emit()
 
@@ -54,7 +63,8 @@ func save() -> bool:
 		return false
 	var data := {"version": VERSION}
 	for setting in _names():
-		data[setting] = get(setting)
+		if setting != "reduced_motion" or _chose_motion:
+			data[setting] = get(setting)
 	DirAccess.make_dir_recursive_absolute(_path.get_base_dir())
 	var file := FileAccess.open(_path, FileAccess.WRITE)
 	if file == null:
@@ -63,7 +73,12 @@ func save() -> bool:
 
 
 func _names() -> Array[String]:
-	return ["fine", "bold_symbols"]
+	return ["fine", "bold_symbols", "reduced_motion"]
+
+
+static func _system_reduced_motion() -> bool:
+	return OS.has_feature("web") and bool(JavaScriptBridge.eval(
+			"window.matchMedia('(prefers-reduced-motion: reduce)').matches", true))
 
 
 ## Each setting is taken on its own, and only as a true or false.
@@ -76,3 +91,4 @@ func _load() -> void:
 	for setting in _names():
 		if json.data.get(setting) is bool:
 			set(setting, json.data[setting])
+			_chose_motion = _chose_motion or setting == "reduced_motion"

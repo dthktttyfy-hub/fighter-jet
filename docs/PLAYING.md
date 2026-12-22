@@ -50,7 +50,9 @@ starts the run afresh.
 | Half | 31% | 19% |
 | All of it | 100% | 100% |
 
-- **Reset** goes back to Standard.
+- **Boss motion:** *Less* shows each boss's finished shape at once and takes a beaten boss away
+  at once. It starts as *Less* if your browser asks for reduced motion.
+- **Reset** goes back to Standard, and to the browser's choice for motion.
 - Keyboard and gamepad are not changed. With them, open the screen from the hangar: move to
   CONTROLS, press fire, and press `H` or gamepad `Y` to go back.
 

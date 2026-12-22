@@ -213,6 +213,12 @@ The level 1 fan gap moves in a fixed pattern (gap 3 at x -2, gap 5 at x 2, gap 4
 learned. Pulses are removed when they touch the jet and pass through a blinking (protected) jet. Shots on a
 shield or an armoured plate do nothing.
 
+While it flies in, each boss takes its shape: the WATCHER blinks, the LANCER's fins swing out, the
+FAN's ports open, the SENTINEL's armour squares up and the CROWN's nodes light one by one. After
+the last hit the wreck goes dark from the point of impact outward and is gone within 1.2 s. These
+are looks only (#71): phases, hits, payment and the hangar keep the same timing with them on or
+off.
+
 Victory is checked before contacts in the same tick, so killing the boss on the tick the jet is hit
 still wins. When the run ends the boss and its pulses freeze. The boss of the last level shows
 `MISSION COMPLETE`, and restart uses the same lockout as game over, so a held fire button cannot skip

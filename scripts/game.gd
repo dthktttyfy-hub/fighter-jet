@@ -185,7 +185,9 @@ func _ready() -> void:
 	rescue.build(self)
 	crystals.build(self)
 	crystals.set_bold(settings.bold_symbols)
-	settings.changed.connect(func() -> void: crystals.set_bold(settings.bold_symbols))
+	settings.changed.connect(func() -> void:
+		crystals.set_bold(settings.bold_symbols)
+		boss.reduced_motion = settings.reduced_motion)
 	effects.build(self)
 	missiles.build(self)
 	_build_shield()
@@ -250,6 +252,7 @@ func _physics_process(delta: float) -> void:
 		_resolve_contacts()
 	guns.update_flashes(delta, _player_position(), state == State.PLAYING)
 	effects.update(delta)
+	boss.wind_down(delta)
 	_shield.visible = state == State.PLAYING and loadout.step(Catalog.SHIELD) > 0
 	_shield.position = _player.position
 
@@ -300,6 +303,7 @@ func _begin_level(number: int) -> void:
 	mission.waves = Levels.waves(level, wave_variant)
 	enemies.pace = Levels.pace(level)
 	boss.configure(Levels.boss(level))
+	boss.reduced_motion = settings.reduced_motion
 	_fit_jet()
 	clear_field()
 	mission.reset()
