@@ -15,7 +15,7 @@ const VIEW_HALF_HEIGHT := 10.0
 ## Triangle budget for the player art.
 const MAX_TRIANGLES := 3000
 ## How wide every plane is, in units (docs/art/PLANES.md).
-const WINGSPANS := {"nighthawk": 1.6, "raptor": 1.6, "spirit": 2.0, "sr71": 1.32, "kestrel": 1.55}
+const WINGSPANS := {"nighthawk": 1.6, "raptor": 1.6, "spirit": 2.0, "sr71": 1.32, "kestrel": 1.55, "dart": 1.2, "bastion": 2.1}
 const DIRECTIONS := {
 	"move_left": Vector2.LEFT,
 	"move_right": Vector2.RIGHT,

@@ -89,8 +89,16 @@ signal options_opened
 signal struck(from: Vector2, source: String, absorbed: bool)
 ## A beacon pod was collected; `count` of this attempt's pods so far (#70).
 signal pod_rescued(count: int)
+## The Storm Run's loaner choice (#78) was opened, in place of the opening window.
+signal storm_menu_opened
+## Gates flown this wave: `progress` of `of`. Sent with 0 when a wave starts.
+signal storm_gates_changed(progress: int, of: int)
+## The second gate of a wave was flown and the jet got its shield.
+signal storm_shield_earned
+## A Storm Run boss fell and the next stage waits.
+signal storm_stage_cleared(stage: int)
 
-enum State { PLAYING, HANGAR, GAME_OVER, VICTORY, PRACTICE_MENU, PRACTICE_OVER, OPTIONS }
+enum State { PLAYING, HANGAR, GAME_OVER, VICTORY, PRACTICE_MENU, PRACTICE_OVER, OPTIONS, STORM_MENU }
 
 const START_LIVES := 3
 ## After a hit the jet cannot be hit again for this long, and it blinks.
@@ -145,6 +153,16 @@ var challenge_ticks := 0
 var challenge_new_best := false
 ## The fastest challenges, kept apart from the career (scripts/challenge_times.gd).
 var challenge_times: ChallengeTimes
+## True in the Storm Run (#78): practice rules, two stages of a wave and a boss each, a
+## Storm Run loaner, and nothing kept. `practice` is true with it.
+var storm := false
+## 1 or 2, while `storm` is true.
+var storm_stage := 1
+## The loaner of this Storm Run ("dart" or "bastion"), kept for a retry.
+var storm_loaner := ""
+## Shields the gates gave in this Storm Run, and gates flown in all of it.
+var storm_shields := 0
+var storm_gates_total := 0
 ## Which layout of wave 2 the level is flown with: 0 or 1 (#63).
 var wave_variant := 0
 ## Attempts at each level this session, so a retry gets the other layout.
@@ -170,6 +188,8 @@ var chain := ScoreChain.new()
 ## The plane and the gear of this run (scripts/loadout.gd).
 var loadout := Loadout.new()
 var missiles := Missiles.new()
+## The Storm Run's gates (#78); the nodes are built the first time its menu opens.
+var gates := StormGates.new()
 ## What moved the balance at the last stop (#67).
 var receipt := Receipt.new()
 
@@ -183,6 +203,8 @@ var _protection := 0.0
 var _over_time := 0.0
 var _hangar_open := false
 var _hit_this_level := false
+## This wave's shield has been given, or was not needed, so the third gate adds nothing.
+var _storm_shield_given := false
 ## In the hangar before a run, not between two levels.
 var _visiting := false
 ## How much of `score` is already in the balance, so nothing is paid twice.
@@ -229,6 +251,7 @@ func _ready() -> void:
 	guns.twin_changed.connect(_on_twin_changed)
 	guns.volley_fired.connect(volley_fired.emit)
 	enemies.diver_locked.connect(_on_diver_locked)
+	gates.flown.connect(_on_gate_flown)
 	_player.rolled.connect(_on_jet_rolled)
 	restart()
 
@@ -249,7 +272,9 @@ func _physics_process(delta: float) -> void:
 		boss.update(delta, _player_position())
 		if challenge:
 			_step_challenge(delta)
-	elif state == State.PRACTICE_MENU or state == State.PRACTICE_OVER:
+		elif storm:
+			_step_storm(delta)
+	elif state == State.PRACTICE_MENU or state == State.PRACTICE_OVER or state == State.STORM_MENU:
 		_over_time += delta
 	elif state == State.OPTIONS:
 		pass  # the run waits and starts afresh on the way back
@@ -285,6 +310,7 @@ func _physics_process(delta: float) -> void:
 func restart() -> void:
 	practice = false
 	challenge = false
+	storm = false
 	options_open = false
 	_new_run()
 	print("RUN start")
@@ -325,9 +351,14 @@ func _begin_level(number: int) -> void:
 	if not practice:
 		wave_variant = attempts.get(level, 0) % Levels.variants(level)
 		attempts[level] = attempts.get(level, 0) + 1
-	mission.waves = Levels.waves(level, wave_variant)
-	enemies.pace = Levels.pace(level)
-	boss.configure(Levels.boss(level))
+	if storm:
+		mission.waves = StormRun.waves(level)
+		enemies.pace = StormRun.pace(level)
+		boss.configure(StormRun.boss(level))
+	else:
+		mission.waves = Levels.waves(level, wave_variant)
+		enemies.pace = Levels.pace(level)
+		boss.configure(Levels.boss(level))
 	boss.reduced_motion = settings.reduced_motion
 	_fit_jet()
 	clear_field()
@@ -336,7 +367,7 @@ func _begin_level(number: int) -> void:
 	_player.place(PLAYER_START)
 	_player.set_physics_process(true)
 	print("%s level=%d plane=%s speed=%.2f interval=%.4f guns=%d twin=%.1f roll=%.1f" % [
-			"PRACTICE" if practice else "RUN", level, loadout.plane, loadout.speed(), loadout.fire_interval(),
+			"STORM" if storm else "PRACTICE" if practice else "RUN", level, loadout.plane, loadout.speed(), loadout.fire_interval(),
 			guns.muzzles.size(), loadout.twin_time(), loadout.roll_wait()])
 	level_started.emit(level)
 	_announce_stage()
@@ -349,7 +380,7 @@ func _fit_jet() -> void:
 	_player.configure(loadout.speed(), loadout.roll_wait())
 	_player.show_plane(loadout.plane)
 	guns.configure(loadout.fire_interval(), loadout.gun_step(), loadout.twin_time(), loadout.is_burst(),
-			loadout.active_module())
+			loadout.active_module(), loadout.pattern())
 	guns.shot_size = loadout.shot_radius() / Guns.SHOT_RADIUS
 
 
@@ -358,6 +389,7 @@ func clear_field() -> void:
 	guns.clear()
 	missiles.clear()
 	enemies.clear()
+	gates.clear()
 	crystals.clear()
 	rescue.clear()
 	if boss != null:
@@ -413,7 +445,7 @@ func is_visiting() -> bool:
 
 ## The hangar is open to a visit at the very start of a run and after its end.
 func can_visit_hangar() -> bool:
-	if practice or state == State.PRACTICE_MENU:
+	if practice or state == State.PRACTICE_MENU or state == State.STORM_MENU:
 		return false
 	if is_over():
 		return restart_unlocked()
@@ -484,6 +516,7 @@ func start_practice(number: int) -> bool:
 		return false
 	practice = true
 	challenge = false
+	storm = false
 	_new_run()
 	run_started.emit()
 	_begin_level(number)
@@ -506,6 +539,7 @@ func start_challenge() -> bool:
 		return false
 	practice = true
 	challenge = true
+	storm = false
 	challenge_ticks = 0
 	challenge_new_best = false
 	_new_run()
@@ -520,7 +554,93 @@ func start_challenge() -> bool:
 
 ## Retry after a practice fight, or from the pause screen.
 func retry_practice() -> bool:
+	if storm:
+		return start_storm(storm_loaner)
 	return start_challenge() if challenge else start_practice(level)
+
+
+## The Storm Run (#78) is offered where the controls are: in the first seconds of a run,
+## the window the hangar has too. It is free, so it needs nothing from the career.
+func can_open_storm() -> bool:
+	return can_visit_hangar() and not is_over()
+
+
+## Opens the loaner choice. The Storm Run's ships, gates and bosses are built the first
+## time, here, and never while it is flown.
+func open_storm_menu() -> bool:
+	if not can_open_storm():
+		return false
+	_ensure_storm_parts()
+	state = State.STORM_MENU
+	_over_time = 0.0
+	_player.velocity = Vector2.ZERO
+	_player.set_physics_process(false)
+	storm_menu_opened.emit()
+	return true
+
+
+## Starts, or retries, the Storm Run with `loaner`: three lives, two stages, nothing kept.
+## The career keeps its plane, its balance and its records; only this run's loadout
+## is the loaner.
+func start_storm(loaner: String) -> bool:
+	if not (state == State.STORM_MENU or (practice and storm)) or not Loaners.has(loaner):
+		return false
+	_ensure_storm_parts()
+	practice = true
+	challenge = false
+	storm = true
+	storm_stage = 1
+	storm_loaner = loaner
+	storm_shields = 0
+	storm_gates_total = 0
+	_storm_shield_given = false
+	gates.skipped = 0
+	gates.reset_wave()
+	enemies.aimed_skipped = 0
+	boss.pulses_skipped = 0
+	_new_run()
+	loadout.reset(loaner)
+	run_started.emit()
+	_begin_level(1)
+	score_changed.emit(score)
+	lives_changed.emit(lives)
+	_emit_chain()
+	storm_gates_changed.emit(0, StormRun.GATES_PER_WAVE)
+	return true
+
+
+## Builds what only the Storm Run uses, once.
+func _ensure_storm_parts() -> void:
+	if enemies.storm_built():
+		return
+	enemies.build_storm(self)
+	gates.build(self)
+	boss.build_storm_hulls()
+
+
+## Moves the gates, and counts the calm between the two stages.
+func _step_storm(delta: float) -> void:
+	gates.step(delta, _player_position())
+	if _break_left > 0.0:
+		_break_left -= delta
+		if _break_left <= 0.0:
+			storm_stage += 1
+			_begin_level(storm_stage)
+
+
+func _on_gate_flown(progress: int) -> void:
+	storm_gates_total += 1
+	print("STORM gate %d of %d" % [progress, StormRun.GATES_PER_WAVE])
+	storm_gates_changed.emit(progress, StormRun.GATES_PER_WAVE)
+	if progress < StormRun.GATES_FOR_SHIELD or _storm_shield_given:
+		return
+	_storm_shield_given = true
+	# The shield does not stack: a jet that still has one gets nothing more.
+	if loadout.step(Catalog.SHIELD) == 0:
+		loadout.upgrade(Catalog.SHIELD)
+		storm_shields += 1
+		print("STORM shield earned")
+		storm_shield_earned.emit()
 
 
 ## Counts combat time, and calls the next boss when the calm is over.
@@ -537,7 +657,22 @@ func _step_challenge(delta: float) -> void:
 ## A boss of the challenge fell and another waits: the sky is cleared of shots and
 ## the lives stay as they are.
 func _start_break(boss_at: Vector2) -> void:
-	_break_left = CHALLENGE_BREAK
+	_calm(boss_at, CHALLENGE_BREAK)
+	print("PRACTICE challenge boss_down=%d lives=%d ticks=%d" % [level, lives, challenge_ticks])
+	challenge_boss_down.emit(level)
+
+
+## A Storm Run boss fell and the second stage waits; the lives and the shield stay.
+func _start_storm_break(boss_at: Vector2) -> void:
+	_calm(boss_at, StormRun.STAGE_BREAK)
+	gates.clear()
+	print("STORM stage_down=%d lives=%d" % [storm_stage, lives])
+	storm_stage_cleared.emit(storm_stage)
+
+
+## The sky is cleared of shots and pulses for `seconds`, with the jet whole.
+func _calm(boss_at: Vector2, seconds: float) -> void:
+	_break_left = seconds
 	_protection = 0.0
 	_player.visible = true
 	guns.clear()
@@ -546,13 +681,11 @@ func _start_break(boss_at: Vector2) -> void:
 	enemies.clear_bolts()
 	boss.clear_pulses()
 	effects.start(boss_at, 3.0)
-	print("PRACTICE challenge boss_down=%d lives=%d ticks=%d" % [level, lives, challenge_ticks])
-	challenge_boss_down.emit(level)
 
 
 ## Leaves practice, or its list, for a fresh run.
 func exit_practice() -> bool:
-	if not (practice or state == State.PRACTICE_MENU):
+	if not (practice or state == State.PRACTICE_MENU or state == State.STORM_MENU):
 		return false
 	restart()
 	return true
@@ -576,7 +709,15 @@ func _end_practice(won: bool) -> void:
 		_player.visible = false
 	_player.velocity = Vector2.ZERO
 	_player.set_physics_process(false)
+	if storm:
+		# Nothing of the storm flies on behind the results: no lane, mark, bolt, pulse or gate.
+		enemies.clear()
+		gates.clear()
+		boss.clear_pulses()
 	print("PRACTICE %s boss=%s" % ["won" if won else "lost", boss.kind])
+	if storm:
+		print("STORM %s stage=%d loaner=%s gates=%d shields=%d" % ["won" if won else "lost", storm_stage,
+				storm_loaner, storm_gates_total, storm_shields])
 	practice_ended.emit(won)
 
 
@@ -780,6 +921,14 @@ func _on_special_requested(kind: String, at: Vector2) -> void:
 			ship = enemies.launch_sniper(at)
 		"weaver":
 			ship = enemies.launch_weaver(at)
+		"skimmer":
+			ship = enemies.launch_skimmer(at)
+		"beacon":
+			ship = enemies.launch_beacon(at)
+		"gate":
+			if not gates.launch(at.x, at.y):
+				ships_skipped += 1
+			return
 		_:
 			ship = enemies.launch_scout(at, 0.0, false, kind)
 	if ship == null:
@@ -806,11 +955,20 @@ func _on_wave_started(number: int) -> void:
 	var rows := Levels.pods(level, wave_variant)
 	if number == 2 and not rows.is_empty() and not practice:
 		rescue.start(mission.waves[1], rows, Levels.pace(level))
+	if storm:
+		# Every wave counts its own gates, and one shield is on offer in each.
+		gates.reset_wave()
+		_storm_shield_given = false
+		storm_gates_changed.emit(0, StormRun.GATES_PER_WAVE)
 	_announce_stage()
 
 
 func _on_boss_called() -> void:
 	rescue.clear()
+	gates.clear()
+	if storm:
+		# The wave is over: a Beacon bolt still in the air does not follow the jet into the boss.
+		enemies.clear()
 	if not practice:
 		encounters.mark(level)
 	boss.start()
@@ -885,7 +1043,9 @@ func _hit_boss(damage: int, where: Vector2) -> bool:
 		Boss.Hit.DAMAGE:
 			effects.start(where, 0.35)
 		Boss.Hit.DEFEATED:
-			if challenge and not Levels.is_last(level):
+			if storm and storm_stage < StormRun.STAGES:
+				_start_storm_break(boss_at)
+			elif challenge and not Levels.is_last(level):
 				_start_break(boss_at)
 			elif practice:
 				_end_practice(true)

@@ -1,8 +1,8 @@
 class_name PracticeScreen
 extends Control
 ## Boss practice (#65): the list of bosses met so far, the five-boss challenge under
-## it (#75), and the panel after a practice fight with Retry and Exit. The rules are in
-## Game; nothing here pays or saves.
+## it (#75), and the panel after a practice fight with Retry and Exit. The same panel
+## ends the Storm Run (#78). The rules are in Game; nothing here pays or saves.
 ##
 ## Touch or mouse press a row. Keyboard and gamepad move with `move_up`/`move_down`
 ## and press with fire or Enter; H or gamepad Y goes back. On the end panel Enter or
@@ -129,6 +129,15 @@ func _draw() -> void:
 					area.position + Vector2(180.0, 104.0), 24, soft)
 		_challenge_row(keys and _cursor == Levels.count())
 		_button(BACK_AREA, "BACK", keys and _cursor == Levels.count() + 1)
+	elif _game.state == Game.State.PRACTICE_OVER and _game.storm:
+		draw_rect(Rect2(60.0, 420.0, width - 120.0, 540.0), Color(0.04, 0.06, 0.12, 0.93))
+		_text("STORM RUN", 484.0, 32, soft)
+		_text(storm_headline(), 552.0, 56, Color.WHITE)
+		var lines := storm_lines()
+		_text(lines[0], 604.0, 30, Color.WHITE)
+		_text(lines[1], 648.0, 28, soft)
+		_button(RETRY_AREA, "RETRY", false)
+		_button(EXIT_AREA, "EXIT", false)
 	elif _game.state == Game.State.PRACTICE_OVER and _game.challenge:
 		draw_rect(Rect2(60.0, 420.0, width - 120.0, 540.0), Color(0.04, 0.06, 0.12, 0.93))
 		_text("FIVE-BOSS CHALLENGE", 484.0, 32, soft)
@@ -156,6 +165,18 @@ func challenge_note() -> String:
 	if best == 0:
 		return "%s: no full clear yet" % Catalog.title(plane)
 	return "%s best: %s" % [Catalog.title(plane), ChallengeTimes.clock(best)]
+
+
+## What the panel after a Storm Run says: the large line and two lines under it.
+func storm_headline() -> String:
+	return "STORM CLEARED" if _won else "SHOT DOWN"
+
+
+func storm_lines() -> Array[String]:
+	var first := "%s and %s down" % [Boss.NAMES[StormRun.boss(1)["kind"]], Boss.NAMES[StormRun.boss(2)["kind"]]] \
+			if _won else "Shot down in stage %d of %d" % [_game.storm_stage, StormRun.STAGES]
+	var shields := "%d shield%s" % [_game.storm_shields, "" if _game.storm_shields == 1 else "s"]
+	return [first, "%d gates, %s. Nothing was saved." % [_game.storm_gates_total, shields]]
 
 
 ## What the panel after a challenge says, in large and then in two lines.

@@ -2,6 +2,10 @@ extends Node3D
 ## Root of the game. Also starts the debug-only checks requested on the command line.
 ##
 ##     godot --path . -- --selftest          run the automated checks
+##     godot --path . -- --selftest --only=storm
+##                                           only the Storm Run checks (a few minutes)
+##     godot --path . -- --selftest --only=bosses
+##                                           only the Storm Run's two boss checks
 ##     godot --path . -- --shot              save a picture to user://shot.png
 ##     godot --path . -- --shot=C:/pic.png   save it somewhere else
 

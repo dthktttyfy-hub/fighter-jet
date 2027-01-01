@@ -15,7 +15,8 @@ extends RefCounted
 signal scout_requested(at: Vector2, sway: float, carrier: bool)
 ## One Diver to put on screen: it comes in above the top edge at `x`.
 signal diver_requested(x: float)
-## Something newer to put on screen at `at`: "sniper", "weaver", or a scout marked
+## Something newer to put on screen at `at`: "sniper", "weaver", the Storm Run's
+## "skimmer", "beacon" and "gate", or a scout marked
 ## with a temporary weapon ("lance" or "emp").
 signal special_requested(kind: String, at: Vector2)
 signal wave_started(number: int)
@@ -131,6 +132,14 @@ static func layout(formation: Dictionary) -> Array[Dictionary]:
 	var scouts: Array[Dictionary] = []
 	if formation["kind"] == "diver":
 		return scouts
+	if formation["kind"] in StormRun.KINDS:
+		scouts.append({
+			"kind": formation["kind"],
+			"at": StormRun.start_of(formation),
+			"sway": 0.0,
+			"carrier": false,
+		})
+		return scouts
 	if formation["kind"] == "v":
 		var snipers: Array = formation.get("snipers", [])
 		var weavers: Array = formation.get("weavers", [])
@@ -185,6 +194,8 @@ static func side_room(formation: Dictionary) -> float:
 	var room := INF
 	if formation["kind"] == "diver":
 		return Playfield.side_limit(Diver.AIM_HALF_WIDTH) - absf(float(formation["x"]))
+	if formation["kind"] in StormRun.KINDS:
+		return StormRun.side_room(formation)
 	for scout in layout(formation):
 		var furthest := absf(scout["at"].x) + absf(scout["sway"])
 		var half := Scout.drawn_half_width(scout["carrier"])

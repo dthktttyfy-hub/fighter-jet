@@ -12,6 +12,8 @@ const PRACTICE_OPENING_AREA := Rect2(190.0, 672.0, 340.0, 96.0)
 const PRACTICE_END_AREA := Rect2(190.0, 1028.0, 340.0, 96.0)
 ## The preflight screen, at the start of a run only; the hangar has its own way in.
 const OPTIONS_OPENING_AREA := Rect2(190.0, 784.0, 340.0, 96.0)
+## The Storm Run (#78), at the start of a run only, under the others; key T, gamepad X.
+const STORM_OPENING_AREA := Rect2(190.0, 896.0, 340.0, 96.0)
 ## Narrower than the others: it stands between the stick and FIRE on a phone.
 const RECEIPT_END_AREA := Rect2(240.0, 1140.0, 240.0, 88.0)
 const RECEIPT_AREA := Rect2(60.0, 300.0, 600.0, 640.0)
@@ -54,6 +56,13 @@ func options_area() -> Rect2:
 	return OPTIONS_OPENING_AREA
 
 
+## Where the Storm Run button is now; empty when there is none.
+func storm_area() -> Rect2:
+	if not _game.can_open_storm():
+		return Rect2()
+	return STORM_OPENING_AREA
+
+
 ## Where the receipt button is now; only after a run, when a tap is taken on purpose.
 func receipt_area() -> Rect2:
 	return RECEIPT_END_AREA if _game.is_over() and _game.can_visit_hangar() else Rect2()
@@ -65,6 +74,8 @@ func _process(_delta: float) -> void:
 	# On the preflight screen the same key means back.
 	if Input.is_action_just_pressed("hangar") and not _game.options_open:
 		_game.visit_hangar()
+	if Input.is_action_just_pressed("storm") and not _game.options_open:
+		_game.open_storm_menu()
 	queue_redraw()
 
 
@@ -87,6 +98,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif options_area().has_point(at) and _game.open_options():
 		get_viewport().set_input_as_handled()
+	elif storm_area().has_point(at) and _game.open_storm_menu():
+		get_viewport().set_input_as_handled()
 
 
 func _draw() -> void:
@@ -106,6 +119,11 @@ func _draw() -> void:
 		draw_style_box(_box, options)
 		draw_string(ThemeDB.fallback_font, options.position + Vector2(0.0, 60.0), "CONTROLS",
 				HORIZONTAL_ALIGNMENT_CENTER, options.size.x, 34, Color.WHITE)
+	var storm := storm_area()
+	if storm.has_area():
+		draw_style_box(_box, storm)
+		draw_string(ThemeDB.fallback_font, storm.position + Vector2(0.0, 60.0), "STORM RUN",
+				HORIZONTAL_ALIGNMENT_CENTER, storm.size.x, 34, Color.WHITE)
 	var receipt := receipt_area()
 	if receipt.has_area():
 		draw_style_box(_box, receipt)

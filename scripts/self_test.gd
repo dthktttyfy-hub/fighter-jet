@@ -67,6 +67,15 @@ func _run() -> void:
 	touch.check_hint_at_start()
 	_game.set_spawning(false)
 	_game.restart()
+	if "--only=storm" in OS.get_cmdline_user_args() or "--only=bosses" in OS.get_cmdline_user_args():
+		# A quick run of the Storm Run's own checks (#78 to #81) for whoever works on them,
+		# or of its two bosses alone (#80). The whole run, and CI, always run the rest too.
+		Engine.physics_ticks_per_second = 240
+		Engine.time_scale = 4.0
+		Engine.max_physics_steps_per_frame = 32
+		await _storm_checks("--only=bosses" in OS.get_cmdline_user_args())
+		_finish()
+		return
 	await flight.check_view()
 	flight.check_player_setup()
 	flight.check_exhaust_glow()
@@ -239,12 +248,60 @@ func _run() -> void:
 	await next.check_practice()
 	await levels.check_whole_run(false)
 	await levels.check_whole_run(true)
+	await _storm_checks()
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = 60
 	Engine.max_physics_steps_per_frame = usual_steps
 	flight.check_clouds()
 	CheckWarmup.new(self).check()
 	_finish()
+
+
+## The Storm Run's checks (#78 to #81), in the order they build on each other. `bosses_only`
+## runs just the checks of its two bosses, which is what `--only=bosses` asks for.
+func _storm_checks(bosses_only := false) -> void:
+	if not bosses_only:
+		await _storm_checks_before_bosses()
+	var bosses := CheckStormBosses.new(self)
+	bosses.check_setup()
+	await bosses.check_cues()
+	await bosses.check_breakwater()
+	await bosses.check_lane_heights()
+	await bosses.check_tempest()
+	await bosses.check_dodge()
+	await bosses.check_threat()
+	await bosses.check_defeat()
+	await bosses.check_records()
+
+
+## The Storm Run's menu, gates, loaners and foes, before its bosses.
+func _storm_checks_before_bosses() -> void:
+	var storm := CheckStorm.new(self)
+	storm.check_data()
+	await storm.check_menu()
+	await storm.check_gates()
+	await storm.check_skip()
+	await storm.check_pause()
+	await storm.check_outcomes()
+	await storm.check_saves()
+	await storm.check_repeats()
+	var loaners := CheckLoaners.new(self)
+	await loaners.check_data()
+	await loaners.check_speed()
+	await loaners.check_shots()
+	await loaners.check_damage()
+	await loaners.check_weapons()
+	await loaners.check_retry()
+	await loaners.check_return()
+	await loaners.check_models()
+	var foes := CheckStormFoes.new(self)
+	await foes.check_skimmer()
+	await foes.check_skimmer_escape()
+	await foes.check_beacon()
+	await foes.check_beacon_kill()
+	await foes.check_cleanup()
+	await foes.check_flow()
+	await foes.check_look()
 
 
 func _player_radius_for_tests() -> float:
