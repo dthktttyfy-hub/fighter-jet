@@ -411,6 +411,22 @@ func check_cleanup() -> void:
 	_expect(_game.retry_practice() and _sky_is_clear() and _game.lives == Game.START_LIVES and _game.storm_stage == 1,
 			"a retry starts in a clear sky")
 
+	# A death with a gate in the air: a gate is never left behind the results either.
+	await _t._ticks(3)
+	_game.lives = 1
+	_game._protection = 0.0
+	_game.gates.launch(3.0, Playfield.TOP_Y + 0.5)
+	_game.enemies.launch_scout(_t._player_position() + Vector2(0.0, 0.5))
+	var gates_up := 0
+	ticks = 0
+	while _game.state == Game.State.PLAYING and ticks < 200:
+		gates_up = _game.gates.flying().size()
+		await _t._ticks(1)
+		ticks += 1
+	_expect(_game.state == Game.State.PRACTICE_OVER and gates_up > 0 and _sky_is_clear(),
+			"a death with %d gate in the air takes the gate with it" % gates_up)
+	_expect(_game.retry_practice() and _sky_is_clear() and _game.lives == Game.START_LIVES, "and the retry after it is clear too")
+
 	# A retry and an exit in the middle of a wave.
 	await _t._ticks(3)
 	_game.enemies.launch_beacon(Vector2(-2.0, Playfield.TOP_Y + 0.8))

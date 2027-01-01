@@ -271,6 +271,7 @@ func _storm_checks(bosses_only := false) -> void:
 	await bosses.check_dodge()
 	await bosses.check_threat()
 	await bosses.check_defeat()
+	await bosses.check_lost()
 	await bosses.check_records()
 
 

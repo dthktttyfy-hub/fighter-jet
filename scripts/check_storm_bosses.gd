@@ -9,8 +9,8 @@ extends RefCounted
 ## that keeps to the marks is never hit (at the lowest, the starting and a high height,
 ## with the slowest loaner), that a jet that stands still is hit, the half-health
 ## threshold (exactly half is not below half; the second half is entered once), that
-## nothing is left in the air when a boss falls, that one kill is one step on, and that
-## no boss of the Storm Run is written down as an encounter. The five campaign bosses
+## nothing is left in the air when a boss falls or the jet is shot down, that one kill is
+## one step on, and that no boss of the Storm Run is written down as an encounter. The five campaign bosses
 ## are checked where they always were (check_variety.gd, check_boss_show.gd). The fights
 ## are watched tick by tick by _watch(). self_test.gd is the runner; see check_sides.gd.
 
@@ -682,6 +682,33 @@ func check_defeat() -> void:
 			"and nothing calls a boss again")
 	_boss.defeated.disconnect(on_defeat)
 	_game.storm_stage_cleared.disconnect(on_cleared)
+
+
+## The last life is lost in the middle of a fight: the pulses that were in the air go with
+## the jet, and nothing of the boss's comes back behind the results.
+func check_lost() -> void:
+	for stage: int in [1, 2]:
+		var kind := "breakwater" if stage == 1 else "tempest"
+		await _begin(Loaners.BASTION, stage, true)
+		var waited := 0
+		while _boss.active_pulses().is_empty() and waited < LIMIT:
+			await _t._ticks(1)
+			waited += 1
+		_game.lives = 1
+		_game._protection = 0.0
+		_game.enemies.launch_scout(_t._player_position() + Vector2(0.0, 0.5))
+		var in_air := 0
+		var ticks := 0
+		while _game.state == Game.State.PLAYING and ticks < 600:
+			in_air = _boss.active_pulses().size()
+			await _t._ticks(1)
+			ticks += 1
+		_expect(_game.state == Game.State.PRACTICE_OVER and _game.lives == 0 and _boss.kind == kind and in_air > 0,
+				"stage %d: the last life is lost to the %s with %d pulses in the air" % [stage, kind, in_air])
+		_expect(_boss.active_pulses().is_empty(), "stage %d: and none of them stays behind the results" % stage)
+		await _t._ticks(240)
+		_expect(_game.state == Game.State.PRACTICE_OVER and _boss.active_pulses().is_empty(),
+				"stage %d: nothing is fired while the results are shown" % stage)
 
 
 ## A Storm Run writes nothing down, and the campaign is as it was afterwards.
