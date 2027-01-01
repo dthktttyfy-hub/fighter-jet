@@ -125,5 +125,15 @@ func flying() -> Array:
 	return gates
 
 
+## How many gates are on screen. A gate always leaves: it falls off the bottom in about
+## 4 s, flown or not.
+func flying_count() -> int:
+	var count := 0
+	for shown in _nodes:
+		if shown.visible:
+			count += 1
+	return count
+
+
 func pool_size() -> int:
 	return _nodes.size()

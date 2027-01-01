@@ -67,13 +67,18 @@ func _run() -> void:
 	touch.check_hint_at_start()
 	_game.set_spawning(false)
 	_game.restart()
-	if "--only=storm" in OS.get_cmdline_user_args() or "--only=bosses" in OS.get_cmdline_user_args():
+	var only := ""
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--only="):
+			only = argument.trim_prefix("--only=")
+	if only in ["storm", "bosses", "gates"]:
 		# A quick run of the Storm Run's own checks (#78 to #81) for whoever works on them,
-		# or of its two bosses alone (#80). The whole run, and CI, always run the rest too.
+		# of its two bosses alone (#80) or of its gates in a real wave alone (#82). The whole
+		# run, and CI, always run the rest too.
 		Engine.physics_ticks_per_second = 240
 		Engine.time_scale = 4.0
 		Engine.max_physics_steps_per_frame = 32
-		await _storm_checks("--only=bosses" in OS.get_cmdline_user_args())
+		await _storm_checks(only)
 		_finish()
 		return
 	await flight.check_view()
@@ -257,10 +262,14 @@ func _run() -> void:
 	_finish()
 
 
-## The Storm Run's checks (#78 to #81), in the order they build on each other. `bosses_only`
-## runs just the checks of its two bosses, which is what `--only=bosses` asks for.
-func _storm_checks(bosses_only := false) -> void:
-	if not bosses_only:
+## The Storm Run's checks (#78 to #81), in the order they build on each other. `only` is
+## "bosses" for just the checks of its two bosses (`--only=bosses`), "gates" for just its
+## gates in a real wave (`--only=gates`) and "" for all of them.
+func _storm_checks(only := "") -> void:
+	if only == "gates":
+		await CheckStorm.new(self).check_natural_gates()
+		return
+	if only != "bosses":
 		await _storm_checks_before_bosses()
 	var bosses := CheckStormBosses.new(self)
 	bosses.check_setup()
@@ -282,6 +291,7 @@ func _storm_checks_before_bosses() -> void:
 	await storm.check_menu()
 	await storm.check_gates()
 	await storm.check_skip()
+	await storm.check_natural_gates()
 	await storm.check_pause()
 	await storm.check_outcomes()
 	await storm.check_saves()
@@ -371,6 +381,18 @@ func _until_phase(phase: Boss.Phase, limit := 1200) -> void:
 func _tap_action(action: String) -> void:
 	Input.action_press(action)
 	await _ticks(3)
+	Input.action_release(action)
+	await _ticks(1)
+
+
+## A key press for a screen that reads keys once a picture (the menus and the result
+## panels): down for a few ticks and through two pictures, so that it is seen however
+## slow the pictures come. A browser on a slow phone draws few of them, each after up
+## to 32 ticks, and a key pressed and let go inside one is never seen (#82).
+func _tap_key(action: String) -> void:
+	Input.action_press(action)
+	await _ticks(3)
+	await _settle()
 	Input.action_release(action)
 	await _ticks(1)
 

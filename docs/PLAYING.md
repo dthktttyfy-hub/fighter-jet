@@ -203,6 +203,7 @@ It is free and stands apart from your campaign. Choose a loaner jet, then fly tw
   Shoot the Beacon and the bolts it had not fired never come.
 - **Gates:** green frames that fall down the screen, three in every wave. Fly through the opening of
   two of them and you get a shield. A shield does not stack, and a gate you miss costs nothing.
+  The boss does not come until the last gate has gone by, so the third gate is always yours to fly.
   The screen says `GATES n OF 3`, and `SHIELD` while you have one.
 - **Breakwater:** three walls of fire sweep across the screen, one after another, each with one open
   column. A green lane shows the open column of the wall that reaches you next, wherever you fly, and

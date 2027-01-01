@@ -324,7 +324,7 @@ func check_retry() -> void:
 			guard += 1
 		_expect(_game.state == Game.State.PRACTICE_OVER, "%s: three hits end the run" % id)
 		await _t._ticks(int(StormScreen.PRESS_LOCK * 60.0) + 6)
-		await _t._tap_action("restart")
+		await _t._tap_key("restart")
 		_expect(_game.state == Game.State.PLAYING and _game.storm and _game.loadout.plane == id and _game.lives == Game.START_LIVES
 				and _game.guns.pattern_drifts == drifts, "%s: retry after a defeat flies the same loaner" % id)
 		# And the other loaner is a choice of the menu, not of a retry.

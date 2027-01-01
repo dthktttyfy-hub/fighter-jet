@@ -6,6 +6,8 @@ extends Node3D
 ##                                           only the Storm Run checks (a few minutes)
 ##     godot --path . -- --selftest --only=bosses
 ##                                           only the Storm Run's two boss checks
+##     godot --path . -- --selftest --only=gates
+##                                           only the Storm Run's gates in a real wave
 ##     godot --path . -- --shot              save a picture to user://shot.png
 ##     godot --path . -- --shot=C:/pic.png   save it somewhere else
 

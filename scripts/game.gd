@@ -890,8 +890,15 @@ func _fire_held() -> bool:
 
 
 func _update_mission(delta: float) -> void:
-	if _spawning:
-		mission.update(delta, enemies.alive_count())
+	if not _spawning:
+		return
+	var waiting := enemies.alive_count()
+	if storm:
+		# A wave of the Storm Run is not over while one of its gates is in the air (#83): the
+		# third launches last and needs about 3 s to reach the jet, and the boss call puts
+		# every gate away. A gate leaves by itself within about 4 s, so this cannot hold it up.
+		waiting += gates.flying_count()
+	mission.update(delta, waiting)
 
 
 func _on_twin_changed(active: bool) -> void:

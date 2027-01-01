@@ -26,7 +26,10 @@ const VICTORY_TITLE_SIZE := 56
 const TWIN_END_NOTE_TIME := 1.2
 ## Below this many seconds the twin-shot timer blinks.
 const TWIN_WARN_TIME := 2.0
-const BOSS_BAR_SIZE := Vector2(420.0, 20.0)
+## The boss bar is centred and stops short of the labels in the corner beside it: the level
+## (up to 175 px wide with the Storm Run's "STORM 1 OF 2") and the lance timer (#83).
+const BOSS_BAR_SIZE := Vector2(280.0, 20.0)
+const BOSS_BAR_TOP := 182.0
 ## The chain readout sits under the score: the multiplier pops when it goes up, and
 ## a calm note shows for a moment when a hit ends the chain.
 const CHAIN_TOP := 98.0
@@ -588,8 +591,8 @@ func _build() -> void:
 	_boss_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_boss_bar.offset_left = -BOSS_BAR_SIZE.x / 2.0
 	_boss_bar.offset_right = BOSS_BAR_SIZE.x / 2.0
-	_boss_bar.offset_top = 182.0
-	_boss_bar.offset_bottom = 182.0 + BOSS_BAR_SIZE.y
+	_boss_bar.offset_top = BOSS_BAR_TOP
+	_boss_bar.offset_bottom = BOSS_BAR_TOP + BOSS_BAR_SIZE.y
 	var back := ColorRect.new()
 	back.color = Color(0.02, 0.03, 0.08, 0.8)
 	back.size = BOSS_BAR_SIZE

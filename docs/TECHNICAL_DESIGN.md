@@ -340,15 +340,18 @@ bash tools/check.sh
 # drives the real scene with simulated input and checks the result
 "$G" --headless --path . -- --selftest
 
-# only the Storm Run's checks (#78 to #81), a few minutes, or only its two bosses (#80)
+# only the Storm Run's checks (#78 to #81), a few minutes, only its two bosses (#80), or only
+# the natural third gate (#83); --max-fps 8 draws as few frames as a slow browser does (#82)
 "$G" --headless --path . -- --selftest --only=storm
 "$G" --headless --path . -- --selftest --only=bosses
+"$G" --headless --path . -- --selftest --only=gates
+"$G" --headless --path . --max-fps 8 -- --selftest --only=storm
 
 # saves one frame as a PNG and exits; needs a window, so not --headless
 "$G" --path . -- --shot=C:/Users/me/Desktop/shot.png
 ```
 
-`--only=storm` and `--only=bosses` are for whoever works on the Storm Run. `check.sh`, GitHub and a
+`--only=storm`, `--only=bosses` and `--only=gates` are for whoever works on the Storm Run. `check.sh`, GitHub and a
 release check always run everything.
 
 **One owner per role (#34).** `Game` keeps the run state, the score, the lives, the order of one tick

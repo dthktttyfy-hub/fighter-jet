@@ -175,8 +175,13 @@ func storm_headline() -> String:
 func storm_lines() -> Array[String]:
 	var first := "%s and %s down" % [Boss.NAMES[StormRun.boss(1)["kind"]], Boss.NAMES[StormRun.boss(2)["kind"]]] \
 			if _won else "Shot down in stage %d of %d" % [_game.storm_stage, StormRun.STAGES]
-	var shields := "%d shield%s" % [_game.storm_shields, "" if _game.storm_shields == 1 else "s"]
-	return [first, "%d gates, %s. Nothing was saved." % [_game.storm_gates_total, shields]]
+	return [first, "%s, %s. Nothing was saved." % [_counted(_game.storm_gates_total, "gate"),
+			_counted(_game.storm_shields, "shield")]]
+
+
+## "1 gate", "2 gates", "0 shields": the word agrees with the number (#83).
+static func _counted(count: int, word: String) -> String:
+	return "%d %s%s" % [count, word, "" if count == 1 else "s"]
 
 
 ## What the panel after a challenge says, in large and then in two lines.

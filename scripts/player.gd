@@ -94,6 +94,12 @@ func show_plane(id: String) -> void:
 	_place_exhaust("HaloRight", Vector3(-at.x, at.y, at.z), -turn)
 
 
+## The box round the jet's airframe in the world, as it stands now. The checks project it
+## to the screen to see what the jet covers (#83).
+func airframe_box() -> AABB:
+	return _airframe.global_transform * _airframe.get_aabb()
+
+
 ## Puts the jet somewhere at rest and level, ready to roll, `size` times as large
 ## as it flies (the hangar shows it larger).
 func place(at: Vector3, size := 1.0) -> void:

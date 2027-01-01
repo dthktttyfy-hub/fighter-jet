@@ -75,7 +75,7 @@ On Windows, use the file ending in `_console.exe` for checks; the other one prin
 | What | Command | When |
 |---|---|---|
 | All automated checks | `bash tools/check.sh` | Before every push |
-| Storm Run only | `"$GODOT" --headless --path . -- --selftest --only=storm` (`--only=bosses` for its two bosses) | While working on [docs/STORM_RUN.md](docs/STORM_RUN.md); `check.sh` and GitHub always run everything |
+| Storm Run only | `"$GODOT" --headless --path . -- --selftest --only=storm` (`--only=bosses` for its two bosses, `--only=gates` for the natural third gate, `--max-fps 8` for a slow browser's frame rate) | While working on [docs/STORM_RUN.md](docs/STORM_RUN.md); `check.sh` and GitHub always run everything |
 | Browser version | `bash tools/build_web.sh`, then `node tools/web_check.cjs build/web` ([docs/WEB.md](docs/WEB.md)) | Changes to `web/`, the export, rendering, materials or input |
 | Play it | `play.cmd`, or F5 in the editor | Any change you can see or feel |
 | Save a picture | `"$GODOT" --path . -- --shot=C:/somewhere/shot.png` (add `--hold=move_left` to hold a move action for 0.4 s first, to capture a banked jet) | Any visual change; add it to the PR |

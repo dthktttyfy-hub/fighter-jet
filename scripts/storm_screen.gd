@@ -8,8 +8,9 @@ extends Control
 ## `move_up`/`move_down` and press with fire or Enter; H, T or gamepad Y and X go back.
 
 const BACK_AREA := Rect2(190.0, 1096.0, 340.0, 96.0)
-## The boxes that name the two bosses. They are not buttons.
-const BOSS_AREAS: Array[Rect2] = [Rect2(60.0, 930.0, 290.0, 140.0), Rect2(370.0, 930.0, 290.0, 140.0)]
+## The boxes that name the two bosses. They are not buttons. Wide enough for the longest
+## name and line beside the outline (#83).
+const BOSS_AREAS: Array[Rect2] = [Rect2(25.0, 930.0, 330.0, 140.0), Rect2(365.0, 930.0, 330.0, 140.0)]
 ## What each boss does, in two short lines, beside its name.
 const BOSS_HINTS := {
 	"breakwater": ["Sweeping walls of fire,", "one lane stays open."],
@@ -21,6 +22,13 @@ const PRESS_LOCK := 0.5
 ## Pixels for one unit of a jet's outline: the same picture for both, so the wider
 ## Bastion really looks wider.
 const JET_SCALE := 80.0
+## Where a jet's outline is centred in its card.
+const JET_AT := Vector2(100.0, 150.0)
+## How far inside its box a line of text has to stay. A card's border is 3 px wide, 5 px
+## when the cursor is on it.
+const TEXT_MARGIN := 8.0
+## The part of the screen the menu covers; the bottom strip stays open for the version line.
+const VIEW := Rect2(0.0, 0.0, 720.0, 1200.0)
 
 @export var game_path := NodePath("../../Game")
 
@@ -94,53 +102,100 @@ func _on_menu_opened() -> void:
 func _draw() -> void:
 	if _game.state != Game.State.STORM_MENU:
 		return
-	var soft := Color(0.72, 0.82, 0.95)
 	var keys := not DisplayServer.is_touchscreen_available()
-	# The bottom strip stays open for the version line.
-	draw_rect(Rect2(0.0, 0.0, size.x, 1200.0), Color(0.03, 0.05, 0.1, 0.97))
-	_text("STORM RUN", 110.0, 56, Color.WHITE)
-	_text("Free. Three lives. Nothing is saved or earned.", 156.0, 24, soft)
+	draw_rect(VIEW, Color(0.03, 0.05, 0.1, 0.97))
 	for index in Loaners.IDS.size():
-		_card(Loaners.IDS[index], card_area(index), keys and _cursor == index)
-	_text("Each wave has three GATES. Fly through two for a shield.", 850.0, 24, Color(0.45, 1.0, 0.6))
-	_text("The shield does not stack. A missed gate costs nothing.", 884.0, 24, soft)
+		var area := card_area(index)
+		_panel(area, true, keys and _cursor == index)
+		for part in jet_shapes(Loaners.IDS[index]):
+			draw_colored_polygon(part["points"], part["colour"])
 	for stage in StormRun.STAGES:
-		_boss_box(stage, BOSS_AREAS[stage])
-	_button(BACK_AREA, "BACK", keys and _cursor == Loaners.IDS.size())
+		_panel(BOSS_AREAS[stage], false, false)
+		var kind: String = StormRun.boss(stage + 1)["kind"]
+		BossArt.silhouette(self, kind, BOSS_AREAS[stage].position + Vector2(56.0, 84.0), 0.7)
+	_panel(BACK_AREA, true, keys and _cursor == Loaners.IDS.size())
+	for line in lines():
+		var at: Vector2 = line["at"]
+		var box: Rect2 = line["box"]
+		if line["centred"]:
+			draw_string(ThemeDB.fallback_font, at, line["text"], HORIZONTAL_ALIGNMENT_CENTER, box.size.x,
+					line["size"], line["colour"])
+		else:
+			draw_string(ThemeDB.fallback_font, at, line["text"], HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+					line["size"], line["colour"])
 
 
-## One loaner: its outline from above, its name and feel, what it trades, the numbers.
-func _card(id: String, area: Rect2, chosen: bool) -> void:
-	_panel(area, true, chosen)
-	var centre := area.position + Vector2(100.0, 150.0)
+## Every line of text on the screen, as {"text", "at" (the left end of its baseline, or the
+## baseline at the left of `box` when "centred"), "size", "colour", "centred" and "box":
+## the box it has to stay inside}. Drawing and the checks read the same list, so a check can
+## measure what is really drawn (#83).
+static func lines() -> Array[Dictionary]:
+	var soft := Color(0.72, 0.82, 0.95)
+	var found: Array[Dictionary] = []
+	found.append(_centred("STORM RUN", VIEW, 110.0, 56, Color.WHITE))
+	found.append(_centred("Free. Three lives. Nothing is saved or earned.", VIEW, 156.0, 24, soft))
+	for index in Loaners.IDS.size():
+		var id: String = Loaners.IDS[index]
+		var area := card_area(index)
+		var left := area.position.x + 210.0
+		var top := area.position.y
+		found.append(_left(Loaners.TABLE[id]["title"], area, Vector2(left, top + 56.0), 42, Color.WHITE))
+		found.append(_left(Loaners.TABLE[id]["feel"], area, Vector2(left, top + 90.0), 24, Color(0.45, 0.88, 1.0)))
+		var row := 0
+		for line in String(Loaners.TABLE[id]["tradeoff"]).split("\n"):
+			found.append(_left(line, area, Vector2(left, top + 126.0 + row * 26.0), 22, Color.WHITE))
+			row += 1
+		row = 0
+		for line in Loaners.facts(id):
+			found.append(_left(line, area, Vector2(left, top + 188.0 + row * 26.0), 21, soft))
+			row += 1
+	found.append(_centred("Each wave has three GATES. Fly through two for a shield.", VIEW, 850.0, 24, Color(0.45, 1.0, 0.6)))
+	found.append(_centred("The shield does not stack. A missed gate costs nothing.", VIEW, 884.0, 24, soft))
+	for stage in StormRun.STAGES:
+		var area := BOSS_AREAS[stage]
+		var kind: String = StormRun.boss(stage + 1)["kind"]
+		found.append(_left("STAGE %d" % (stage + 1), area, area.position + Vector2(112.0, 34.0), 18, Color(0.5, 0.57, 0.68)))
+		found.append(_left(Boss.NAMES[kind], area, area.position + Vector2(112.0, 68.0), 30, Color.WHITE))
+		var hint: Array = BOSS_HINTS[kind]
+		for row in hint.size():
+			found.append(_left(hint[row], area, area.position + Vector2(112.0, 98.0 + row * 24.0), 19, soft))
+	found.append(_centred("BACK", BACK_AREA, BACK_AREA.position.y + BACK_AREA.size.y / 2.0 + 14.0, 40, Color.WHITE))
+	return found
+
+
+## The rectangle a line covers, as the font measures it: from the highest point it can
+## reach over the baseline to the lowest under it.
+static func text_rect(line: Dictionary) -> Rect2:
+	var font := ThemeDB.fallback_font
+	var font_size: int = line["size"]
+	var width := font.get_string_size(line["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var box: Rect2 = line["box"]
+	var at: Vector2 = line["at"]
+	var left := box.position.x + (box.size.x - width) / 2.0 if line["centred"] else at.x
+	var ascent := font.get_ascent(font_size)
+	return Rect2(left, at.y - ascent, width, ascent + font.get_descent(font_size))
+
+
+## The parts of a loaner's outline on its card, as {"points", "colour"}, in screen pixels.
+static func jet_shapes(id: String) -> Array[Dictionary]:
+	var index := Loaners.IDS.find(id)
+	var centre := card_area(index).position + JET_AT
+	var shapes: Array[Dictionary] = []
 	for part in LoanerArt.outlines(id):
 		var points := PackedVector2Array()
 		for point: Vector2 in part["points"]:
 			points.append(centre + Vector2(point.x, -point.y) * JET_SCALE)
-		draw_colored_polygon(points, part["colour"])
-	var left := area.position.x + 210.0
-	_left(Loaners.TABLE[id]["title"], Vector2(left, area.position.y + 56.0), 42, Color.WHITE)
-	_left(Loaners.TABLE[id]["feel"], Vector2(left, area.position.y + 90.0), 24, Color(0.45, 0.88, 1.0))
-	var row := 0
-	for line in String(Loaners.TABLE[id]["tradeoff"]).split("\n"):
-		_left(line, Vector2(left, area.position.y + 130.0 + row * 28.0), 22, Color.WHITE)
-		row += 1
-	row = 0
-	for line in Loaners.facts(id):
-		_left(line, Vector2(left, area.position.y + 206.0 + row * 26.0), 21, Color(0.72, 0.82, 0.95))
-		row += 1
+		shapes.append({"points": points, "colour": part["colour"]})
+	return shapes
 
 
-## A boss of the run: its outline, its name and what it does. It is no button.
-func _boss_box(stage: int, area: Rect2) -> void:
-	_panel(area, false, false)
-	var kind: String = StormRun.boss(stage + 1)["kind"]
-	BossArt.silhouette(self, kind, area.position + Vector2(56.0, 84.0), 0.7)
-	_left("STAGE %d" % (stage + 1), area.position + Vector2(112.0, 34.0), 18, Color(0.5, 0.57, 0.68))
-	_left(Boss.NAMES[kind], area.position + Vector2(112.0, 68.0), 30, Color.WHITE)
-	var hint: Array = BOSS_HINTS[kind]
-	for row in hint.size():
-		_left(hint[row], area.position + Vector2(112.0, 98.0 + row * 24.0), 19, Color(0.72, 0.82, 0.95))
+static func _centred(text: String, box: Rect2, baseline: float, font_size: int, colour: Color) -> Dictionary:
+	return {"text": text, "at": Vector2(box.position.x, baseline), "size": font_size, "colour": colour,
+			"centred": true, "box": box}
+
+
+static func _left(text: String, box: Rect2, at: Vector2, font_size: int, colour: Color) -> Dictionary:
+	return {"text": text, "at": at, "size": font_size, "colour": colour, "centred": false, "box": box}
 
 
 func _panel(area: Rect2, open: bool, chosen: bool) -> void:
@@ -148,18 +203,3 @@ func _panel(area: Rect2, open: bool, chosen: bool) -> void:
 	_box.border_color = Color.WHITE if chosen else (Color(0.45, 0.88, 1.0) if open else Color.TRANSPARENT)
 	_box.set_border_width_all(5 if chosen else (3 if open else 0))
 	draw_style_box(_box, area)
-
-
-func _button(area: Rect2, label: String, chosen: bool) -> void:
-	_panel(area, true, chosen)
-	draw_string(ThemeDB.fallback_font, area.position + Vector2(0.0, area.size.y / 2.0 + 14.0), label,
-			HORIZONTAL_ALIGNMENT_CENTER, area.size.x, 40)
-
-
-func _text(text: String, baseline: float, font_size: int, colour: Color) -> void:
-	draw_string(ThemeDB.fallback_font, Vector2(0.0, baseline), text, HORIZONTAL_ALIGNMENT_CENTER, size.x,
-			font_size, colour)
-
-
-func _left(text: String, at: Vector2, font_size: int, colour: Color) -> void:
-	draw_string(ThemeDB.fallback_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, colour)

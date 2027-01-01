@@ -161,16 +161,24 @@ func check_skimmer_escape() -> void:
 	_expect(not skimmer.is_alive() and _game.storm and _game.state == Game.State.PLAYING,
 			"the Skimmer breaks up on the jet and the Storm Run goes on")
 
-	# The drawn lane tells the truth: outside it the jet is safe, inside it is not.
-	for offset: float in [Skimmer.LANE_HALF_HEIGHT + radius + 0.04, -(Skimmer.LANE_HALF_HEIGHT + radius + 0.04), 0.5]:
+	# The drawn lane tells the truth: a jet is hit when its middle is within the danger of the
+	# middle line, and the drawn lane is at least as wide as that danger (#83), so every jet
+	# outside the drawn lane is safe and every jet that is hit is inside it.
+	_expect(is_equal_approx(reach, Skimmer.DANGER_HALF_HEIGHT) and Skimmer.LANE_HALF_HEIGHT >= reach,
+			"the drawn lane (%.2f either side) covers the danger (%.2f either side: the hit circles add up to %.2f)"
+			% [Skimmer.LANE_HALF_HEIGHT, Skimmer.DANGER_HALF_HEIGHT, reach])
+	var drawn := Skimmer.LANE_HALF_HEIGHT
+	for offset: float in [drawn + radius + 0.04, -(drawn + radius + 0.04), reach + 0.04, -(reach + 0.04), reach - 0.04,
+			-(reach - 0.04), 0.5]:
 		await _begin(Loaners.DART)
 		_player.place(Vector3(0.0, lane + offset, 0.0))
 		await _t._ticks(2)
 		_game.enemies.launch_skimmer(Vector2(-Skimmer.PARK_X, lane))
 		await _t._ticks(200)
-		var clear := absf(offset) > Skimmer.LANE_HALF_HEIGHT
-		_expect((_game.lives == Game.START_LIVES) == clear,
-				"a jet %.2f from the middle of the lane is %s" % [offset, "clear of it" if clear else "on it and hit"])
+		var hit := absf(offset) < reach
+		_expect((_game.lives == Game.START_LIVES) == not hit,
+				"a jet %.2f from the middle of the lane is %s" % [offset, "on it and hit" if hit else "clear of it"])
+		_expect(not hit or absf(offset) <= drawn, "a jet that is hit (%.2f) is inside the drawn lane (%.2f)" % [offset, drawn])
 
 	# Two lanes at a time leave a band between them that the jet fits in.
 	for stage: int in range(1, StormRun.STAGES + 1):
@@ -184,6 +192,7 @@ func check_skimmer_escape() -> void:
 		_expect(lanes.size() == StormRun.count_of(stage, "skimmer") and lanes.size() >= 4, "stage %d has its Skimmers" % stage)
 		var paired := 0
 		var worst := INF
+		var between := INF
 		for i in lanes.size():
 			_expect(lanes[i].x - reach > Playfield.PLAYER_BOUNDS.position.y
 					and lanes[i].x + reach < Playfield.PLAYER_BOUNDS.end.y,
@@ -192,9 +201,13 @@ func check_skimmer_escape() -> void:
 				if lanes[j].y < lanes[i].z and lanes[i].y < lanes[j].z:
 					paired += 1
 					worst = minf(worst, absf(lanes[i].x - lanes[j].x) - 2.0 * reach)
+					between = minf(between, absf(lanes[i].x - lanes[j].x) - 2.0 * Skimmer.LANE_HALF_HEIGHT)
 		_expect(worst > 2.0 * radius,
 				"two lanes that are up together (%d in stage %d) leave a band of %.2f for the jet (%.2f wide)"
 				% [paired, stage, worst, 2.0 * radius])
+		_expect(between > 2.0 * radius,
+				"the drawn lanes of a pair in stage %d leave %.2f between their edges for the jet (%.2f wide)"
+				% [stage, between, 2.0 * radius])
 
 	# Played: the stage-1 pair, the jet in the band between the lanes, never moving.
 	await _begin(Loaners.BASTION)

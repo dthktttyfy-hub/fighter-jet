@@ -5,15 +5,17 @@ extends Control
 ## once as before; nobody has to touch it. It also carries the note about saving,
 ## and on the end panels the receipt (#67).
 
-const OPENING_AREA := Rect2(190.0, 560.0, 340.0, 96.0)
+## The four buttons of the opening screen are 88 px high, 94 px apart, so the last ends at y 930
+## and the jet below them, at its start, is clear of every one (#83).
+const OPENING_AREA := Rect2(190.0, 560.0, 340.0, 88.0)
 const END_AREA := Rect2(190.0, 916.0, 340.0, 96.0)
 ## Boss practice, under the hangar button (#65).
-const PRACTICE_OPENING_AREA := Rect2(190.0, 672.0, 340.0, 96.0)
+const PRACTICE_OPENING_AREA := Rect2(190.0, 654.0, 340.0, 88.0)
 const PRACTICE_END_AREA := Rect2(190.0, 1028.0, 340.0, 96.0)
 ## The preflight screen, at the start of a run only; the hangar has its own way in.
-const OPTIONS_OPENING_AREA := Rect2(190.0, 784.0, 340.0, 96.0)
+const OPTIONS_OPENING_AREA := Rect2(190.0, 748.0, 340.0, 88.0)
 ## The Storm Run (#78), at the start of a run only, under the others; key T, gamepad X.
-const STORM_OPENING_AREA := Rect2(190.0, 896.0, 340.0, 96.0)
+const STORM_OPENING_AREA := Rect2(190.0, 842.0, 340.0, 88.0)
 ## Narrower than the others: it stands between the stick and FIRE on a phone.
 const RECEIPT_END_AREA := Rect2(240.0, 1140.0, 240.0, 88.0)
 const RECEIPT_AREA := Rect2(60.0, 300.0, 600.0, 640.0)
@@ -107,22 +109,22 @@ func _draw() -> void:
 	if button.has_area():
 		draw_style_box(_box, button)
 		var label := "HANGAR" if _game.is_over() else "CHANGE PLANE"
-		draw_string(ThemeDB.fallback_font, button.position + Vector2(0.0, 60.0), label,
+		draw_string(ThemeDB.fallback_font, button.position + Vector2(0.0, button.size.y / 2.0 + 12.0), label,
 				HORIZONTAL_ALIGNMENT_CENTER, button.size.x, 34, Color.WHITE)
 	var practise := practice_area()
 	if practise.has_area():
 		draw_style_box(_box, practise)
-		draw_string(ThemeDB.fallback_font, practise.position + Vector2(0.0, 60.0), "PRACTICE",
+		draw_string(ThemeDB.fallback_font, practise.position + Vector2(0.0, practise.size.y / 2.0 + 12.0), "PRACTICE",
 				HORIZONTAL_ALIGNMENT_CENTER, practise.size.x, 34, Color.WHITE)
 	var options := options_area()
 	if options.has_area():
 		draw_style_box(_box, options)
-		draw_string(ThemeDB.fallback_font, options.position + Vector2(0.0, 60.0), "CONTROLS",
+		draw_string(ThemeDB.fallback_font, options.position + Vector2(0.0, options.size.y / 2.0 + 12.0), "CONTROLS",
 				HORIZONTAL_ALIGNMENT_CENTER, options.size.x, 34, Color.WHITE)
 	var storm := storm_area()
 	if storm.has_area():
 		draw_style_box(_box, storm)
-		draw_string(ThemeDB.fallback_font, storm.position + Vector2(0.0, 60.0), "STORM RUN",
+		draw_string(ThemeDB.fallback_font, storm.position + Vector2(0.0, storm.size.y / 2.0 + 12.0), "STORM RUN",
 				HORIZONTAL_ALIGNMENT_CENTER, storm.size.x, 34, Color.WHITE)
 	var receipt := receipt_area()
 	if receipt.has_area():

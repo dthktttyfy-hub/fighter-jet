@@ -22,9 +22,12 @@ const PARK_X := Playfield.HALF_VIEW_X + 0.9
 ## The warning, the same in every stage: the time between the lane and the crossing.
 const MARK_TIME := 1.4
 const CROSS_SPEED := 12.0
-## The lane is drawn this far above and below its middle line; it is also how far
-## from the lane the jet is safe (the hit circles add 0.72 to the middle line).
-const LANE_HALF_HEIGHT := 0.62
+## How far from the middle line of its lane a jet's middle is when it is hit: the Skimmer's
+## hit circle and the jet's (0.22).
+const DANGER_HALF_HEIGHT := 0.72
+## The lane is drawn this far above and below its middle line, a little wider than the
+## danger, so a jet outside the drawn lane is never hit (#83; it was 0.62, narrower).
+const LANE_HALF_HEIGHT := 0.8
 const HULL_COLOUR := Color(0.2, 0.9, 0.85)
 const LANE_COLOUR := Color(1.0, 0.72, 0.1)
 
