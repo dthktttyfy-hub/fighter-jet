@@ -3,11 +3,13 @@
 A top-down arcade shooter. One jet, four directions of movement, escalating waves of
 simple enemies. Galaga's shape, but rendered in 3D with real lighting instead of sprites.
 
-> **Status: five levels, a credit shop and four planes.** Fly an F-117A Nighthawk over scrolling clouds
+> **Status: five levels, a credit shop, five planes and the Storm Run.** Fly an F-117A Nighthawk over scrolling clouds
 > through waves of Vesper Scouts and Divers, grab the crystal a marked carrier drops for twin shots,
 > barrel roll past danger and beat the alien eye boss. Then spend the credits it pays on gear in the hangar, save up
-> for the Raptor, the Spirit or the SR-71 Blackbird, and fly the next, harder level. Three lives, five levels, then replay. See
-> [docs/LEVELS.md](docs/LEVELS.md) and [docs/MISSION.md](docs/MISSION.md). The larger plan in
+> for the Raptor, the Spirit, the Kestrel or the SR-71 Blackbird, and fly the next, harder level. Three lives, five levels, then replay. See
+> [docs/LEVELS.md](docs/LEVELS.md) and [docs/MISSION.md](docs/MISSION.md). The Storm Run is a free
+> extra mode with two loaner jets, two new ships and two new bosses: [docs/STORM_RUN.md](docs/STORM_RUN.md).
+> The larger plan in
 > [ROADMAP.md](docs/ROADMAP.md) is still ahead. The game also plays in a browser, including
 > Safari on iPhone (Web 1).
 
@@ -47,6 +49,7 @@ jet grows from level to level, and your credits and planes are kept between runs
 | Barrel roll (nothing can hit you for half a second) | `E` or `X` | `B` / `RB` | Tap ROLL, above FIRE |
 | In the hangar | Arrows to choose, `Space` or `Enter` to press | Stick or D-pad, `A` | Tap a tile, then BUY or EQUIP |
 | Open the hangar (start and end of a run) | `H` | `Y` | Tap CHANGE PLANE or HANGAR |
+| Open the Storm Run (start of a run only) | `T` | `X` | Tap STORM RUN (under CONTROLS) |
 | Restart after game over | `R` or `Enter` (at once), `Space` (after 0.7 s) | `Start` (at once), `A` (after 0.7 s) | Tap (after 0.7 s) |
 | Pause, then resume | `Esc` or `P`; `Enter` resumes | `Start` | Tap the pause icon under the sound button, then RESUME |
 
@@ -77,6 +80,12 @@ Each level has its own landscape.
 **Boss practice.** PRACTICE, under CHANGE PLANE, replays any boss you have met with three lives,
 your plane and no bought gear. It earns and costs nothing.
 
+**Storm Run.** STORM RUN, under CONTROLS in the first seconds of a run (`T` on a keyboard, `X` on a
+gamepad), is a free extra mode: pick one of two loaner jets (the agile Dart or the slow, wide
+Bastion, which are not planes you can buy or keep), fly two short waves of Skimmers and Beacons
+through green gates that earn a shield, and beat the Breakwater and then the Tempest with three
+lives. It pays no credits, unlocks nothing and saves nothing. See [docs/STORM_RUN.md](docs/STORM_RUN.md).
+
 The full player guide, with every control, the boss cards and what is saved, is
 [docs/PLAYING.md](docs/PLAYING.md).
 
@@ -100,11 +109,12 @@ not a mouse).
 | Document | What it decides |
 |---|---|
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How work moves from issue to merge, and how to test it |
-| [docs/LEVELS.md](docs/LEVELS.md) | The five levels, credits and the hangar, the four planes, the save, the barrel roll: numbers, tuning places and checks |
+| [docs/LEVELS.md](docs/LEVELS.md) | The five levels, credits and the hangar, the five planes, the save, the barrel roll: numbers, tuning places and checks |
+| [docs/STORM_RUN.md](docs/STORM_RUN.md) | The Storm Run: how to open it, the two loaner jets, gates and the shield, the Skimmer, the Beacon, the Breakwater and the Tempest, what is not saved, tests |
 | [docs/MISSION.md](docs/MISSION.md) | What happens in a level: waves, crystal and twin shots, the eye boss, actual timings, tuning places and tests |
 | [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) | Core loop, player, touch controls, hits and game over, the five enemy types, waves, scoring, game feel, asset manifest, non-goals |
 | [docs/TECHNICAL_DESIGN.md](docs/TECHNICAL_DESIGN.md) | Engine and renderer choice, scene tree, how hits are checked, pooling, input map, Blender→Godot asset pipeline, tests, export |
-| [docs/art/PLANES.md](docs/art/PLANES.md) | The Raptor, Spirit and SR-71 models: how they are made and how to add a plane |
+| [docs/art/PLANES.md](docs/art/PLANES.md) | The Raptor, Spirit, SR-71 and Kestrel models, and the Storm Run's two loaner outlines: how they are made and how to add a plane |
 | [docs/ENEMY_VESPER_SCOUT.md](docs/ENEMY_VESPER_SCOUT.md) | The Vesper Scout alien model every drone uses: files, wiring, how to add the next enemy |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Milestones M0–M7 and Web 1 with acceptance criteria |
 | [docs/WEB.md](docs/WEB.md) | The browser version: how to build it, test it and what a web host must do |

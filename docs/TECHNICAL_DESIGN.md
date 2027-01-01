@@ -226,6 +226,8 @@ support come free):
 | `roll` | `E`, `X`, `B`, `RB` | #47 |
 | `mute` | `M` | M3 |
 | `pause` | `Escape`, `P`, `Start` | #62 |
+| `hangar` | `H`, `Y` | #46 |
+| `storm` | `T`, `X` (gamepad button 2) | #78 |
 
 `Input.get_vector()` handles deadzones and normalisation for both stick and keys — no
 per-device branching anywhere.
@@ -338,9 +340,16 @@ bash tools/check.sh
 # drives the real scene with simulated input and checks the result
 "$G" --headless --path . -- --selftest
 
+# only the Storm Run's checks (#78 to #81), a few minutes, or only its two bosses (#80)
+"$G" --headless --path . -- --selftest --only=storm
+"$G" --headless --path . -- --selftest --only=bosses
+
 # saves one frame as a PNG and exits; needs a window, so not --headless
 "$G" --path . -- --shot=C:/Users/me/Desktop/shot.png
 ```
+
+`--only=storm` and `--only=bosses` are for whoever works on the Storm Run. `check.sh`, GitHub and a
+release check always run everything.
 
 **One owner per role (#34).** `Game` keeps the run state, the score, the lives, the order of one tick
 (written at the top of `game.gd`) and every decision between parts. The parts are plain
@@ -377,7 +386,14 @@ lines the game prints (`RUN start`, `RUN kill score=N`, `RUN hit lives=N`, `RUN 
 how to run them.
 
 Most of a self-test run is flying: every level unarmed and one whole run. It goes at four times the
-real speed. The whole run takes about 14 minutes.
+real speed. The whole run takes about 14 minutes, and the Storm Run's checks (#78 to #81) add about 4.
+
+**The Storm Run's parts (#78 to #81).** Its ships (`Skimmer`, `Beacon`), its gates (`StormGates`), the
+boss hulls of the Breakwater and the Tempest and its menu are built the first time the
+Storm Run menu opens (`Game._ensure_storm_parts`), never in a run and never in a campaign that
+does not open it, so the campaign's node count and the budget of `check_boss.gd` are unchanged.
+`StormRun` is the data, `Loaners` the two jets (read through `Planes.stats`), and `Game.storm` is
+`practice` plus one flag, so nothing of it reaches a save. [STORM_RUN.md](STORM_RUN.md) has the rest.
 
 `--selftest` must print a single `SELFTEST ... -> PASS` line and exit 0. Anything else is
 a failure. This is the gate for every milestone in the roadmap, and it is why the

@@ -227,6 +227,12 @@ still wins. When the run ends the boss and its pulses freeze. The boss of the la
 `MISSION COMPLETE`, and restart uses the same lockout as game over, so a held fire button cannot skip
 the screen. Replay starts a fresh run from level 1.
 
+## The Storm Run's bosses
+
+The Breakwater and the Tempest (#80) use this same `Boss`, with the same phases (ENTER, GUARD,
+WARNING, attack, EXPOSED, DEFEATED), pool of pulses and damage window, in the Storm Run only. They
+are described in [STORM_RUN.md](STORM_RUN.md); the five bosses above are unchanged.
+
 ## Tests
 
 ```

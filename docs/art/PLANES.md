@@ -18,6 +18,14 @@ The shapes follow the outlines of the real aircraft, rounded to large flat panel
 above. They carry no markings. The Raptor is a clearly lighter grey than the Nighthawk and the
 Spirit is a wide, tailless wing, so each plane is known by its outline as well as its colour.
 
+## The Storm Run's loaners
+
+The Dart and the Bastion of the [Storm Run](../STORM_RUN.md) are not planes: they are not in
+`Planes.TABLE` and cannot be bought, owned or saved. They have no model file either. Their
+outlines are built in code by `scripts/loaner_art.gd` (a narrow dart with a single fin; a wide
+armoured wedge with three gun ports) from the same `Shapes` helpers as the enemies, and are
+our own designs, not drawn after any aircraft. Their numbers are in `scripts/loaners.gd`.
+
 ## Make a model again
 
 ```
