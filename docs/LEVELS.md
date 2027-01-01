@@ -135,6 +135,9 @@ they lie under FIRE and the stick, and a tap still meant for the fight must not 
   `CHALLENGE_BREAK` in `scripts/game.gd` is the calm between fights. Times are combat ticks, kept
   per plane in `user://challenge.json` (`scripts/challenge_times.gd`).
 - **Pause:** `scripts/pause_screen.gd`.
+- **Storm Run (#78 to #81):** a free mode on the same practice rules, with two loaner jets that are
+  in no plane table, two new ships, green gates and two bosses of its own. It writes to none of the
+  saves below. Everything is in [STORM_RUN.md](STORM_RUN.md).
 - **For players:** [PLAYING.md](PLAYING.md).
 
 ## The save

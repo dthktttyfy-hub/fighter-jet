@@ -95,7 +95,9 @@ bursts. Prices and rules are in [LEVELS.md](LEVELS.md).
 > describe the larger five-enemy plan, which is future work. What is built: five levels, each with
 > three waves of Vesper Scouts and Divers with breathers, marked crystal carriers that drop twin
 > shots, and an alien eye boss with a telegraphed pulse fan and a punish window; the hangar between
-> them; victory or defeat and replay.
+> them; victory or defeat and replay. Beside the campaign stands the free Storm Run (#78 to #81): two
+> loaner jets, the Skimmer and the Beacon, green gates that give a shield, and the Breakwater and
+> the Tempest, each telegraphed before it is dangerous. It is in [STORM_RUN.md](STORM_RUN.md) and saves nothing.
 
 ## 5. Enemies
 

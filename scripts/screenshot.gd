@@ -53,7 +53,7 @@ func _requested_path() -> String:
 ## "--boss-wreck" (going dark after the last hit). "--hangar" (after the boss of the level),
 ## "--roll" (leaning into a barrel roll), "--hangar-ready" (some gear bought),
 ## "--hangar-planes" (the planes tab), "--hangar-modules" (the weapon modules, after
-## "--level=2") and "--visit" (the hangar before a run).
+## "--level=2"), "--visit" (the hangar before a run) and "--storm-menu" (the Storm Run's choice).
 ## "--pickups" (the three badges) and "--hit" (a shield breaking; "--ahead" for a ram from straight
 ## ahead), with "--bold" for bold symbols, "--victory --ribbon" (with the rescue ribbon), "--rescue" (a pod in its gap), "--card" (the next boss's diagram), "--pause", "--practice", "--practice-over",
 ## "--challenge" (the list with the challenge open), "--challenge-over" (its panel after
@@ -244,6 +244,9 @@ func _stage_combat() -> void:
 	elif args.has("--visit"):
 		game.visit_hangar()
 		await get_tree().create_timer(0.5).timeout
+	elif args.has("--storm-menu"):
+		game.open_storm_menu()
+		await get_tree().create_timer(0.3).timeout
 	elif args.has("--roll"):
 		game.set_spawning(false)
 		game.clear_field()

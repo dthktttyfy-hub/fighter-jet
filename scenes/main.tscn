@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://scripts/pause_screen.gd" id="12_pause"]
 [ext_resource type="Script" path="res://scripts/practice_screen.gd" id="13_practice"]
 [ext_resource type="Script" path="res://scripts/landscape.gd" id="14_land"]
+[ext_resource type="Script" path="res://scripts/storm_screen.gd" id="15_storm"]
 
 [sub_resource type="Environment" id="Environment_sky"]
 background_mode = 1
@@ -133,6 +134,14 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("13_practice")
+
+[node name="Storm" type="Control" parent="Overlay"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("15_storm")
 
 [node name="Pause" type="Control" parent="Overlay"]
 layout_mode = 3

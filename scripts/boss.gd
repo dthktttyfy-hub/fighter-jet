@@ -24,6 +24,16 @@ extends Node3D
 ##   crown     marked lanes and staggered fans in turn; from half health, lanes
 ##             followed by a fan every time
 ##
+## The Storm Run (#80) has two more, and only the Storm Run uses them:
+##
+##   breakwater  three walls of pulses, each swept across the width one column after
+##               the next and each with one open column; the walls alternate the side
+##               they start from, and a green lane shows the open column of the wall
+##               that reaches the jet next, moving on when that wall has passed
+##   tempest     two strike zones marked by rails, each hit by three pulses abreast
+##               three times; from below half health it alternates those strikes with
+##               a radial volley that has two openings, each marked by a lane
+##
 ## Its kind, health, pulse speed and the two times above come from the level
 ## (levels.gd, through configure()).
 ##
@@ -91,9 +101,47 @@ const CROWN_FOLLOW_UP := 0.85
 const RAIL_COLOUR := Color(1.0, 0.3, 0.25, 0.75)
 const RAIL_COUNT := 4
 const NAMES := {"eye": "WATCHER", "lancer": "LANCER", "fan": "FAN",
-		"sentinel": "SENTINEL", "crown": "CROWN"}
+		"sentinel": "SENTINEL", "crown": "CROWN", "breakwater": "BREAKWATER", "tempest": "TEMPEST"}
 const HULL_COLOURS := {"lancer": Color(1.0, 0.6, 0.2), "fan": Color(0.1, 0.16, 0.45),
 		"sentinel": Color(0.7, 0.72, 0.8), "crown": Color(1.0, 0.82, 0.25)}
+## The Storm Run's hulls (#80) are built the first time the Storm Run is opened.
+const STORM_HULL_COLOURS := {"breakwater": Color(0.62, 0.45, 0.95), "tempest": Color(0.5, 0.78, 1.0)}
+
+## The Breakwater: WALL_COLUMNS columns WALL_SPACING apart, centred on x 0, and three
+## walls a cycle, WALL_VOLLEY_GAP apart. Each wall has one open column (WALL_GAPS, a
+## row of three for each cycle); two walls in a row are never more than four columns
+## apart, so even the slowest jet has time to move across. A wall is swept: its columns
+## leave WALL_STEP after each other, from the left on one wall and from the right on
+## the next. Pulses appear WALL_ORIGIN_Y, above the highest the jet can fly, so one
+## can never appear on the jet. A wall has left the screen before the one after the
+## next starts, so the pool of pulses is never short. The last wall has fallen clear of
+## the hull when the boss opens, so nothing hides the eye then (the same for a strike).
+const WALL_COLUMNS := 10
+const WALL_SPACING := 1.0
+const WALL_ORIGIN_Y := 6.3
+const WALL_STEP := 0.04
+const WALL_VOLLEY_GAP := 1.6
+const WALL_TIME := 4.2
+const WALL_GAPS: Array[Array] = [[3, 7, 4], [6, 2, 5], [2, 6, 4]]
+## The lane moves on once a wall has fallen this far below the jet, wherever the jet
+## flies: the pulse's radius and the jet's, with a little over, so a jet that crosses to
+## the next opening never touches the wall it has just passed.
+const WALL_CLEARANCE := 0.6
+## Where the jet starts, and where the boss takes it to be until it is told otherwise.
+const JET_HOME := Vector2(0.0, -6.0)
+## The Tempest's strike zones: a pair of centres for each strike, taken in turn. Every
+## zone is three pulses abreast, STRIKE_SPREAD apart, three times, STRIKE_STEP apart;
+## the rails mark STRIKE_HALF either side of a centre.
+const STRIKE_PAIRS: Array[Vector2] = [Vector2(-3.2, 1.6), Vector2(-1.6, 3.2), Vector2(-2.4, 2.4)]
+const STRIKE_SPREAD := 0.6
+const STRIKE_STEP := 0.5
+const STRIKE_TIME := 1.7
+const STRIKE_HALF := 0.95
+## The Tempest's radial volley: RADIAL_SLOTS pulses RADIAL_STEP apart from the middle,
+## and two slots left empty, which are inside the width the jet can reach.
+const RADIAL_SLOTS := 17
+const RADIAL_STEP := deg_to_rad(10.0)
+const RADIAL_GAPS: Array[Array] = [[7, 9], [6, 10], [7, 10]]
 ## Pulses leave under Playfield.BOTTOM_Y, or through a side at this x.
 const LEAVE_SIDE := 9.0
 ## Radius of the shield dome: the widest the boss is drawn. At its furthest x the
@@ -128,8 +176,14 @@ var phase := Phase.OFF
 var kind := "eye"
 ## Where the pulse that last touched the jet was (#69).
 var hit_at := Vector2.ZERO
-## The crown has passed half health.
+## The crown, or the Tempest, has passed half health.
 var second_phase := false
+## How many times the Tempest went over to its second half in this fight. 1 at most.
+var phase_two_entries := 0
+## What the planned attack is, for the Storm Run bosses: "wall", "strike" or "radial".
+var attack := ""
+## Pulses a volley could not fire because all were in the air. 0 in a good fight.
+var pulses_skipped := 0
 ## The numbers of this level's boss; see configure().
 var max_health := 1
 var pulse_speed := 1.0
@@ -162,6 +216,15 @@ var _fired := 0
 ## Columns the attack uses, as Vector2(left, right); the rails mark their edges.
 var _zones: Array[Vector2] = []
 var _shows_lane := false
+## The second opening of a radial volley (a slot, or -1), marked by `_lane_two`.
+var _gap_two := -1
+## Cycles begun since the Tempest went over to its second half; 0 is the first.
+var _second_index := 0
+## How high the jet flew on the last tick; the Breakwater's lane follows it.
+var _jet_y := JET_HOME.y
+## The walls of the Breakwater: the time its last column leaves, and the x of its open column.
+var _wall_end := PackedFloat32Array()
+var _wall_gap := PackedFloat32Array()
 ## The sentinel's armoured side, -1 or 1.
 var _side := -1.0
 var _lunge_x := 0.0
@@ -176,6 +239,7 @@ var _pupil: MeshInstance3D
 var _shield: MeshInstance3D
 var _shield_material: StandardMaterial3D
 var _lane: MeshInstance3D
+var _lane_two: MeshInstance3D
 var _pulses: Array[Node3D] = []
 var _pulse_dir: PackedVector2Array = []
 
@@ -204,6 +268,13 @@ func reset() -> void:
 	_hit_flash = 0.0
 	_shield_flash = 0.0
 	second_phase = false
+	phase_two_entries = 0
+	attack = ""
+	_gap_two = -1
+	_second_index = 0
+	_jet_y = JET_HOME.y
+	_wall_end.clear()
+	_wall_gap.clear()
 	_volleys.clear()
 	_fired = 0
 	_zones.clear()
@@ -213,6 +284,8 @@ func reset() -> void:
 	position = Vector3(0.0, START_Y, 0.0)
 	position_from = Vector2(0.0, START_Y)
 	_lane.visible = false
+	if _lane_two != null:
+		_lane_two.visible = false
 	for rail in _rails:
 		rail.visible = false
 	for hull in _hulls:
@@ -271,6 +344,10 @@ func warning_text() -> String:
 			return "WARNING: %s" % ("LEFT" if _side < 0.0 else "RIGHT")
 		"crown":
 			return "WARNING: BOTH" if second_phase else "WARNING: CROWN"
+		"breakwater":
+			return "WARNING: WALL"
+		"tempest":
+			return "WARNING: RADIAL" if attack == "radial" else "WARNING: STRIKE"
 		_:
 			return "WARNING!"
 
@@ -287,7 +364,14 @@ func open_text() -> String:
 
 ## How long the FAN (attack) phase lasts.
 func attack_time() -> float:
-	return LUNGE_TIME if kind == "lancer" else FAN_TIME
+	match kind:
+		"lancer":
+			return LUNGE_TIME
+		"breakwater":
+			return WALL_TIME
+		"tempest":
+			return STRIKE_TIME if attack == "strike" else FAN_TIME
+	return FAN_TIME
 
 
 ## Where the dangers will be `seconds` from now, as Vector3(x, y, radius): flying
@@ -338,10 +422,23 @@ func gap_slot() -> int:
 	return _gap_slot
 
 
-## Advances the boss by one physics tick. `jet_at` is where the jet is now; only
-## the lancer's mark looks at it, once, when the warning starts.
-func update(delta: float, jet_at := Vector2.ZERO) -> void:
+## x of the open column of the Breakwater wall that reaches the jet next, or NAN when
+## no wall is left. Only the Breakwater has one.
+func safe_x() -> float:
+	return _wall_gap_x() if kind == "breakwater" else NAN
+
+
+## x of column `column` of a Breakwater wall.
+static func wall_column_x(column: int) -> float:
+	return (column - (WALL_COLUMNS - 1) / 2.0) * WALL_SPACING
+
+
+## Advances the boss by one physics tick. `jet_at` is where the jet is now: the lancer's
+## mark looks at it once, when the warning starts, and the Breakwater's lane looks at its
+## height on every tick.
+func update(delta: float, jet_at := JET_HOME) -> void:
 	position_from = Vector2(position.x, position.y)
+	_jet_y = jet_at.y
 	if phase == Phase.OFF or phase == Phase.DEFEATED:
 		return
 	_phase_time += delta
@@ -425,11 +522,22 @@ func _begin_cycle() -> void:
 	_fired = 0
 	_zones.clear()
 	_shows_lane = false
+	_gap_two = -1
+	_wall_end.clear()
+	_wall_gap.clear()
 	_side = -1.0 if _cycle % 2 == 0 else 1.0
-	if kind == "sentinel":
+	if kind == "sentinel" or kind == "breakwater" or kind == "tempest":
 		_target_x = 0.0
 	if kind == "crown" and health * 2 <= max_health:
 		second_phase = true
+	if kind == "tempest":
+		# Below half health, once: from then on every second cycle is a radial volley.
+		if second_phase:
+			_second_index += 1
+		elif health * 2 < max_health:
+			second_phase = true
+			phase_two_entries += 1
+			_second_index = 0
 	_set_phase(Phase.GUARD)
 
 
@@ -441,6 +549,8 @@ func _slide(delta: float) -> void:
 func _slot_angle(slot: int) -> float:
 	if kind == "fan":
 		return (slot - (WIDE_SLOTS - 1) / 2.0) * WIDE_STEP
+	if kind == "tempest":
+		return (slot - (RADIAL_SLOTS - 1) / 2.0) * RADIAL_STEP
 	return (slot - (FAN_SLOTS - 1) / 2.0) * ANGLE_STEP
 
 
@@ -454,7 +564,16 @@ func _gap_angle() -> float:
 ## Decides the whole attack when the warning starts, so what is marked is what comes.
 func _plan_attack(jet_at: Vector2) -> void:
 	var origin := Vector2(_target_x, HOME_Y)
+	attack = ""
 	match kind:
+		"breakwater":
+			_plan_wall()
+		"tempest":
+			if second_phase and _second_index % 2 == 0:
+				_plan_radial(RADIAL_GAPS[(_second_index / 2) % RADIAL_GAPS.size()])
+			else:
+				var turn := _second_index / 2 if second_phase else _cycle
+				_plan_strike(STRIKE_PAIRS[turn % STRIKE_PAIRS.size()])
 		"lancer":
 			var limit := Playfield.side_limit(SHIELD_RADIUS)
 			_lunge_x = clampf(jet_at.x, -limit, limit)
@@ -489,6 +608,67 @@ func _plan_attack(jet_at: Vector2) -> void:
 			_spread(0.0, origin, FAN_SLOTS, [_gap_slot])
 
 
+## The Breakwater: three walls, each swept from one side, each with one open column.
+func _plan_wall() -> void:
+	attack = "wall"
+	var gaps: Array = WALL_GAPS[_cycle % WALL_GAPS.size()]
+	for wall in gaps.size():
+		var start := wall * WALL_VOLLEY_GAP
+		# The first wall starts from the left in one cycle and from the right in the next.
+		var from_left := (wall + _cycle) % 2 == 0
+		for step in WALL_COLUMNS:
+			var column := step if from_left else WALL_COLUMNS - 1 - step
+			if column == int(gaps[wall]):
+				continue
+			_volleys.append({"after": start + step * WALL_STEP, "pulses": [
+					[Vector2(wall_column_x(column), WALL_ORIGIN_Y), Vector2(0.0, -1.0)]]})
+		_wall_end.append(start + (WALL_COLUMNS - 1) * WALL_STEP)
+		_wall_gap.append(wall_column_x(int(gaps[wall])))
+	_shows_lane = true
+
+
+## The Tempest's strike: two zones, each hit by three rows of three pulses.
+func _plan_strike(pair: Vector2) -> void:
+	attack = "strike"
+	for centre: float in [pair.x, pair.y]:
+		_zones.append(Vector2(centre - STRIKE_HALF, centre + STRIKE_HALF))
+	for row in 3:
+		var pulses: Array = []
+		for centre: float in [pair.x, pair.y]:
+			for across: float in [-STRIKE_SPREAD, 0.0, STRIKE_SPREAD]:
+				pulses.append([Vector2(centre + across, WALL_ORIGIN_Y), Vector2(0.0, -1.0)])
+		_volleys.append({"after": row * STRIKE_STEP, "pulses": pulses})
+
+
+## The Tempest's radial volley: a fan all round below it, with two openings.
+func _plan_radial(gaps: Array) -> void:
+	attack = "radial"
+	_gap_slot = int(gaps[0])
+	_gap_two = int(gaps[1])
+	_spread(0.0, Vector2(_target_x, HOME_Y), RADIAL_SLOTS, gaps)
+
+
+## x of the open column of the Breakwater wall that reaches the jet next. A wall is
+## past once its last column has fallen WALL_CLEARANCE below the jet, so the lane moves
+## on sooner for a jet that flies high and later for one that flies low.
+func _wall_gap_x() -> float:
+	var now := _phase_time
+	match phase:
+		Phase.WARNING:
+			now -= WARNING_TIME
+		Phase.EXPOSED:
+			now += attack_time()
+		Phase.FAN:
+			pass
+		_:
+			now = -WARNING_TIME
+	var travel := maxf(WALL_ORIGIN_Y - (_jet_y - WALL_CLEARANCE), 0.0) / pulse_speed
+	for wall in _wall_gap.size():
+		if now < _wall_end[wall] + travel:
+			return _wall_gap[wall]
+	return NAN
+
+
 ## Adds a fan of `slots` pulses from `origin`, leaving `gaps` empty.
 func _spread(after: float, origin: Vector2, slots: int, gaps: Array) -> void:
 	var pulses: Array = []
@@ -517,6 +697,7 @@ func _fire_pulse(from: Vector2, direction: Vector2) -> void:
 		pulse.reset_physics_interpolation()
 		_pulse_dir[i] = direction
 		return
+	pulses_skipped += 1
 
 
 ## The lancer's height `into` seconds after it lunges: down fast, back slower.
@@ -624,6 +805,10 @@ func _update_look() -> void:
 			and (phase != Phase.WARNING or flash_on or _phase_time > WARNING_TIME * 0.5)
 	if _lane.visible:
 		_place_lane()
+	if _lane_two != null:
+		_lane_two.visible = _lane.visible and _gap_two >= 0
+		if _lane_two.visible:
+			_place_strip(_lane_two, _slot_angle(_gap_two))
 
 
 ## Puts the moving pieces `unfolded` of the way to their places and lights as many
@@ -657,12 +842,30 @@ func _update_wreck() -> void:
 
 ## A long thin strip from the boss down the opening of the fan.
 func _place_lane() -> void:
-	var angle := _gap_angle()
+	if kind == "breakwater":
+		# A wall's open column is straight down, as wide as the opening.
+		var x := _wall_gap_x()
+		_lane.visible = not is_nan(x)
+		if _lane.visible:
+			var length := WALL_ORIGIN_Y - Playfield.BOTTOM_Y
+			_lane.global_position = Vector3(x, (WALL_ORIGIN_Y + Playfield.BOTTOM_Y) / 2.0, -0.1)
+			_lane.global_rotation = Vector3.ZERO
+			_lane.scale = Vector3(2.0 * (WALL_SPACING - PULSE_RADIUS) / _lane_width(), length, 1.0)
+		return
+	_place_strip(_lane, _gap_angle())
+
+
+## Puts `strip` from the boss down along the line `angle` from straight down.
+func _place_strip(strip: MeshInstance3D, angle: float) -> void:
 	var length := position.y - Playfield.BOTTOM_Y + 1.0
-	_lane.global_position = Vector3(
+	strip.global_position = Vector3(
 			position.x + sin(angle) * length * 0.5, position.y - cos(angle) * length * 0.5, -0.1)
-	_lane.global_rotation = Vector3(0.0, 0.0, angle)
-	_lane.scale = Vector3(1.0, length, 1.0)
+	strip.global_rotation = Vector3(0.0, 0.0, angle)
+	strip.scale = Vector3(1.0, length, 1.0)
+
+
+func _lane_width() -> float:
+	return (_lane.mesh as BoxMesh).size.x
 
 
 func _build() -> void:
@@ -784,12 +987,7 @@ func _build() -> void:
 ## in every pose.
 func _build_hulls() -> void:
 	for hull: String in HULL_COLOURS:
-		var shown := Node3D.new()
-		shown.name = "Hull_%s" % hull
-		shown.position.z = 0.4
-		shown.visible = false
-		_ship.add_child(shown)
-		_hulls[hull] = shown
+		_add_hull(hull)
 
 	_piece("lancer", Shapes.prism(Vector2(0.7, 1.5)), Vector2(0.0, -1.05), PI)
 	# The Lancer's fins lie along its body and swing out.
@@ -821,8 +1019,58 @@ func _build_hulls() -> void:
 		_lights.append(light)
 
 
+func _add_hull(hull: String) -> void:
+	var shown := Node3D.new()
+	shown.name = "Hull_%s" % hull
+	shown.position.z = 0.4
+	shown.visible = false
+	_ship.add_child(shown)
+	_hulls[hull] = shown
+
+
+## Builds the Storm Run's two hulls and the second lane, once. Every piece stays clear
+## of the eye and inside the shield dome, like the hulls above.
+func build_storm_hulls() -> void:
+	if _hulls.has("breakwater"):
+		return
+	for hull: String in STORM_HULL_COLOURS:
+		_add_hull(hull)
+	# The Breakwater, a sea wall: a long bar along the bottom, a row of square teeth
+	# along the top and a post at each side. The teeth rise and the posts close in.
+	_piece("breakwater", Shapes.box(Vector2(3.2, 0.3)), Vector2(0.0, -1.25))
+	for i in 5:
+		var tooth := _piece("breakwater", Shapes.box(Vector2(0.45, 0.55)), Vector2((i - 2) * 0.7, 1.25))
+		_moves(tooth, Vector2((i - 2) * 0.7, 0.3), 0.0)
+	for x: float in [-1.0, 1.0]:
+		var post := _piece("breakwater", Shapes.box(Vector2(0.35, 2.2)), Vector2(x * 1.55, 0.0))
+		_moves(post, Vector2(x * 0.95, 0.0), 0.0)
+	# The Tempest: four blades, each pointing out along a diagonal, and a bar above.
+	# The blades swing out from the middle.
+	for blade_at: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1), Vector2(1, -1)]:
+		var out := blade_at.normalized()
+		var turn := atan2(-out.x, out.y)
+		var blade := _piece("tempest", Shapes.prism(Vector2(0.55, 0.9)), out * 1.25, turn)
+		_moves(blade, out * 0.85, turn)
+	_piece("tempest", Shapes.box(Vector2(1.0, 0.2)), Vector2(0.0, 1.35))
+	_lane_two = Shapes.instance(_lane.mesh, "LaneTwo")
+	_lane_two.material_override = _lane.material_override
+	_lane_two.top_level = true
+	_lane_two.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lane_two.visible = false
+	add_child(_lane_two)
+	for hull in _hulls:
+		_hulls[hull].visible = hull == kind
+	_pose(1.0)
+
+
+func _hull_colour(hull: String) -> Color:
+	return HULL_COLOURS[hull] if HULL_COLOURS.has(hull) else STORM_HULL_COLOURS[hull]
+
+
 ## One part of a hull, with a material of its own so that it can go dark alone.
-func _piece(hull: String, part: Array, at: Vector2, turn := 0.0, colour: Color = HULL_COLOURS[hull]) -> MeshInstance3D:
+func _piece(hull: String, part: Array, at: Vector2, turn := 0.0, colour := Color.TRANSPARENT) -> MeshInstance3D:
+	if colour == Color.TRANSPARENT:
+		colour = _hull_colour(hull)
 	var material := _flat(colour)
 	var shown := Shapes.instance(Shapes.merge([part], material), "Part")
 	shown.position = Vector3(at.x, at.y, 0.0)

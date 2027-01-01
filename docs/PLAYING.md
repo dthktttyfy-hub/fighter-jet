@@ -42,6 +42,7 @@ one at each stop in the hangar and the station's reply when the Crown falls: six
 | Sound on or off | `M` | | Tap the speaker |
 | Hangar at the start or end of a run | `H` | `Y` | Tap CHANGE PLANE or HANGAR |
 | Boss practice | | | Tap PRACTICE (below CHANGE PLANE or HANGAR) |
+| Storm Run (first seconds of a run) | `T` | `X` | Tap STORM RUN (below CONTROLS) |
 | Controls screen | CONTROLS in the hangar | CONTROLS in the hangar | Tap CONTROLS at the start of a run or in the hangar |
 
 ## The controls screen and the Fine stick
@@ -183,6 +184,41 @@ below HANGAR on the panel after a run. It lists all five bosses; the ones you ha
   fresh run. Both are also on the pause screen during practice. On a keyboard, `Enter` or `R`
   retries and `H` exits.
 
+## Storm Run
+
+STORM RUN appears below CONTROLS in the first seconds of a run (`T` on a keyboard, `X` on a gamepad).
+It is free and stands apart from your campaign. Choose a loaner jet, then fly two short stages.
+
+- **Two loaner jets** that you cannot buy and never keep. The **DART** is quick (122% speed) and
+  rolls again sooner, with one thin stream of two shots: aim it. The **BASTION** is slower (85%)
+  and fires three shots that fan out wide. The card shows the numbers.
+- **Three lives** across the whole run, and no shop, gear, module or repairs.
+- **Each stage is one short wave, then a boss.** Stage 1, OPEN WATER: Skimmers, then a Beacon, then
+  the BREAKWATER. Stage 2, THE STORM: both together, then the TEMPEST. Three seconds of calm
+  follow the first boss.
+- **Skimmer:** a flat teal dart. An amber lane with chevrons shows where it will cross; it waits at
+  least 1.2 s, then crosses that lane once, fast. Step out of the lane. Shoot it while it crosses for points.
+- **Beacon:** an orange ring. A red reticle shows where you were; a dashed line runs to it. It waits,
+  then fires three bolts along that line, twice. The mark does not follow you, so move off the line.
+  Shoot the Beacon and the bolts it had not fired never come.
+- **Gates:** green frames that fall down the screen, three in every wave. Fly through the opening of
+  two of them and you get a shield. A shield does not stack, and a gate you miss costs nothing.
+  The boss does not come until the last gate has gone by, so the third gate is always yours to fly.
+  The screen says `GATES n OF 3`, and `SHIELD` while you have one.
+- **Breakwater:** three walls of fire sweep across the screen, one after another, each with one open
+  column. A green lane shows the open column of the wall that reaches you next, wherever you fly, and
+  moves on when that wall has fallen past you. Shoot the eye while it is open.
+- **Tempest:** `WARNING: STRIKE` marks two zones with four rails; stay out of them. Below half
+  health it alternates strikes with `WARNING: RADIAL`, a ring of fire with two openings marked by
+  lanes. Its bar has a mark at half.
+- **Nothing counts:** the Storm Run pays no credits and changes nothing you keep: planes, gear, best
+  level, the bosses you have met and your best challenge time stay as they were. The end panel
+  says STORM CLEARED or SHOT DOWN, and `Nothing was saved.`
+- **After the fight:** RETRY flies again with the same jet at once; EXIT goes back to a fresh run.
+  Both are on the pause screen too. On a keyboard, `Enter` or `R` retries and `H` exits.
+
+Everything about it, with the numbers, is in [STORM_RUN.md](STORM_RUN.md).
+
 ## Five-boss challenge
 
 Win the campaign (all five levels) and FIVE-BOSS CHALLENGE opens in the Boss practice list,
@@ -207,6 +243,7 @@ under the bosses. Before that the row says how to open it.
   update again.
 - `encounters.json`: which bosses you have met, for practice only.
 - `challenge.json`: your best five-boss challenge time with each plane.
+- The Storm Run writes nothing: no file above changes when you fly it.
 - `settings.json`: your choices on the controls screen. They are written through a temporary file, so a
   stop half way keeps the old choices. If it cannot be read, they are the defaults.
 

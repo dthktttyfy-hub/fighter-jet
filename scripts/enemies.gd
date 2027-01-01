@@ -17,6 +17,13 @@ const SNIPER_POOL_SIZE := 4
 const WEAVER_POOL_SIZE := 8
 const BOLT_POOL_SIZE := 6
 const BOLT_RADIUS := 0.2
+## The Storm Run ships (#79). Built the first time the Storm Run is opened, not at
+## start-up, so the campaign never carries them.
+const SKIMMER_POOL_SIZE := 4
+const BEACON_POOL_SIZE := 2
+## Three bolts a burst, two Beacons at most: this is enough for both to fire at once.
+const AIMED_POOL_SIZE := 12
+const AIMED_BOLT_RADIUS := 0.2
 
 ## Every pooled ship, alive or not, in a fixed order.
 var ships: Array[Enemy] = []
@@ -30,9 +37,18 @@ var _scouts: Array[Scout] = []
 var _divers: Array[Diver] = []
 var _snipers: Array[Sniper] = []
 var _weavers: Array[Weaver] = []
+## Bolts a Beacon could not fire because every aimed bolt was in the air. Stays 0
+## while the pool is big enough; a check keeps it there.
+var aimed_skipped := 0
+
+var _skimmers: Array[Skimmer] = []
+var _beacons: Array[Beacon] = []
 ## Sniper bolts in the air, and how fast each one falls.
 var _bolts: Array[MeshInstance3D] = []
 var _bolt_speeds: Array[float] = []
+## Beacon bolts in the air, and the velocity each one keeps from where it was fired.
+var _aimed: Array[MeshInstance3D] = []
+var _aimed_velocities: Array[Vector2] = []
 
 
 ## Builds the pools as children of `parent`.
@@ -75,6 +91,40 @@ func build(parent: Node3D) -> void:
 		_bolt_speeds.append(0.0)
 
 
+## Builds the Storm Run ships and bolts as children of `parent`, once. Nothing is
+## created after this: a later call returns at once.
+func build_storm(parent: Node3D) -> void:
+	if not _skimmers.is_empty():
+		return
+	for i in SKIMMER_POOL_SIZE:
+		var skimmer := Skimmer.new()
+		skimmer.name = "Skimmer%d" % i
+		parent.add_child(skimmer)
+		_skimmers.append(skimmer)
+		ships.append(skimmer)
+	for i in BEACON_POOL_SIZE:
+		var beacon := Beacon.new()
+		beacon.name = "Beacon%d" % i
+		beacon.fired.connect(_fire_aimed.bind(beacon))
+		parent.add_child(beacon)
+		_beacons.append(beacon)
+		ships.append(beacon)
+	var bolt := Shapes.merge([
+		Shapes.ring(0.1, 0.22, Vector2.ZERO, 4),
+		Shapes.box(Vector2(0.12, 0.12)),
+	], FlatMaterial.make(Beacon.MARK_COLOUR))
+	for i in AIMED_POOL_SIZE:
+		var shown := Shapes.instance(bolt, "AimedBolt%d" % i)
+		shown.visible = false
+		parent.add_child(shown)
+		_aimed.append(shown)
+		_aimed_velocities.append(Vector2.ZERO)
+
+
+func storm_built() -> bool:
+	return not _skimmers.is_empty()
+
+
 ## Launches a scout at `at`, or returns null when all are flying. `weapon` is the
 ## temporary weapon a marked scout carries ("" for none).
 func launch_scout(at: Vector2, sway := 0.0, carrier := false, weapon := "") -> Scout:
@@ -112,6 +162,25 @@ func launch_weaver(at: Vector2) -> Weaver:
 	return null
 
 
+## Launches a skimmer waiting at `at` (just outside a side), or returns null when
+## all are flying or the Storm Run ships are not built.
+func launch_skimmer(at: Vector2) -> Skimmer:
+	for skimmer in _skimmers:
+		if not skimmer.is_alive():
+			skimmer.launch_skimmer(at, pace)
+			return skimmer
+	return null
+
+
+## Launches a beacon above the top edge at `at`, or returns null likewise.
+func launch_beacon(at: Vector2) -> Beacon:
+	for beacon in _beacons:
+		if not beacon.is_alive():
+			beacon.launch_beacon(at, pace)
+			return beacon
+	return null
+
+
 ## Moves every flying ship and bolt for one physics tick.
 func step(delta: float, jet_at: Vector2) -> void:
 	for ship in ships:
@@ -123,6 +192,13 @@ func step(delta: float, jet_at: Vector2) -> void:
 		_bolts[i].position.y -= _bolt_speeds[i] * delta
 		if _bolts[i].position.y < Playfield.BOTTOM_Y:
 			_bolts[i].visible = false
+	for i in _aimed.size():
+		if not _aimed[i].visible:
+			continue
+		_aimed[i].position += Vector3(_aimed_velocities[i].x, _aimed_velocities[i].y, 0.0) * delta
+		if _aimed[i].position.y < Playfield.BOTTOM_Y or _aimed[i].position.y > Playfield.TOP_Y + 2.0 \
+				or absf(_aimed[i].position.x) > Playfield.HALF_VIEW_X + 1.0:
+			_aimed[i].visible = false
 
 
 ## The bolts in the air, as [position, speed] pairs. Allocates; for the pilot and checks.
@@ -134,6 +210,19 @@ func bolts() -> Array:
 	return flying
 
 
+## The Beacon bolts in the air, as [position, velocity] pairs. Allocates.
+func aimed_bolts() -> Array:
+	var flying: Array = []
+	for i in _aimed.size():
+		if _aimed[i].visible:
+			flying.append([Vector2(_aimed[i].position.x, _aimed[i].position.y), _aimed_velocities[i]])
+	return flying
+
+
+func aimed_pool_size() -> int:
+	return _aimed.size()
+
+
 ## True when a bolt touches a circle at `at`; that bolt is spent.
 func bolt_touches(at: Vector2, radius: float) -> bool:
 	for bolt in _bolts:
@@ -142,11 +231,19 @@ func bolt_touches(at: Vector2, radius: float) -> bool:
 			bolt.visible = false
 			hit_at = Vector2(bolt.position.x, bolt.position.y)
 			return true
+	for bolt in _aimed:
+		if bolt.visible and Vector2(bolt.position.x, bolt.position.y).distance_to(at) \
+				<= radius + AIMED_BOLT_RADIUS:
+			bolt.visible = false
+			hit_at = Vector2(bolt.position.x, bolt.position.y)
+			return true
 	return false
 
 
 func clear_bolts() -> void:
 	for bolt in _bolts:
+		bolt.visible = false
+	for bolt in _aimed:
 		bolt.visible = false
 
 
@@ -191,3 +288,16 @@ func _fire_bolt(from: Vector2, sniper: Sniper) -> void:
 			_bolt_speeds[i] = Sniper.BOLT_SPEED * sniper.pace
 			print("RUN shot sniper x=%.2f" % from.x)
 			return
+
+
+## A Beacon fired one bolt: it takes the next free one along the marked line.
+func _fire_aimed(from: Vector2, direction: Vector2, beacon: Beacon) -> void:
+	for i in _aimed.size():
+		if not _aimed[i].visible:
+			_aimed[i].position = Vector3(from.x, from.y, 0.0)
+			_aimed[i].visible = true
+			_aimed[i].reset_physics_interpolation()
+			_aimed_velocities[i] = direction * Beacon.BOLT_SPEED * beacon.pace
+			print("RUN shot beacon x=%.2f" % from.x)
+			return
+	aimed_skipped += 1

@@ -26,7 +26,10 @@ const VICTORY_TITLE_SIZE := 56
 const TWIN_END_NOTE_TIME := 1.2
 ## Below this many seconds the twin-shot timer blinks.
 const TWIN_WARN_TIME := 2.0
-const BOSS_BAR_SIZE := Vector2(420.0, 20.0)
+## The boss bar is centred and stops short of the labels in the corner beside it: the level
+## (up to 175 px wide with the Storm Run's "STORM 1 OF 2") and the lance timer (#83).
+const BOSS_BAR_SIZE := Vector2(280.0, 20.0)
+const BOSS_BAR_TOP := 182.0
 ## The chain readout sits under the score: the multiplier pops when it goes up, and
 ## a calm note shows for a moment when a hit ends the chain.
 const CHAIN_TOP := 98.0
@@ -35,6 +38,8 @@ const POP_SCALE := 0.4
 const CHAIN_LOST_NOTE_TIME := 1.5
 ## The level sits under the chain readout and left of the boss bar.
 const LEVEL_TOP := 152.0
+## The Storm Run's gate count sits under the level, clear of the lance timer.
+const GATES_TOP := 232.0
 ## The build footer (version, build time, commit) is one small line along the bottom
 ## edge, below the thumb controls, which end at y 1240. It shows with the controls hint at
 ## the start of a run and on the game-over and victory panels.
@@ -70,10 +75,14 @@ var _over_story: Label
 var _story_left := 0.0
 var _twin: Label
 var _lance: Label
+var _gates: Label
 var _alert: Label
 var _marks: HitMarks
 var _boss_bar: Control
 var _boss_fill: ColorRect
+## The mark at half of the boss bar, shown for the Tempest, which changes there.
+var _boss_half: ColorRect
+var _gate_progress := 0
 var _hint_left := HINT_TIME
 var _glow_left := 0.0
 var _banner_left := 0.0
@@ -102,6 +111,10 @@ func _ready() -> void:
 		_over_panel.visible = false
 		_hint.visible = false
 		_hide_story())
+	_game.storm_menu_opened.connect(func() -> void:
+		_over_panel.visible = false
+		_hint.visible = false
+		_hide_story())
 	_game.options_opened.connect(func() -> void:
 		_hint.visible = false
 		_hide_story())
@@ -118,6 +131,11 @@ func _ready() -> void:
 	_game.challenge_boss_down.connect(func(number: int) -> void:
 		_stage.text = ""
 		_show_banner("BOSS %d DOWN\nNEXT: %s" % [number, Boss.NAMES[Levels.boss(number + 1)["kind"]]]))
+	_game.storm_gates_changed.connect(func(progress: int, _of: int) -> void: _gate_progress = progress)
+	_game.storm_shield_earned.connect(func() -> void: _show_banner("SHIELD UP"))
+	_game.storm_stage_cleared.connect(func(stage: int) -> void:
+		_stage.text = ""
+		_show_banner("STAGE %d CLEAR\nNEXT: %s" % [stage, Boss.NAMES[StormRun.boss(stage + 1)["kind"]]]))
 	_game.twin_changed.connect(_on_twin_changed)
 	_game.chain_changed.connect(_on_chain_changed)
 	_game.chain_lost.connect(_on_chain_lost)
@@ -152,7 +170,7 @@ func _process(delta: float) -> void:
 		_over_prompt.visible = _game.restart_unlocked()
 	_footer.visible = _hint.visible or _over_panel.visible \
 			or _game.state == Game.State.PRACTICE_MENU or _game.state == Game.State.PRACTICE_OVER \
-			or _game.options_open
+			or _game.state == Game.State.STORM_MENU or _game.options_open
 	_update_chain_display(delta)
 
 
@@ -204,6 +222,12 @@ func _update_mission_display(delta: float) -> void:
 	_boss_bar.visible = boss.is_active()
 	if _boss_bar.visible:
 		_boss_fill.size.x = BOSS_BAR_SIZE.x * boss.health_fraction()
+		_boss_half.visible = boss.kind == "tempest"
+	_gates.visible = _game.storm and _game.state == Game.State.PLAYING and not boss.is_active() and _level.visible
+	if _gates.visible:
+		_gates.text = "GATES %d OF %d" % [_gate_progress, StormRun.GATES_PER_WAVE]
+		if _game.loadout.step(Catalog.SHIELD) > 0:
+			_gates.text += "  SHIELD"
 	var alert := ""
 	if _game.state == Game.State.PLAYING:
 		if boss.phase == Boss.Phase.WARNING:
@@ -263,6 +287,17 @@ func level_text() -> String:
 
 func stage_text() -> String:
 	return _stage.text
+
+
+## "GATES n OF 3", with "SHIELD" while the jet has one, in the Storm Run between
+## bosses; else "".
+func gates_text() -> String:
+	return _gates.text if _gates.visible else ""
+
+
+## True while the mark at half of the boss bar shows.
+func is_half_mark_shown() -> bool:
+	return _boss_bar.visible and _boss_half.visible
 
 
 ## The big "WAVE n" banner, or "" once it has faded.
@@ -392,6 +427,8 @@ func _on_stage_changed(text: String) -> void:
 	_stage.text = text
 	var opening := _game.mission.phase == Mission.Phase.OPENING
 	var banner := "LEVEL %d\n%s" % [_game.level, Levels.title(_game.level)] if opening else text
+	if opening and _game.storm:
+		banner = "STORM %d OF %d\n%s" % [_game.level, StormRun.STAGES, StormRun.stage_name(_game.level)]
 	if _game.mission.phase == Mission.Phase.WAVE and _game.rescue.is_running():
 		# One line, so it does not cover the pods; the wave number stands at the top.
 		banner = "RESCUE THE PODS"
@@ -404,6 +441,8 @@ func _on_level_started(number: int) -> void:
 	_level.text = "PRACTICE" if _game.practice else "LEVEL %d" % number
 	if _game.challenge:
 		_level.text = "BOSS %d OF %d" % [number, Levels.count()]
+	elif _game.storm:
+		_level.text = "STORM %d OF %d" % [number, StormRun.STAGES]
 	# The guns were made ready just now, which also ends twin shots of the run before.
 	_twin_note_left = 0.0
 	_show_fight(true)
@@ -540,14 +579,20 @@ func _build() -> void:
 	_lance.visible = false
 	root.add_child(_lance)
 
+	_gates = _label("Gates", 28)
+	_gates.position = Vector2(MARGIN, GATES_TOP)
+	_gates.modulate = Color(0.45, 1.0, 0.6)
+	_gates.visible = false
+	root.add_child(_gates)
+
 	_boss_bar = Control.new()
 	_boss_bar.name = "BossBar"
 	_boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_boss_bar.offset_left = -BOSS_BAR_SIZE.x / 2.0
 	_boss_bar.offset_right = BOSS_BAR_SIZE.x / 2.0
-	_boss_bar.offset_top = 182.0
-	_boss_bar.offset_bottom = 182.0 + BOSS_BAR_SIZE.y
+	_boss_bar.offset_top = BOSS_BAR_TOP
+	_boss_bar.offset_bottom = BOSS_BAR_TOP + BOSS_BAR_SIZE.y
 	var back := ColorRect.new()
 	back.color = Color(0.02, 0.03, 0.08, 0.8)
 	back.size = BOSS_BAR_SIZE
@@ -559,6 +604,14 @@ func _build() -> void:
 	_boss_fill.size = BOSS_BAR_SIZE
 	_boss_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_bar.add_child(_boss_fill)
+	_boss_half = ColorRect.new()
+	_boss_half.name = "HalfMark"
+	_boss_half.color = Color(1.0, 1.0, 1.0, 0.9)
+	_boss_half.position = Vector2(BOSS_BAR_SIZE.x / 2.0 - 2.0, -5.0)
+	_boss_half.size = Vector2(4.0, BOSS_BAR_SIZE.y + 10.0)
+	_boss_half.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_half.visible = false
+	_boss_bar.add_child(_boss_half)
 	_boss_bar.visible = false
 	root.add_child(_boss_bar)
 

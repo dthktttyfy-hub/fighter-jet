@@ -138,6 +138,10 @@ func _ship_ahead(ship: Enemy, seconds: float) -> Vector2:
 	if ship is Sniper:
 		return ship.at()
 	var diver := ship as Diver
+	if diver == null:
+		# A Skimmer and a Beacon (#79) are drawn as they are: the lane and the mark are
+		# what the pilot reads, and a Skimmer's hull is blocked from the lane below.
+		return ship.at()
 	match diver.phase:
 		Diver.Phase.LOCK:
 			var diving := maxf(seconds - (Diver.LOCK_TIME - diver._phase_time), 0.0)

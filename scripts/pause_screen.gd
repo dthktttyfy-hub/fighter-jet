@@ -206,7 +206,8 @@ func _draw() -> void:
 	_button(RESUME_AREA, "RESUME", 46)
 	if _game.practice:
 		_button(RETRY_AREA, "RESTART AT BOSS 1" if _game.challenge else "RETRY", 30 if _game.challenge else 34)
-		_button(EXIT_AREA, "EXIT CHALLENGE" if _game.challenge else "EXIT PRACTICE", 34)
+		var leave := "EXIT STORM RUN" if _game.storm else "EXIT CHALLENGE" if _game.challenge else "EXIT PRACTICE"
+		_button(EXIT_AREA, leave, 32 if _game.storm else 34)
 
 
 func _button(area: Rect2, label: String, font_size: int) -> void:

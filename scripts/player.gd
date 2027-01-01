@@ -82,12 +82,22 @@ func configure(speed: float, seconds_between_rolls: float) -> void:
 
 ## Shows another plane: its model on the same mesh node, and its exhaust glow.
 func show_plane(id: String) -> void:
+	if not _meshes.has(id):
+		# A Storm Run loaner (#81): built in code the first time, and kept.
+		_meshes[id] = LoanerArt.mesh(id)
 	_airframe.mesh = _meshes[id]
-	var at: Vector3 = Planes.TABLE[id]["exhaust_at"]
-	var turn: float = Planes.TABLE[id]["exhaust_turn"]
+	var stats := Planes.stats(id)
+	var at: Vector3 = stats["exhaust_at"]
+	var turn: float = stats["exhaust_turn"]
 	# The model faces the camera, so its left is on the positive side.
 	_place_exhaust("HaloLeft", at, turn)
 	_place_exhaust("HaloRight", Vector3(-at.x, at.y, at.z), -turn)
+
+
+## The box round the jet's airframe in the world, as it stands now. The checks project it
+## to the screen to see what the jet covers (#83).
+func airframe_box() -> AABB:
+	return _airframe.global_transform * _airframe.get_aabb()
 
 
 ## Puts the jet somewhere at rest and level, ready to roll, `size` times as large
