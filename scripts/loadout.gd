@@ -67,7 +67,7 @@ func speed() -> float:
 
 ## Whether this plane fires in bursts.
 func is_burst() -> bool:
-	return Planes.TABLE[plane].get("burst", false)
+	return Planes.stats(plane).get("burst", false)
 
 
 ## A plane that fires one stream down the middle has no gun for a module to move.
@@ -93,7 +93,14 @@ func gun_step() -> int:
 
 ## Guns that fire in one volley, without twin shots.
 func gun_count() -> int:
+	if Loaners.has(plane):
+		return Loaners.TABLE[plane]["muzzles"].size()
 	return Guns.BURST_VOLLEYS[0].size() if is_burst() else Guns.MUZZLE_STEPS[gun_step()].size()
+
+
+## The guns of a Storm Run loaner (Loaners.pattern), or empty for a plane of the table.
+func pattern() -> Dictionary:
+	return Loaners.pattern(plane)
 
 
 ## Seconds a volley, taken over a long press.
@@ -124,4 +131,4 @@ func roll_wait() -> float:
 
 
 func _plane_number(key: String) -> float:
-	return float(Planes.TABLE[plane][key])
+	return float(Planes.stats(plane)[key])

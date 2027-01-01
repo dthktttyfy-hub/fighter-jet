@@ -70,6 +70,12 @@ static func ids() -> Array[String]:
 	return TABLE.keys()
 
 
+## The numbers of a plane of the table or of a Storm Run loaner (loaners.gd). Only the
+## flight reads loaners this way; the shop, the hangar and the saves use TABLE.
+static func stats(id: String) -> Dictionary:
+	return TABLE[id] if TABLE.has(id) else Loaners.TABLE[id]
+
+
 ## True when the plane is on sale to someone whose best is `levels_cleared` levels.
 static func is_open(id: String, levels_cleared: int) -> bool:
 	return levels_cleared >= int(TABLE[id]["opens_after"])

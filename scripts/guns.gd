@@ -66,6 +66,8 @@ var twin_time := TWIN_TIME
 var burst := false
 ## The weapon module in force (#74), or "". It moves only the guns off the middle.
 var module := ""
+## Sideways speed of each gun of a Storm Run loaner (#81); empty for every other plane.
+var pattern_drifts: Array[float] = []
 
 ## Every pooled lance bolt, flying or not.
 var lances: Array[Shot] = []
@@ -144,13 +146,19 @@ static func drift_of(muzzle: Vector2, with_module: String) -> float:
 
 ## Takes the jet's numbers: seconds between volleys (between bursts for a burst
 ## plane), the gun step (an index in MUZZLE_STEPS), how long twin shots last and the
-## weapon module.
-func configure(interval: float, gun_step: int, twin_seconds: float, in_bursts := false, with_module := "") -> void:
+## weapon module. A loaner brings its own guns (Loaners.pattern) instead of a gun step.
+func configure(interval: float, gun_step: int, twin_seconds: float, in_bursts := false, with_module := "",
+		with_pattern := {}) -> void:
 	module = with_module
 	fire_interval = interval
 	burst = in_bursts
 	_burst_next = 0
-	muzzles = BURST_VOLLEYS[0] if burst else MUZZLE_STEPS[gun_step]
+	pattern_drifts = []
+	if with_pattern.is_empty():
+		muzzles = BURST_VOLLEYS[0] if burst else MUZZLE_STEPS[gun_step]
+	else:
+		muzzles = with_pattern["muzzles"]
+		pattern_drifts.assign(with_pattern["drifts"])
 	twin_time = twin_seconds
 
 
@@ -182,8 +190,10 @@ func update(delta: float, centre: Vector2, firing: bool) -> void:
 	if _fire_cooldown > 0.0:
 		return
 	_fire_cooldown += _next_wait()
-	for muzzle: Vector2 in muzzles:
-		fire_shot(centre + muzzle_at(muzzle, module), false, drift_of(muzzle, module))
+	for i in muzzles.size():
+		var muzzle: Vector2 = muzzles[i]
+		var lean := pattern_drifts[i] if i < pattern_drifts.size() else 0.0
+		fire_shot(centre + muzzle_at(muzzle, module), false, drift_of(muzzle, module) + lean)
 	if twin_active():
 		for muzzle in TWIN_MUZZLES:
 			fire_shot(centre + muzzle_at(muzzle, module), true, drift_of(muzzle, module))
