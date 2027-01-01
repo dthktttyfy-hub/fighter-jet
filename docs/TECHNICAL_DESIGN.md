@@ -386,7 +386,9 @@ lines the game prints (`RUN start`, `RUN kill score=N`, `RUN hit lives=N`, `RUN 
 how to run them.
 
 Most of a self-test run is flying: every level unarmed and one whole run. It goes at four times the
-real speed. The whole run takes about 14 minutes, and the Storm Run's checks (#78 to #81) add about 4.
+real speed. The whole run took about 14 minutes before the Storm Run; its checks (#78 to #81) add about 4
+(`--only=storm` measures them alone). All of `tools/check.sh`, with the import and the rollback
+check, took 23 minutes 41 seconds on a four-core Windows machine.
 
 **The Storm Run's parts (#78 to #81).** Its ships (`Skimmer`, `Beacon`), its gates (`StormGates`), the
 boss hulls of the Breakwater and the Tempest and its menu are built the first time the
